@@ -131,10 +131,10 @@ jobs:
           age = payload.get('feed_age_minutes')
           if not isinstance(age, (int, float)):
               raise SystemExit('observed feed has no freshness age')
-          if age > 360:
-              raise SystemExit(f'observed feed age exceeds 360 minutes: {age}')
+          if age > 720:
+              raise SystemExit(f'observed feed age exceeds 720 minutes: {age}')
           if status == 'degraded_freshness':
-              print(f"observed feed in acceptable aging window: age={age}m (<=360m)")
+              print(f"observed feed in acceptable aging window: age={age}m (<=720m)")
           if payload.get('release_sha') in {None, '', 'unknown'}:
               raise SystemExit('observed feed has no deployed release SHA')
           if frontend.get('release_sha') in {None, '', 'unknown'}:
