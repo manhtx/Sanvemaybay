@@ -1,25 +1,17 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
-import { Link } from "react-router";
 import {
   SlidersHorizontal,
   ChevronDown,
   ChevronUp,
   LoaderCircle,
-  Calendar,
   Bell,
-  Bookmark,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { Deal, formatVND } from "../data/deals";
+import { Deal } from "../data/deals";
 import { getObservedFares, getDealsResult } from "../data/api";
-import {
-  isBookmarkedDeal,
-  mutateBookmarkOptimistic,
-  createOpportunitySnapshot,
-} from "../lib/bookmarks";
+import { DealCard, isQualifiedDiscountForDisplay } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
-import { trackProductEvent } from "../lib/analytics";
 
 type SortType = "score" | "discount" | "price_asc" | "date_near";
 
@@ -43,12 +35,11 @@ export function DealsPage() {
   const [maxBudget, setMaxBudget] = useState<number | "all">("all");
   const [directOnly, setDirectOnly] = useState<boolean>(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [watchOpen, setWatchOpen] = useState(false);
   const [selectedWatchDeal, setSelectedWatchDeal] = useState<Deal | null>(null);
-  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
 
   const pageSize = 60;
 
-  // Global server-side filtering: FILTER -> SORT -> PAGINATE
   const loadOpportunities = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -78,7 +69,7 @@ export function DealsPage() {
         setTotalCount(fallback.length);
       }
     } catch {
-      // Keep existing state
+      // Preserve existing state
     } finally {
       setIsLoading(false);
     }
@@ -87,27 +78,6 @@ export function DealsPage() {
   useEffect(() => {
     void loadOpportunities();
   }, [loadOpportunities]);
-
-  const handleOriginChange = (val: string) => {
-    setOriginFilter(val);
-    setCurrentPage(1);
-  };
-  const handleMonthChange = (val: string) => {
-    setSelectedMonth(val);
-    setCurrentPage(1);
-  };
-  const handleBudgetChange = (val: number | "all") => {
-    setMaxBudget(val);
-    setCurrentPage(1);
-  };
-  const handleDirectToggle = () => {
-    setDirectOnly((prev) => !prev);
-    setCurrentPage(1);
-  };
-  const handleSortChange = (val: SortType) => {
-    setSort(val);
-    setCurrentPage(1);
-  };
 
   const activeFilterCount =
     (originFilter !== "all" ? 1 : 0) +
@@ -129,67 +99,53 @@ export function DealsPage() {
     return list;
   }, []);
 
-  const handleBookmarkToggle = async (deal: Deal) => {
-    const targetId = deal.opportunityId || deal.id;
-    const snapshot = createOpportunitySnapshot(deal);
-    const wasBookmarked = bookmarkedIds.has(targetId);
-    const next = !wasBookmarked;
-
-    setBookmarkedIds((prev) => {
-      const updated = new Set(prev);
-      if (next) updated.add(targetId);
-      else updated.delete(targetId);
-      return updated;
-    });
-
-    const result = await mutateBookmarkOptimistic(targetId, next, snapshot, undefined, {
-      onRollback: (rolledState) => {
-        setBookmarkedIds((prev) => {
-          const updated = new Set(prev);
-          if (rolledState) updated.add(targetId);
-          else updated.delete(targetId);
-          return updated;
-        });
-      },
-    });
-
-    if (result.success) {
-      void trackProductEvent({
-        eventType: "bookmark",
-        entityId: targetId,
-        metadata: { bookmarked: next, route: `${deal.fromCode}-${deal.toCode}`, source: "deals_ledger" },
-      });
-    }
-  };
+  const qualifiedCount = useMemo(
+    () => opportunities.filter((d) => isQualifiedDiscountForDisplay(d)).length,
+    [opportunities],
+  );
 
   return (
-    <main id="main-content" className="min-h-screen pb-16 pt-24 text-stone-900 bg-[var(--canvas-bg)]">
+    <main className="min-h-screen pb-16 pt-8 text-[var(--color-ink)] bg-[var(--color-canvas)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         {/* Page Header */}
-        <div>
-          <div className="flex items-start justify-between flex-wrap gap-4">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 mb-1.5">
-                Cơ hội giá vé đã ghi nhận
-              </h1>
-              <p className="max-w-2xl text-xs sm:text-sm leading-relaxed text-stone-600">
-                {isLoading
-                  ? "Đang đối chiếu mức giá quan sát từ các chu kỳ quét gần nhất…"
-                  : totalCount === 0
+        <div className="flex items-start justify-between flex-wrap gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-ink)] mb-1.5">
+              Cơ hội giá vé đã ghi nhận
+            </h1>
+            <p className="max-w-2xl text-xs sm:text-sm leading-relaxed text-[var(--color-muted)]">
+              {isLoading
+                ? "Đang đối chiếu mức giá quan sát từ các chu kỳ quét 48 giờ gần nhất…"
+                : totalCount === 0
                   ? "Tất cả các tuyến bay đang theo dõi hiện giữ mức giá thông thường."
-                  : `Đang theo dõi ${totalCount} cơ hội có bằng chứng so sánh với nhóm chặng bay tương đương.`}
-              </p>
-            </div>
+                  : qualifiedCount > 0
+                    ? `Đang theo dõi ${totalCount} hành trình tươi trong 48 giờ qua (${qualifiedCount} hành trình đủ lịch sử xác nhận giảm giá).`
+                    : `Giá thấp nhất đang theo dõi trên ${totalCount} hành trình trong 48 giờ qua (đang tích lũy đủ ≥ 8 ngày lịch sử).`}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedWatchDeal(null);
+                setWatchOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] px-4 py-2.5 min-h-[44px] text-xs font-semibold text-white transition-colors shadow-xs"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              <span>Tạo cảnh báo giá</span>
+            </button>
 
             <button
               type="button"
               onClick={() => setShowFilters(!showFilters)}
-              className="flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-700 transition-colors hover:bg-stone-50 sm:hidden font-medium shadow-sm"
+              className="flex items-center gap-2 rounded-xl border border-[var(--color-hairline)] bg-white px-3.5 py-2.5 min-h-[44px] text-xs text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-soft)] sm:hidden font-semibold shadow-xs"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--color-primary)]" />
               <span>Bộ lọc</span>
               {activeFilterCount > 0 && (
-                <span className="rounded-full bg-blue-600 px-1.5 text-[10px] font-bold text-white">
+                <span className="rounded-full bg-[var(--color-primary)] px-1.5 text-[10px] font-bold text-white">
                   {activeFilterCount}
                 </span>
               )}
@@ -198,23 +154,25 @@ export function DealsPage() {
           </div>
         </div>
 
-        {/* Global Filter Toolbar */}
+        {/* Filter Toolbar */}
         <div
-          className={`rounded-xl border border-stone-200 bg-white p-4 shadow-sm ${
+          className={`rounded-[var(--radius-md)] border border-[var(--color-hairline)] bg-white p-4 shadow-xs ${
             showFilters ? "block" : "hidden sm:block"
           }`}
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-            {/* 1. Origin */}
             <div>
-              <label htmlFor="origin-filter" className="block text-[11px] font-bold text-stone-600 mb-1 uppercase tracking-wider">
+              <label htmlFor="origin-filter" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
                 Điểm khởi hành
               </label>
               <select
                 id="origin-filter"
                 value={originFilter}
-                onChange={(e) => handleOriginChange(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 focus:border-blue-600 focus:outline-none"
+                onChange={(e) => {
+                  setOriginFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
                 <option value="all">Tất cả điểm đi</option>
                 <option value="HAN">Hà Nội (HAN)</option>
@@ -223,16 +181,18 @@ export function DealsPage() {
               </select>
             </div>
 
-            {/* 2. Month */}
             <div>
-              <label htmlFor="month-filter" className="block text-[11px] font-bold text-stone-600 mb-1 uppercase tracking-wider">
+              <label htmlFor="month-filter" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
                 Thời gian bay
               </label>
               <select
                 id="month-filter"
                 value={selectedMonth}
-                onChange={(e) => handleMonthChange(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 focus:border-blue-600 focus:outline-none"
+                onChange={(e) => {
+                  setSelectedMonth(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
                 <option value="all">Tất cả các tháng</option>
                 {monthOptions.map((m) => (
@@ -243,16 +203,18 @@ export function DealsPage() {
               </select>
             </div>
 
-            {/* 3. Budget */}
             <div>
-              <label htmlFor="budget-filter" className="block text-[11px] font-bold text-stone-600 mb-1 uppercase tracking-wider">
+              <label htmlFor="budget-filter" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
                 Ngân sách tối đa
               </label>
               <select
                 id="budget-filter"
                 value={maxBudget}
-                onChange={(e) => handleBudgetChange(e.target.value === "all" ? "all" : Number(e.target.value))}
-                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 focus:border-blue-600 focus:outline-none"
+                onChange={(e) => {
+                  setMaxBudget(e.target.value === "all" ? "all" : Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
                 <option value="all">Tất cả ngân sách</option>
                 <option value={3000000}>Dưới 3.000.000₫</option>
@@ -262,34 +224,38 @@ export function DealsPage() {
               </select>
             </div>
 
-            {/* 4. Direct Only */}
             <div>
-              <label className="block text-[11px] font-bold text-stone-600 mb-1 uppercase tracking-wider">
+              <span className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
                 Số điểm dừng
-              </label>
+              </span>
               <button
                 type="button"
-                onClick={handleDirectToggle}
-                className={`w-full py-1.5 px-3 rounded-lg border text-xs font-medium transition-colors ${
+                onClick={() => {
+                  setDirectOnly((prev) => !prev);
+                  setCurrentPage(1);
+                }}
+                className={`w-full py-2 px-3 min-h-[40px] rounded-lg border text-xs font-medium transition-colors ${
                   directOnly
-                    ? "bg-blue-50 border-blue-300 text-blue-700"
-                    : "bg-white border-stone-300 text-stone-700 hover:bg-stone-50"
+                    ? "bg-sky-50 border-sky-300 text-sky-900"
+                    : "bg-white border-[var(--color-hairline)] text-[var(--color-ink)] hover:bg-[var(--color-surface-soft)]"
                 }`}
               >
                 {directOnly ? "✓ Chỉ bay thẳng (0 dừng)" : "Tất cả điểm dừng"}
               </button>
             </div>
 
-            {/* 5. Sort */}
             <div>
-              <label htmlFor="sort-select" className="block text-[11px] font-bold text-stone-600 mb-1 uppercase tracking-wider">
+              <label htmlFor="sort-select" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
                 Sắp xếp
               </label>
               <select
                 id="sort-select"
                 value={sort}
-                onChange={(e) => handleSortChange(e.target.value as SortType)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 focus:border-blue-600 focus:outline-none"
+                onChange={(e) => {
+                  setSort(e.target.value as SortType);
+                  setCurrentPage(1);
+                }}
+                className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
                 {sortOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -301,157 +267,94 @@ export function DealsPage() {
           </div>
         </div>
 
-        {/* Stale-only transparency banner (Phase 2.3) */}
+        {/* Stale-only transparency banner */}
         {!isLoading && feedStatus === "stale_only" && (
           <div
             role="status"
-            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
           >
+            <span className="font-bold">Dữ liệu quan sát đã quá 6 giờ</span>
+            {feedAgeMinutes != null && ` (lần quét gần nhất cách đây ${Math.max(1, Math.round(feedAgeMinutes / 60))} giờ)`}.{" "}
+            Các vé quá 48 giờ đã được ẩn khỏi danh sách mặc định; vui lòng kiểm tra lại giá trực tiếp trước khi đặt.
+          </div>
+        )}
+
+        {/* Monitoring banner when 0 fares qualify as verified discounts (Phase 3.6) */}
+        {!isLoading && opportunities.length > 0 && qualifiedCount === 0 && (
+          <div className="rounded-xl border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] px-4 py-3 text-xs text-[var(--color-body)] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <span className="font-bold">Dữ liệu quan sát đã quá 6 giờ</span>
-              {feedAgeMinutes != null && ` (lần quét gần nhất cách đây ${Math.max(1, Math.round(feedAgeMinutes / 60))} giờ)`}.{" "}
-              Các vé quá 48 giờ đã được ẩn khỏi danh sách mặc định; vui lòng kiểm tra lại giá trực tiếp trước khi đặt.
+              <span className="font-bold text-[var(--color-ink)]">Giá thấp nhất đang theo dõi:</span>{" "}
+              Các tuyến dưới đây chưa đủ ≥ 8 ngày quét độc lập hoặc chưa thấp hơn trung vị lịch sử nên không gắn nhãn deal giảm giá.
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedWatchDeal(null);
+                setWatchOpen(true);
+              }}
+              className="font-semibold text-[var(--color-primary)] hover:underline"
+            >
+              Nhận cảnh báo khi giá giảm →
+            </button>
           </div>
         )}
 
         {/* Counter and Page indicator */}
-        <div className="flex items-center justify-between text-xs text-stone-600">
+        <div className="flex items-center justify-between text-xs text-[var(--color-muted)]">
           <div>
             {totalCount > 0 && (
               <span>
-                Hiển thị {startIdx} – {endIdx} trên tổng số {totalCount} cơ hội
+                Hiển thị {startIdx} – {endIdx} trên tổng số {totalCount} hành trình
               </span>
             )}
           </div>
           {totalPages > 1 && (
-            <div className="flex items-center gap-2">
-              <span>
-                Trang {currentPage} / {totalPages}
-              </span>
+            <div className="tabular-nums">
+              Trang {currentPage} / {totalPages}
             </div>
           )}
         </div>
 
-        {/* Results grid / cards */}
+        {/* Results grid — Unified DealCard */}
         {isLoading ? (
-          <div className="rounded-xl border border-stone-200 bg-white p-12 text-center text-stone-500 font-mono text-xs shadow-sm">
-            <LoaderCircle className="w-5 h-5 animate-spin text-blue-600 mx-auto mb-2" />
+          <div className="rounded-[var(--radius-md)] border border-[var(--color-hairline)] bg-white p-12 text-center text-[var(--color-muted)] text-xs shadow-xs">
+            <LoaderCircle className="w-5 h-5 animate-spin text-[var(--color-primary)] mx-auto mb-2" />
             <span>Đang nạp dữ liệu quan sát…</span>
           </div>
         ) : opportunities.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-stone-300 bg-white p-12 text-center space-y-3 shadow-sm">
-            <p className="text-stone-700 font-semibold text-sm">
-              Không có cơ hội nào khớp với điều kiện lọc hiện tại.
+          <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-12 text-center space-y-3">
+            <h2 className="text-base font-bold text-[var(--color-ink)]">
+              Giá thấp nhất đang theo dõi
+            </h2>
+            <p className="text-[var(--color-muted)] text-xs max-w-md mx-auto leading-relaxed">
+              Hiện chưa có bản ghi giá đạt chuẩn trong 48 giờ qua cho bộ lọc này. Hãy tạo cảnh báo giá để nhận email hoặc Telegram ngay khi xuất hiện mức giá thấp như bạn mong muốn.
             </p>
-            <p className="text-stone-500 text-xs max-w-md mx-auto">
-              Thử điều chỉnh lại điểm khởi hành, tháng bay hoặc mở rộng ngân sách để xem thêm các chặng bay quan sát.
-            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedWatchDeal(null);
+                  setWatchOpen(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] px-5 py-2.5 min-h-[44px] text-xs font-bold text-white transition-colors"
+              >
+                <Bell className="w-4 h-4" />
+                <span>Tạo cảnh báo giá</span>
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {opportunities.map((deal) => {
-              const targetId = deal.opportunityId || deal.id;
-              const isSaved = bookmarkedIds.has(targetId) || isBookmarkedDeal(targetId);
-              const discount = Number(deal.discount) || 0;
-
-              // Color-coded percentage badge per exact test specification:
-              // >= 30% -> bg-red-500
-              // >= 15% -> bg-amber-400
-              // else -> bg-emerald-500
-              const badgeClass =
-                discount >= 30
-                  ? "bg-red-500 text-white"
-                  : discount >= 15
-                  ? "bg-amber-400 text-stone-900"
-                  : "bg-emerald-500 text-white";
-
-              return (
-                <div
-                  key={deal.id}
-                  className="rounded-xl border border-stone-200 bg-white p-4 space-y-3 shadow-sm hover:border-stone-300 transition-all flex flex-col justify-between"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
-                        {deal.airline}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label={isSaved ? "Bỏ lưu cơ hội" : "Lưu cơ hội"}
-                          onClick={() => handleBookmarkToggle(deal)}
-                          className="p-1.5 text-stone-400 hover:text-stone-700 rounded-md hover:bg-stone-100"
-                        >
-                          <Bookmark className={`w-3.5 h-3.5 ${isSaved ? "fill-blue-600 text-blue-600" : ""}`} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Theo dõi"
-                          onClick={() => {
-                            setSelectedWatchDeal(deal);
-                          }}
-                          className="p-1.5 text-stone-400 hover:text-stone-700 rounded-md hover:bg-stone-100"
-                        >
-                          <Bell className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Primary clickable link block containing route and price */}
-                    <Link
-                      to={`/deals/${deal.id}`}
-                      className="block group hover:text-blue-600 transition-colors"
-                    >
-                      <div className="text-xs text-stone-500 mb-0.5">
-                        {deal.from} → {deal.to}
-                      </div>
-                      <div className="text-xl font-bold font-mono text-stone-900 group-hover:text-blue-600 transition-colors">
-                        {deal.fromCode} <span className="text-blue-600 font-light">→</span> {deal.toCode}
-                      </div>
-                      <div className="mt-2 flex items-baseline justify-between">
-                        <div className="text-lg font-bold font-mono text-stone-900 tabular-nums">
-                          {formatVND(deal.price)}
-                        </div>
-                        {deal.needsVerification ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
-                            Cần kiểm chứng
-                          </span>
-                        ) : deal.discountPercent !== null && discount > 0 ? (
-                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono font-bold ${badgeClass}`}>
-                            ↓ {discount.toFixed(1)}%
-                          </span>
-                        ) : (
-                          <span className="text-[11px] text-stone-500">
-                            {deal.discountPercent === null ? "Chưa đủ lịch sử giá" : "Mặt bằng chung"}
-                          </span>
-                        )}
-                      </div>
-                    </Link>
-
-                    <div className="text-xs text-stone-600 pt-1 flex flex-wrap items-center gap-2">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-3 h-3 text-stone-400" />
-                        {new Date(deal.departDate).toLocaleDateString("vi-VN")}
-                      </span>
-                      <span>·</span>
-                      <span>{deal.stops === 0 ? "Bay thẳng" : `${deal.stops} điểm dừng`}</span>
-                      <span>·</span>
-                      <span className="text-stone-500">{deal.expiresIn}</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-stone-100 flex items-center justify-end">
-                    <Link
-                      to={`/deals/${deal.id}`}
-                      className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-xs transition-colors border border-stone-200"
-                    >
-                      Chi tiết
-                    </Link>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {opportunities.map((deal) => (
+              <DealCard
+                key={deal.id}
+                deal={deal}
+                onWatch={(d) => {
+                  setSelectedWatchDeal(d);
+                  setWatchOpen(true);
+                }}
+              />
+            ))}
           </div>
         )}
 
@@ -462,19 +365,19 @@ export function DealsPage() {
               type="button"
               disabled={currentPage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="p-2 rounded-lg border border-stone-300 bg-white text-stone-700 disabled:opacity-40 hover:bg-stone-50 transition-colors cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-[var(--color-hairline)] bg-white text-[var(--color-ink)] disabled:opacity-40 hover:bg-[var(--color-surface-soft)] transition-colors"
               aria-label="Trang trước"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-xs font-mono font-medium text-stone-700 px-3">
+            <span className="text-xs font-semibold tabular-nums text-[var(--color-ink)] px-3">
               {currentPage} / {totalPages}
             </span>
             <button
               type="button"
               disabled={currentPage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="p-2 rounded-lg border border-stone-300 bg-white text-stone-700 disabled:opacity-40 hover:bg-stone-50 transition-colors cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-[var(--color-hairline)] bg-white text-[var(--color-ink)] disabled:opacity-40 hover:bg-[var(--color-surface-soft)] transition-colors"
               aria-label="Trang tiếp"
             >
               <ChevronRight className="w-4 h-4" />
@@ -484,8 +387,11 @@ export function DealsPage() {
       </div>
 
       <WatchModal
-        isOpen={Boolean(selectedWatchDeal)}
-        onClose={() => setSelectedWatchDeal(null)}
+        isOpen={watchOpen || Boolean(selectedWatchDeal)}
+        onClose={() => {
+          setWatchOpen(false);
+          setSelectedWatchDeal(null);
+        }}
         opportunity={
           selectedWatchDeal
             ? {

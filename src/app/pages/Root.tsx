@@ -23,8 +23,8 @@ function BottomNav() {
           <Link
             key={href}
             to={href}
-            className={`flex flex-col items-center gap-1 py-1 px-3 text-[11px] font-medium transition-colors ${
-              active ? "text-[#0084e6] font-semibold" : "text-[#6a6a6a] hover:text-[#222222]"
+            className={`flex flex-col items-center justify-center gap-1 min-h-[44px] py-1 px-3 text-[11px] font-medium transition-colors ${
+              active ? "text-[var(--color-primary)] font-semibold" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]"
             }`}
           >
             <Icon className="h-5 w-5" />
@@ -48,14 +48,14 @@ function Footer() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 text-xs text-[#222222]">
-            <Link to="/deals" className="hover:text-[#0084e6] transition-colors">Cơ hội</Link>
-            <Link to="/search" className="hover:text-[#0084e6] transition-colors">Tìm kiếm</Link>
-            <Link to="/watch" className="hover:text-[#0084e6] transition-colors">Theo dõi</Link>
-            <Link to="/saved" className="hover:text-[#0084e6] transition-colors">Đã lưu</Link>
-            <Link to="/privacy" className="hover:text-[#0084e6] transition-colors">Quyền riêng tư</Link>
-            <Link to="/terms" className="hover:text-[#0084e6] transition-colors">Điều khoản</Link>
-            <a href="mailto:support@farely.manhtx.com" className="text-[#0084e6] hover:underline transition-colors font-medium">
+          <div className="flex flex-wrap items-center gap-6 text-xs text-[var(--color-ink)]">
+            <Link to="/deals" className="hover:text-[var(--color-primary)] transition-colors">Cơ hội</Link>
+            <Link to="/search" className="hover:text-[var(--color-primary)] transition-colors">Tìm kiếm</Link>
+            <Link to="/watch" className="hover:text-[var(--color-primary)] transition-colors">Theo dõi</Link>
+            <Link to="/saved" className="hover:text-[var(--color-primary)] transition-colors">Đã lưu</Link>
+            <Link to="/privacy" className="hover:text-[var(--color-primary)] transition-colors">Quyền riêng tư</Link>
+            <Link to="/terms" className="hover:text-[var(--color-primary)] transition-colors">Điều khoản</Link>
+            <a href="mailto:support@farely.manhtx.com" className="text-[var(--color-primary)] hover:underline transition-colors font-semibold">
               Hỗ trợ
             </a>
           </div>
