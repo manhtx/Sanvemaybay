@@ -10,13 +10,14 @@ import {
   Heart,
   ShieldCheck,
   Clock,
-  Star,
   CheckCircle2,
   Luggage,
   Sparkles,
 } from "lucide-react";
-import { getDealById, getPriceHistory, getObservedFares, getFareObservations } from "../data/api";
+import { getDealById, getPriceHistory, getObservedFares, getFareObservations, formatFreshnessAgeVi } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
+import { getDestinationVisual, getDestinationWebpPath } from "../data/destinations";
+import { getConfidenceBadgeInfo } from "../components/DealCard";
 import { getBestBookingUrl, getEffectiveDealBookingUrl } from "../lib/bookingUrls";
 import {
   isBookmarkedDeal,
@@ -222,8 +223,12 @@ export function DealDetailPage() {
       })
     : null;
 
-  const dealScore = deal.dealScore ?? deal.aiInsight?.savingScore ?? 75;
-  const dealRating = ((dealScore / 100) * 1.5 + 3.5).toFixed(2);
+  const confBadge = getConfidenceBadgeInfo(deal.confidence);
+  const freshnessText = formatFreshnessAgeVi(deal.freshnessMinutes, deal.observedAt);
+  const visual = getDestinationVisual(deal.toCode, deal.to, deal.country);
+  const heroWebp =
+    (deal.image && deal.image.startsWith("/") ? deal.image : null) ??
+    getDestinationWebpPath(deal.toCode);
 
   return (
     <main className="min-h-screen bg-white text-[#222222] pt-24 pb-24 lg:pb-16">
@@ -270,35 +275,53 @@ export function DealDetailPage() {
             </div>
           </div>
 
-          {/* Subheader: Rating & Meta */}
+          {/* Subheader: Confidence, Airline & Freshness */}
           <div className="flex flex-wrap items-center gap-3 text-sm text-[#6a6a6a]">
-            <div className="flex items-center gap-1 font-semibold text-[#222222]">
-              <Star className="w-4 h-4 fill-[#222222] text-[#222222]" />
-              <span>{dealRating}</span>
-              <span className="font-normal text-[#6a6a6a]">· Điểm tín nhiệm {dealScore}/100</span>
-            </div>
+            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${confBadge.className}`}>
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{confBadge.label}</span>
+            </span>
             <span>·</span>
             <span className="text-[#222222] font-semibold">{deal.airline}</span>
             <span>·</span>
             <span>{deal.stops === 0 ? "Bay thẳng" : `${deal.stops} điểm dừng`}</span>
             <span>·</span>
-            <span className="text-[#0084e6] font-medium flex items-center gap-1">
-              <ShieldCheck className="w-4 h-4" />
-              <span>Giá đã xác minh</span>
+            <span>{deal.returnDate ? "Khứ hồi · 1 người lớn" : "Một chiều · 1 người lớn"}</span>
+            <span>·</span>
+            <span className="text-[#0068b8] font-medium flex items-center gap-1">
+              <Clock className="w-4 h-4" />
+              <span>{freshnessText}</span>
             </span>
           </div>
         </div>
 
-        {/* ── PHOTO HERO / SHOWCASE (Airbnb 14px rounded container) ── */}
+        {/* ── PHOTO HERO / SHOWCASE (Self-hosted WebP or Airport+Flag Illustration) ── */}
         <div className="relative aspect-[16/8] sm:aspect-[21/9] w-full overflow-hidden rounded-[14px] bg-[#f2f2f2] mb-10 shadow-xs">
-          <img
-            src={deal.image || "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80"}
-            alt={`${deal.to} - Chuyến bay`}
-            className="w-full h-full object-cover"
-          />
+          {heroWebp ? (
+            <img
+              src={heroWebp}
+              alt={`${visual.city} (${deal.toCode}) - Chuyến bay`}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div
+              style={{
+                background: `linear-gradient(135deg, ${visual.accentFrom} 0%, ${visual.accentTo} 100%)`,
+              }}
+              className="w-full h-full p-8 flex flex-col justify-between text-white"
+            >
+              <div className="flex items-center gap-3 text-2xl font-bold">
+                <span>{visual.flag}</span>
+                <span className="text-sm uppercase tracking-widest opacity-90">{visual.country}</span>
+              </div>
+              <div className="text-3xl sm:text-5xl font-extrabold tracking-wider">
+                {deal.fromCode} → {visual.code}
+              </div>
+            </div>
+          )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent flex items-end p-6">
             <div className="text-white">
-              <span className="px-3 py-1 rounded-full bg-[#0084e6] text-xs font-bold shadow-xs">
+              <span className="px-3 py-1 rounded-full bg-[#0068b8] text-xs font-bold shadow-xs">
                 {deal.stops === 0 ? "Chuyến bay thẳng" : `${deal.stops} chặng dừng`}
               </span>
               <p className="text-sm font-medium mt-1 text-white/90">

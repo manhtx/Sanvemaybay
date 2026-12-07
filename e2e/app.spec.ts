@@ -85,7 +85,7 @@ test("homepage renders validated feed sections when deals exist", async ({ page 
 });
 
 test("observed fares render the largest discount first with color-coded percentages", async ({ page }) => {
-  const fare = (id: string, price: number, discount: number, score: number) => ({ id, origin: "Hà Nội", origin_code: "HAN", destination: "TP.HCM", destination_code: "SGN", country: "Việt Nam", region: "domestic", price, baseline_price: 4_000_000, discount_percent: discount, currency: "VND", airline: "Fixture Air", airline_code: "FA", date: "2099-10-01", return_date: "2099-10-05", duration: "2h", stops: 0, booking_url: "https://www.google.com/travel/flights?q=HAN-SGN", source: "fast_flights_google", link_kind: "indicative", timestamp: "2099-01-01T00:00:00Z", sample_size: 12, confidence_percent: 100, confidence_level: "high", percentile: 90, deal_score: score, deal_label: score >= 90 ? "Deal cực nóng" : "Giá đáng chú ý", freshness_minutes: 20 });
+  const fare = (id: string, price: number, discount: number, score: number) => ({ id, origin: "Hà Nội", origin_code: "HAN", destination: "TP.HCM", destination_code: "SGN", country: "Việt Nam", region: "domestic", price, baseline_price: 4_000_000, discount_percent: discount, currency: "VND", airline: "Fixture Air", airline_code: "FA", date: "2099-10-01", return_date: "2099-10-05", duration: "2h", stops: 0, booking_url: "https://www.google.com/travel/flights?q=HAN-SGN", source: "fast_flights_google", link_kind: "indicative", timestamp: "2099-01-01T00:00:00Z", sample_size: 12, historical_days: 12, confidence_percent: 100, confidence_level: "high", percentile: 90, deal_score: score, deal_label: score >= 90 ? "Deal cực nóng" : "Giá đáng chú ý", freshness_minutes: 20 });
   await page.route("**/functions/v1/observed-fares", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy", fares: [fare("red", 2_000_000, 35, 92), fare("yellow", 3_000_000, 20, 75), fare("green", 3_600_000, 10, 62)], total: 3, next_page: null, generated_at: "2099-01-01T00:00:00Z" }) });
   });
@@ -93,11 +93,113 @@ test("observed fares render the largest discount first with color-coded percenta
   await expect(page.getByRole("heading", { name: /Cơ hội giá vé đã ghi nhận/i })).toBeVisible();
   const badges = page.locator("text=/↓ (35|20|10)\\.0%/");
   await expect(badges).toHaveCount(3);
-  await expect(page.getByText("↓ 35.0%")).toHaveClass(/bg-red-500/);
+  await expect(page.getByText("↓ 35.0%")).toHaveClass(/bg-rose-700/);
   await expect(page.getByText("↓ 20.0%")).toHaveClass(/bg-amber-400/);
-  await expect(page.getByText("↓ 10.0%")).toHaveClass(/bg-emerald-500/);
-  const cards = page.locator("a[href*='/deals/']");
+  await expect(page.getByText("↓ 10.0%")).toHaveClass(/bg-emerald-700/);
+  await expect(page.getByText("Tin cậy: Cao").first()).toBeVisible();
+  await expect(page.getByText("Khứ hồi · 1 người lớn").first()).toBeVisible();
+  await expect(page.getByText(/Khách yêu thích/)).toHaveCount(0);
+  const cards = page.locator("[data-testid='deal-card']");
   await expect(cards.first()).toContainText("2.000.000");
+});
+
+test("honest UI hides strikethrough/discount on CXR-BKK low-confidence fare, renders airport+flag card when no WebP, and switches search to filter on 503", async ({ page }) => {
+  await page.route("**/functions/v1/flight-search", async (route) => {
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Search data provider is not configured." }),
+    });
+  });
+  await page.route("**/functions/v1/observed-fares", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "healthy",
+        fares: [
+          {
+            id: "cxr-bkk-real",
+            origin: "Nha Trang",
+            origin_code: "CXR",
+            destination: "Bangkok",
+            destination_code: "BKK",
+            country: "Thái Lan",
+            region: "asia",
+            price: 6_159_955,
+            baseline_price: null,
+            discount_percent: null,
+            currency: "VND",
+            airline: "Sun PhuQuoc Airways",
+            airline_code: "9G",
+            date: "2027-01-08",
+            return_date: "2027-01-12",
+            duration: "3h 15m",
+            stops: 1,
+            booking_url: "https://www.google.com/travel/flights?q=CXR-BKK",
+            source: "fast_flights_google",
+            link_kind: "indicative",
+            timestamp: "2026-12-07T10:00:00Z",
+            sample_size: 3,
+            historical_days: 1,
+            confidence_percent: 15,
+            confidence_level: "low",
+            deal_score: 24,
+            deal_label: "Chưa đủ lịch sử giá",
+            freshness_minutes: 120,
+          },
+          {
+            id: "han-cdg-no-webp",
+            origin: "Hà Nội",
+            origin_code: "HAN",
+            destination: "Paris",
+            destination_code: "CDG",
+            country: "Pháp",
+            region: "europe",
+            price: 18_500_000,
+            baseline_price: 22_000_000,
+            discount_percent: 15.9,
+            currency: "VND",
+            airline: "Vietnam Airlines",
+            airline_code: "VN",
+            date: "2027-03-10",
+            return_date: "2027-03-20",
+            duration: "12h 35m",
+            stops: 0,
+            booking_url: "https://www.google.com/travel/flights?q=HAN-CDG",
+            source: "fast_flights_google",
+            link_kind: "indicative",
+            timestamp: "2026-12-07T11:00:00Z",
+            sample_size: 4,
+            historical_days: 4,
+            confidence_percent: 30,
+            confidence_level: "low",
+            deal_score: 35,
+            deal_label: "Giá quan sát",
+            freshness_minutes: 60,
+          },
+        ],
+        total: 2,
+        next_page: null,
+        generated_at: "2026-12-07T12:00:00Z",
+      }),
+    });
+  });
+
+  await page.goto("/");
+  // When 0 qualified deals exist, HomePage shows "Giá thấp nhất đang theo dõi" + alert CTA
+  await expect(page.getByRole("heading", { name: "Giá thấp nhất đang theo dõi" })).toBeVisible();
+  await expect(page.getByText("Tin cậy: Thấp").first()).toBeVisible();
+  await expect(page.getByText("Cập nhật 2 giờ trước")).toBeVisible();
+  // Neither low-confidence/null-discount card may render strikethrough price
+  await expect(page.locator("[data-testid='deal-card-strikethrough']")).toHaveCount(0);
+  // CDG has no WebP -> renders illustrated airport + flag fallback instead of generic beach photo
+  await expect(page.locator("[data-testid='deal-card-airport-illustration']")).toContainText("HAN → CDG");
+
+  // Search page with 503 hides direct-live-search button and renders observed-data filter badge
+  await page.goto("/search");
+  await expect(page.getByText(/Bộ lọc trên dữ liệu giá đã quan sát/i)).toBeVisible();
+  await expect(page.locator("[data-testid='direct-live-search-button']")).toHaveCount(0);
 });
 
 test("auth page returns a safe generic login error", async ({ page }) => {

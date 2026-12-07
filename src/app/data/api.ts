@@ -474,6 +474,8 @@ export function mapDealRow(row: Record<string, any>): Deal {
     price: Number(row.price),
     normalPrice: Number(row.normal_price),
     discount: Number(row.discount),
+    discountPercent: row.discount != null && Number(row.discount) > 0 ? Number(row.discount) : null,
+    baselinePrice: row.normal_price != null ? Number(row.normal_price) : null,
     currency: row.currency,
     airline: row.airline,
     airlineCode: row.airline_code,
@@ -715,6 +717,46 @@ export interface SearchDealsResult {
   deals: Deal[];
   status: SearchStatus;
   retryable: boolean;
+  directSearchAvailable: boolean;
+}
+
+let cachedDirectSearchState: "unknown" | "available" | "unavailable_503" = "unknown";
+
+export function resetDirectSearchAvailabilityForTest(): void {
+  cachedDirectSearchState = "unknown";
+}
+
+export async function checkDirectFlightSearchAvailability(): Promise<boolean> {
+  if (!isSupabaseConfigured) {
+    cachedDirectSearchState = "unavailable_503";
+    return false;
+  }
+  if (cachedDirectSearchState === "available") return true;
+  if (cachedDirectSearchState === "unavailable_503") return false;
+
+  try {
+    const nowMs = Date.now();
+    const outbound = new Date(nowMs + 30 * 86_400_000).toISOString().slice(0, 10);
+    const ret = new Date(nowMs + 35 * 86_400_000).toISOString().slice(0, 10);
+    const { data, error } = await supabase.functions.invoke("flight-search", {
+      body: {
+        origin: "HAN",
+        destination: "BKK",
+        outbound_date: outbound,
+        return_date: ret,
+      },
+    });
+    const statusCode = (error as { context?: { status?: number } } | null)?.context?.status;
+    if (error || statusCode === 503 || !Array.isArray(data?.results)) {
+      cachedDirectSearchState = "unavailable_503";
+      return false;
+    }
+    cachedDirectSearchState = "available";
+    return true;
+  } catch {
+    cachedDirectSearchState = "unavailable_503";
+    return false;
+  }
 }
 
 export async function searchDealsWithStatus(params: {
@@ -793,6 +835,7 @@ export async function searchDealsWithStatus(params: {
     deals: filtered,
     status,
     retryable: status === "provider_unavailable" || status === "degraded",
+    directSearchAvailable: cachedDirectSearchState === "available",
   };
 }
 
@@ -818,7 +861,12 @@ async function searchLiveDeals(params: {
 }): Promise<Deal[]> {
   const destination = params.destination?.trim().toUpperCase() ?? "";
   const from = params.from?.trim().toUpperCase() ?? "";
-  if (!isSupabaseConfigured || !/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(destination) ||
+  if (cachedDirectSearchState === "unavailable_503") return [];
+  if (!isSupabaseConfigured) {
+    cachedDirectSearchState = "unavailable_503";
+    return [];
+  }
+  if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(destination) ||
     !params.departureFrom || !params.departureTo) return [];
   const { data, error } = await supabase.functions.invoke("flight-search", {
     body: {
@@ -828,7 +876,16 @@ async function searchLiveDeals(params: {
       return_date: params.departureTo,
     },
   });
-  if (error || !Array.isArray(data?.results)) return [];
+  const errStatus = (error as { context?: { status?: number } } | null)?.context?.status;
+  if (errStatus === 503 || (error && String((error as Error).message || "").includes("503"))) {
+    cachedDirectSearchState = "unavailable_503";
+    return [];
+  }
+  if (error || !Array.isArray(data?.results)) {
+    cachedDirectSearchState = "unavailable_503";
+    return [];
+  }
+  cachedDirectSearchState = "available";
   return data.results.flatMap((row: Record<string, unknown>, index: number) => {
     const price = Number(row.price);
     const departDate = typeof row.depart_date === "string" ? row.depart_date : "";

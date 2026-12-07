@@ -8,7 +8,7 @@
   --card-foreground: #222222;
   --popover: #ffffff;
   --popover-foreground: #222222;
-  --primary: #0084e6;
+  --primary: #0068b8;
   --primary-foreground: #ffffff;
   --secondary: #f7f7f7;
   --secondary-foreground: #222222;
@@ -40,9 +40,10 @@
   --sidebar-border: #ebebeb;
   --sidebar-ring: #0084e6;
 
-  /* Airbnb Style Reference (Farely Sky Blue Edition) Tokens */
-  --color-primary: #0084e6;
-  --color-primary-active: #006ec4;
+  /* Airbnb Style Reference (Farely Sky Blue Edition — WCAG AA 5.9:1) Tokens */
+  --canvas-bg: #ffffff;
+  --color-primary: #0068b8;
+  --color-primary-active: #005294;
   --color-primary-disabled: #b3dcff;
   --color-primary-error-text: #c13515;
   --color-primary-error-text-hover: #b32505;
@@ -137,7 +138,7 @@
   --card-foreground: #222222;
   --popover: #ffffff;
   --popover-foreground: #222222;
-  --primary: #0084e6;
+  --primary: #0068b8;
   --primary-foreground: #ffffff;
   --secondary: #f7f7f7;
   --secondary-foreground: #222222;

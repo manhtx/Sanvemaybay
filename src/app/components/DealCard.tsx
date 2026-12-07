@@ -1,30 +1,113 @@
-import { Link } from "react-router";
-import { Heart, Star, ShieldCheck, Plane } from "lucide-react";
-import { Deal, formatVND } from "../data/deals";
-import { isBookmarkedDeal, mutateBookmarkOptimistic, createOpportunitySnapshot } from "../lib/bookmarks";
 import { useState } from "react";
+import { Link } from "react-router";
+import { Bell, Calendar, Clock, Heart, Plane, ShieldCheck, Trash2 } from "lucide-react";
+import { Deal, formatVND } from "../data/deals";
+import { getDestinationVisual, getDestinationWebpPath } from "../data/destinations";
+import { formatFreshnessAgeVi } from "../data/api";
+import {
+  createOpportunitySnapshot,
+  isBookmarkedDeal,
+  mutateBookmarkOptimistic,
+} from "../lib/bookmarks";
 import { trackProductEvent } from "../lib/analytics";
 
-interface DealCardProps {
+export interface SavedCardMeta {
+  savedPrice: number;
+  savedAt: string;
+  priceDiff: number | null;
+  priceDiffPercent: number | null;
+  hasCurrentObservation: boolean;
+  onRemove?: () => void;
+}
+
+export interface DealCardProps {
   deal: Deal;
+  onWatch?: (deal: Deal) => void;
+  savedMeta?: SavedCardMeta;
 }
 
-function formatDepartDate(dateStr: string) {
-  const date = new Date(dateStr);
-  return date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+function formatShortDateVi(dateStr?: string) {
+  if (!dateStr) return "";
+  const parsed = Date.parse(dateStr);
+  if (!Number.isFinite(parsed)) return dateStr;
+  return new Date(parsed).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
 }
 
-export function DealCard({ deal }: DealCardProps) {
+export function getConfidenceBadgeInfo(confidence?: number): {
+  level: "high" | "medium" | "low";
+  label: string;
+  className: string;
+} {
+  const c = confidence ?? 0;
+  if (c >= 0.75) {
+    return {
+      level: "high",
+      label: "Tin cậy: Cao",
+      className: "bg-emerald-50 text-emerald-900 border-emerald-300",
+    };
+  }
+  if (c >= 0.5) {
+    return {
+      level: "medium",
+      label: "Tin cậy: TB",
+      className: "bg-sky-50 text-sky-900 border-sky-300",
+    };
+  }
+  return {
+    level: "low",
+    label: "Tin cậy: Thấp",
+    className: "bg-stone-100 text-stone-800 border-stone-300",
+  };
+}
+
+export function isQualifiedDiscountForDisplay(deal: Deal): boolean {
+  if (deal.needsVerification) return false;
+  // Phase 3.2: Only display strikethrough & % discount when discount_percent != null AND confidence >= medium (0.5)
+  const hasExplicitNull = deal.discountPercent === null;
+  if (hasExplicitNull) return false;
+  const numericDiscount = deal.discountPercent != null ? deal.discountPercent : deal.discount;
+  if (!(numericDiscount > 0)) return false;
+  const confidence = deal.confidence ?? 0;
+  return confidence >= 0.5;
+}
+
+export function DealCard({ deal, onWatch, savedMeta }: DealCardProps) {
   const targetId = deal.opportunityId || deal.id;
-  const [bookmarked, setBookmarked] = useState(() => isBookmarkedDeal(targetId) || isBookmarkedDeal(deal.id));
+  const [bookmarked, setBookmarked] = useState(
+    () => isBookmarkedDeal(targetId) || isBookmarkedDeal(deal.id),
+  );
+  const [imgFailed, setImgFailed] = useState(false);
+
   const cardTarget = `/deals/${deal.id}`;
+  const visual = getDestinationVisual(deal.toCode, deal.to, deal.country);
+  const hostedWebp = getDestinationWebpPath(deal.toCode);
+  const customLocalImage =
+    deal.image && deal.image.startsWith("/") ? deal.image : null;
+  const imageSrc = !imgFailed ? (customLocalImage ?? hostedWebp) : null;
+
+  const confBadge = getConfidenceBadgeInfo(deal.confidence);
+  const showDiscount = isQualifiedDiscountForDisplay(deal);
+  const discountVal = deal.discountPercent != null ? deal.discountPercent : deal.discount;
+  const freshnessLabel =
+    deal.expiresIn && deal.expiresIn.startsWith("Cập nhật")
+      ? deal.expiresIn
+      : formatFreshnessAgeVi(deal.freshnessMinutes, deal.observedAt);
+  const tripPassengerLabel = deal.returnDate ? "Khứ hồi · 1 người lớn" : "Một chiều · 1 người lớn";
+
+  // Accessible WCAG AA color-coded discount pill (>= 5.5:1 contrast)
+  const discountBadgeClass =
+    discountVal >= 30
+      ? "bg-rose-700 text-white"
+      : discountVal >= 15
+        ? "bg-amber-400 text-[#111827]"
+        : "bg-emerald-700 text-white";
 
   const toggleBookmark = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     const next = !bookmarked;
     setBookmarked(next);
-    mutateBookmarkOptimistic(targetId, next, createOpportunitySnapshot(deal));
+    void mutateBookmarkOptimistic(targetId, next, createOpportunitySnapshot(deal));
     void trackProductEvent({
       eventType: "bookmark",
       entityId: deal.id,
@@ -32,113 +115,248 @@ export function DealCard({ deal }: DealCardProps) {
     });
   };
 
-  const dealScore = deal.dealScore ?? deal.aiInsight?.savingScore ?? 75;
-  const isGuestFavorite = dealScore >= 80;
-  const dealRating = ((dealScore / 100) * 1.5 + 3.5).toFixed(2);
+  const handleWatchClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onWatch?.(deal);
+  };
+
+  const handleRemoveClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    savedMeta?.onRemove?.();
+  };
+
+  const departFormatted = formatShortDateVi(deal.departDate);
+  const returnFormatted = formatShortDateVi(deal.returnDate);
+  const dateRangeText = returnFormatted
+    ? `${departFormatted} – ${returnFormatted}`
+    : `Khởi hành ${departFormatted}`;
 
   return (
-    <div className="group relative flex flex-col cursor-pointer">
-      <Link
-        aria-label={`Chi tiết chuyến bay ${deal.fromCode} đến ${deal.toCode}, ${formatVND(deal.price)}, ${deal.aiReasoning || deal.aiInsight.reason}`}
-        to={cardTarget}
-        className="block"
-      >
-        {/* Photo Container: Airbnb property card photo with 14px rounded corners */}
-        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[14px] bg-[#f2f2f2] mb-3">
-          <img
-            src={deal.image || `https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80`}
-            alt={`${deal.to} - Chuyến bay từ ${deal.fromCode}`}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src =
-                "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=600&q=80";
-            }}
-          />
-
-          {/* Floating Bookmark Heart Icon (Top Right) */}
-          <button
-            type="button"
-            aria-label={bookmarked ? "Bỏ lưu deal này" : "Lưu deal này"}
-            onClick={toggleBookmark}
-            className="absolute top-3 right-3 p-2 rounded-full transition-transform active:scale-90 hover:scale-110 z-10"
-          >
-            <Heart
-              className={`w-6 h-6 transition-colors drop-shadow-md ${
-                bookmarked
-                  ? "fill-[#0084e6] text-[#0084e6]"
-                  : "fill-black/30 text-white hover:fill-black/40"
-              }`}
+    <article
+      data-testid="deal-card"
+      className="group relative min-w-0 flex flex-col justify-between rounded-[var(--radius-md)] border border-[var(--color-hairline)] bg-[var(--color-surface-card)] overflow-hidden transition-shadow hover:shadow-md"
+    >
+      {/* Top Visual Banner: Self-hosted WebP or Illustrated Airport + Country Flag Card */}
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--color-surface-strong)]">
+        <Link
+          to={cardTarget}
+          aria-label={`Chi tiết chuyến bay ${deal.fromCode} đến ${deal.toCode}, ${formatVND(deal.price)}`}
+          className="block h-full w-full"
+        >
+          {imageSrc ? (
+            <img
+              src={imageSrc}
+              alt={`${visual.city} (${deal.toCode}) — chuyến bay từ ${deal.fromCode}`}
+              width={640}
+              height={400}
+              loading="lazy"
+              decoding="async"
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
-          </button>
-
-          {/* Floating Guest Favorite / Top Deal Badge (Top Left) */}
-          {isGuestFavorite && (
-            <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs text-[#222222] text-[11px] font-semibold tracking-tight shadow-sm border border-black/5">
-              Khách yêu thích
+          ) : (
+            <div
+              data-testid="deal-card-airport-illustration"
+              aria-hidden="true"
+              style={{
+                background: `linear-gradient(135deg, ${visual.accentFrom} 0%, ${visual.accentTo} 100%)`,
+              }}
+              className="h-full w-full p-4 flex flex-col justify-between text-white select-none"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-2xl leading-none">
+                  {visual.flag}
+                </span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 backdrop-blur-xs">
+                  {visual.country || "Quốc tế"}
+                </span>
+              </div>
+              <div>
+                <div className="text-2xl font-extrabold tracking-wider leading-tight">
+                  {deal.fromCode} → {visual.code}
+                </div>
+                <div className="text-xs text-white/85 font-medium truncate">
+                  {visual.city}
+                </div>
+              </div>
             </div>
           )}
+        </Link>
 
-          {/* Discount Pill at bottom left of image */}
-          {deal.discount > 0 && (
-            <div className="absolute bottom-3 left-3 px-2 py-0.5 rounded-full bg-[#0084e6] text-white text-[11px] font-bold shadow-xs">
-              Tiết kiệm {deal.discount.toFixed(0)}%
-            </div>
+        {/* Top-left Confidence Badge */}
+        <div
+          className={`absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border shadow-xs ${confBadge.className}`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+          <span>{confBadge.label}</span>
+        </div>
+
+        {/* Top-right Action Buttons (44x44 touch targets) */}
+        <div className="absolute top-1.5 right-1.5 flex items-center gap-1 z-10">
+          {onWatch && (
+            <button
+              type="button"
+              aria-label="Theo dõi"
+              onClick={handleWatchClick}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-black/45 hover:bg-black/65 text-white transition-colors"
+            >
+              <Bell className="w-4 h-4" />
+            </button>
+          )}
+          {savedMeta?.onRemove ? (
+            <button
+              type="button"
+              aria-label="Bỏ lưu cơ hội"
+              onClick={handleRemoveClick}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-black/45 hover:bg-rose-700 text-white transition-colors"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label={bookmarked ? "Bỏ lưu cơ hội" : "Lưu cơ hội"}
+              onClick={toggleBookmark}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-black/45 hover:bg-black/65 text-white transition-colors"
+            >
+              <Heart
+                className={`w-4 h-4 transition-colors ${
+                  bookmarked ? "fill-sky-300 text-sky-300" : "text-white"
+                }`}
+              />
+            </button>
           )}
         </div>
 
-        {/* Text Metadata Section — Airbnb Typography Hierarchy */}
-        <div className="flex flex-col gap-1">
-          {/* Line 1: Title (Route) & Rating */}
-          <div className="flex items-center justify-between text-base font-semibold text-[#222222]">
-            <span className="truncate">
-              <span className="font-bold">{deal.fromCode} → {deal.toCode}</span>
-              <span className="text-[#6a6a6a] font-normal text-sm ml-1.5">({deal.to})</span>
+        {/* Bottom-left Discount Pill ONLY when qualified (or verification warning) */}
+        {deal.needsVerification ? (
+          <div className="absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[11px] font-semibold shadow-xs">
+            Cần kiểm chứng giá
+          </div>
+        ) : showDiscount ? (
+          <div
+            className={`absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-xs ${discountBadgeClass}`}
+          >
+            ↓ {discountVal.toFixed(1)}%
+          </div>
+        ) : null}
+      </div>
+
+      {/* Card Content Body — Theme Tokens, Sans-Serif + tabular-nums, Zero Overlap */}
+      <Link to={cardTarget} className="flex-1 p-4 flex flex-col justify-between gap-3 min-w-0">
+        <div className="space-y-1.5 min-w-0">
+          {/* Row 1: Route & Country Flag (NO fake star rating!) */}
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <div className="text-base font-bold text-[var(--color-ink)] leading-snug truncate group-hover:text-[var(--color-primary)] transition-colors">
+                {deal.fromCode} → {deal.toCode}
+                <span className="font-normal text-sm text-[var(--color-muted)] ml-1.5">
+                  ({deal.to || visual.city})
+                </span>
+              </div>
+              <div className="text-xs text-[var(--color-muted)] truncate">
+                {deal.from} → {deal.to || visual.city}
+              </div>
+            </div>
+            <span className="text-base shrink-0 leading-snug" aria-hidden="true">
+              {visual.flag}
             </span>
-            <div className="flex items-center gap-1 shrink-0 text-sm font-normal text-[#222222]">
-              <Star className="w-3.5 h-3.5 fill-[#222222] text-[#222222]" />
-              <span className="font-semibold">{dealRating}</span>
+          </div>
+
+          {/* Row 2: Airline, Stops & Duration */}
+          <div className="text-xs text-[var(--color-body)] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+            <Plane className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" />
+            <span className="font-medium truncate max-w-[180px]">{deal.airline}</span>
+            <span aria-hidden="true">·</span>
+            <span>{deal.stops === 0 ? "Bay thẳng" : `${deal.stops} điểm dừng`}</span>
+            {deal.duration && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{deal.duration}</span>
+              </>
+            )}
+          </div>
+
+          {/* Row 3: Dates & "Khứ hồi · 1 người lớn" */}
+          <div className="text-xs text-[var(--color-muted)] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="w-3.5 h-3.5 shrink-0" />
+              <span>{dateRangeText}</span>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{tripPassengerLabel}</span>
+          </div>
+        </div>
+
+        {/*Saved-vs-Current comparison block when rendered on /saved */}
+        {savedMeta && (
+          <div className="rounded-lg bg-[var(--color-surface-soft)] border border-[var(--color-hairline-soft)] p-2.5 grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <div className="text-[11px] text-[var(--color-muted)]">Giá lúc lưu</div>
+              <div className="font-bold text-[var(--color-ink)] tabular-nums">
+                {savedMeta.savedPrice > 0 ? formatVND(savedMeta.savedPrice) : "—"}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-[var(--color-muted)]">Biến động</div>
+              {savedMeta.hasCurrentObservation && savedMeta.priceDiff !== null ? (
+                <div
+                  className={`font-semibold tabular-nums ${
+                    savedMeta.priceDiff < 0
+                      ? "text-emerald-800"
+                      : savedMeta.priceDiff > 0
+                        ? "text-amber-800"
+                        : "text-[var(--color-muted)]"
+                  }`}
+                >
+                  {savedMeta.priceDiff === 0
+                    ? "Không đổi"
+                    : `${savedMeta.priceDiff < 0 ? "↓ " : "↑ "}${formatVND(Math.abs(savedMeta.priceDiff))} (${savedMeta.priceDiffPercent}%)`}
+                </div>
+              ) : (
+                <div className="text-[var(--color-muted)]">Đang chờ quét mới</div>
+              )}
             </div>
           </div>
+        )}
 
-          {/* Line 2: Airline & Flight Type */}
-          <div className="text-sm text-[#6a6a6a] flex items-center gap-1.5 truncate">
-            <Plane className="w-3.5 h-3.5 text-[#0084e6] shrink-0" />
-            <span className="truncate">{deal.airline}</span>
-            <span>·</span>
-            <span>{deal.stops === 0 ? "Bay thẳng" : `${deal.stops} điểm dừng`}</span>
-            <span>·</span>
-            <span>{deal.duration}</span>
-          </div>
-
-          {/* Line 3: Date Window */}
-          <div className="text-sm text-[#6a6a6a]">
-            Khởi hành ngày {formatDepartDate(deal.departDate)}
-          </div>
-
-          {/* Line 4: Price & Trust Signal */}
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-base font-bold text-[#222222] tabular-nums">
+        {/* Row 4: Price + Conditional Strikethrough + Freshness ("Cập nhật X giờ trước") */}
+        <div className="pt-2.5 border-t border-[var(--color-hairline-soft)] space-y-1 min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+              <span className="text-lg font-bold text-[var(--color-ink)] tabular-nums">
                 {formatVND(deal.price)}
               </span>
-              <span className="text-xs text-[#6a6a6a] font-normal">/ khách</span>
-              {deal.normalPrice > deal.price && (
-                <span className="text-xs text-[#929292] line-through tabular-nums ml-1">
+              {showDiscount && deal.normalPrice > deal.price && (
+                <span
+                  data-testid="deal-card-strikethrough"
+                  className="text-xs text-[var(--color-muted)] line-through tabular-nums"
+                >
                   {formatVND(deal.normalPrice)}
                 </span>
               )}
             </div>
 
-            {deal.confidence !== undefined && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#0084e6] font-medium">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Giá thật</span>
+            {!showDiscount && !deal.needsVerification && deal.discountPercent === null && (
+              <span className="text-[11px] text-[var(--color-muted)]">
+                Chưa đủ lịch sử giá
               </span>
             )}
           </div>
+
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-muted)]">
+            <span className="inline-flex items-center gap-1 truncate">
+              <Clock className="w-3 h-3 shrink-0" />
+              <span className="truncate">{freshnessLabel}</span>
+            </span>
+            <span className="font-semibold text-[var(--color-primary)] shrink-0">
+              Chi tiết →
+            </span>
+          </div>
         </div>
       </Link>
-    </div>
+    </article>
   );
 }

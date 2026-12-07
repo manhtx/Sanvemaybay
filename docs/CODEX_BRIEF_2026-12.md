@@ -167,6 +167,6 @@ Theo thứ tự tác động:
 | 0 | — | chờ chủ dự án | DNS, token |
 | 1 | [#3](https://github.com/manhtx/Sanvemaybay/pull/3) | hoàn thành (PR đã mở) | Tách smoke critical/quality, issue `production-incident` + ngưỡng 2 lần fail liên tiếp, cron 3h, auto-deploy functions trên `main`, bump `checkout@v5` & `setup-python@v6` |
 | 2 | [#4](https://github.com/manhtx/Sanvemaybay/pull/4) | hoàn thành (PR đã mở) | Baseline thời gian 30–90 ngày + lọc outlier MAD, ngưỡng ≥8 ngày quét, cờ `needs_verification` (>60%), lọc tươi ≤48h, dedupe theo `(tuyến, ngày đi, ngày về)`, lưới quét 90 ngày + Tết 2027, chuẩn hoá `MULTI`/`flight_numbers`, adapter Travelpayouts, test thật CXR-BKK & DAD-HKG |
-| 3 | | chưa bắt đầu | |
+| 3 | [#5](https://github.com/manhtx/Sanvemaybay/pull/5) | hoàn thành (PR đã mở) | 1 `DealCard` thống nhất (bỏ sao bịa, "Khách yêu thích", Unsplash, `font-mono`), 25 ảnh tự host `public/destinations/<IATA>.webp` (≤60KB) + thẻ mã sân bay/cờ fallback, chỉ hiện giá gạch ngang khi `discount_percent != null` & `confidence ≥ 0.5`, trạng thái "Giá thấp nhất đang theo dõi", ẩn live search khi 503, gỡ `@mui/*`/`@emotion/*`/`components/ui/*`, Playwright 375/768/1280px & Lighthouse mobile 95 Perf / 100 A11y |
 | 4 | | chưa bắt đầu | |
 | 5 | | chưa bắt đầu | |

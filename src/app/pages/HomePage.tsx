@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   Search,
@@ -11,20 +11,21 @@ import {
   ShieldCheck,
   Zap,
   ArrowRight,
+  Bell,
 } from "lucide-react";
 
 import { Deal } from "../data/deals";
 import { getObservedFares, getDeals } from "../data/api";
-import { DealCard } from "../components/DealCard";
+import { DealCard, isQualifiedDiscountForDisplay } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
 
 const categories = [
-  { id: "all", label: "Tất cả cơ hội", icon: Sparkles },
+  { id: "all", label: "Tất cả tuyến", icon: Sparkles },
+  { id: "domestic", label: "Nội địa VN", icon: PlaneTakeoff },
   { id: "asia", label: "Đông Nam Á", icon: Globe2 },
   { id: "east-asia", label: "Đông Bắc Á", icon: Compass },
-  { id: "direct", label: "Bay thẳng", icon: PlaneTakeoff },
-  { id: "weekend", label: "Cuối tuần", icon: CalendarDays },
-  { id: "deep-discount", label: "Giảm sâu > 30%", icon: Zap },
+  { id: "direct", label: "Bay thẳng", icon: CalendarDays },
+  { id: "deep-discount", label: "Giảm ≥ 30%", icon: Zap },
 ];
 
 export function HomePage() {
@@ -35,8 +36,9 @@ export function HomePage() {
   const [feedAgeMinutes, setFeedAgeMinutes] = useState<number | undefined>(undefined);
   const [activeCategory, setActiveCategory] = useState("all");
   const [watchOpen, setWatchOpen] = useState(false);
+  const [selectedWatchDeal, setSelectedWatchDeal] = useState<Deal | null>(null);
 
-  // Airbnb Search Pill State
+  // Filter Bar State (filters observed fares on /search)
   const [origin, setOrigin] = useState("HAN");
   const [destination, setDestination] = useState("");
   const [departDate, setDepartDate] = useState("");
@@ -80,59 +82,80 @@ export function HomePage() {
     navigate(`/search?${params.toString()}`);
   };
 
-  const filteredDeals = deals.filter((deal) => {
-    if (activeCategory === "direct") return deal.stops === 0;
-    if (activeCategory === "deep-discount") return deal.discount >= 30;
-    if (activeCategory === "asia") return ["BKK", "SIN", "KUL", "DMK", "DPS"].includes(deal.toCode);
-    if (activeCategory === "east-asia") return ["HND", "NRT", "ICN", "TPE", "KIX"].includes(deal.toCode);
-    return true;
-  });
+  const filteredDeals = useMemo(() => {
+    return deals.filter((deal) => {
+      if (activeCategory === "domestic") {
+        return deal.region === "domestic" || ["HAN", "SGN", "DAD", "PQC", "CXR", "HUI", "DLI", "HPH"].includes(deal.toCode);
+      }
+      if (activeCategory === "direct") return deal.stops === 0;
+      if (activeCategory === "deep-discount") {
+        return isQualifiedDiscountForDisplay(deal) && deal.discount >= 30;
+      }
+      if (activeCategory === "asia") return ["BKK", "SIN", "KUL", "DMK", "DPS", "HKT", "MNL"].includes(deal.toCode);
+      if (activeCategory === "east-asia") return ["HND", "NRT", "ICN", "PUS", "TPE", "KIX", "HKG"].includes(deal.toCode);
+      return true;
+    });
+  }, [deals, activeCategory]);
+
+  const qualifiedCount = useMemo(
+    () => filteredDeals.filter((d) => isQualifiedDiscountForDisplay(d)).length,
+    [filteredDeals],
+  );
+  const hasQualifiedDeals = qualifiedCount > 0;
 
   return (
-    <main className="min-h-screen bg-[#ffffff] text-[#222222] pt-20">
-
+    <main className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-ink)]">
       {/* ── HERO BANNER: DISCOVERY & VALUE MANIFESTO ── */}
-      <section className="bg-white pt-8 pb-4 border-b border-[#ebebeb]">
+      <section className="bg-[var(--color-canvas)] pt-8 pb-5 border-b border-[var(--color-hairline-soft)]">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12 text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#f7f7f7] border border-[#dddddd] text-[11px] font-bold text-[#6a6a6a] uppercase tracking-wider mb-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--color-surface-soft)] border border-[var(--color-hairline)] text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-wider mb-3">
             <span>Hệ thống giám sát & đối chiếu giá vé độc lập</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#222222] tracking-tight leading-[1.15]">
-            Biết mức giá nào <span className="text-[#0084e6]">thực sự đáng chú ý.</span>
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--color-ink)] tracking-tight leading-[1.15]">
+            Biết mức giá nào <span className="text-[var(--color-primary)]">thực sự đáng chú ý.</span>
           </h1>
-          <p className="text-sm sm:text-base text-[#6a6a6a] leading-relaxed mt-2 max-w-2xl mx-auto">
-            Farely không bán vé và không nhận tiền hoa hồng để đẩy giá. Farely liên tục quét và đối chiếu mức giá quan sát với nhóm chuyến bay tương đương, làm rõ bằng chứng trước khi bạn quyết định mua.
+          <p className="text-sm sm:text-base text-[var(--color-muted)] leading-relaxed mt-2 max-w-2xl mx-auto">
+            Farely không bán vé và không nhận tiền hoa hồng để đẩy giá. Hệ thống liên tục quét và đối chiếu mức giá quan sát với chuỗi giá lịch sử 30–90 ngày trước khi bạn quyết định mua.
           </p>
-          <div className="mt-4 flex items-center justify-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
             <Link
               to="/deals"
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0084e6] hover:bg-[#006ec4] text-white rounded-full font-bold text-xs transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] text-white rounded-full font-bold text-xs transition-colors shadow-xs"
             >
               <span>Xem sổ cơ hội hôm nay</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedWatchDeal(null);
+                setWatchOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-[var(--color-surface-soft)] hover:bg-[var(--color-surface-strong)] text-[var(--color-ink)] border border-[var(--color-hairline)] rounded-full font-semibold text-xs transition-colors"
+            >
+              <Bell className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+              <span>Tạo cảnh báo giá</span>
+            </button>
           </div>
         </div>
       </section>
 
-      {/* ── AIRBNB SEARCH BAR PILL HEADER SECTION ── */}
-      <section className="border-b border-[#ebebeb] bg-[#ffffff] py-6 sm:py-8 sticky top-20 z-40">
+      {/* ── SEARCH / FILTER PILL HEADER SECTION ── */}
+      <section className="border-b border-[var(--color-hairline-soft)] bg-[var(--color-canvas)] py-5 sm:py-6">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
-
           <form
             onSubmit={handleSearchSubmit}
-            className="mx-auto max-w-[850px] bg-white rounded-full border border-[#dddddd] shadow-[0_3px_12px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_16px_rgba(0,0,0,0.12)] transition-shadow p-2 flex items-center justify-between"
+            className="mx-auto max-w-[860px] bg-white rounded-2xl sm:rounded-full border border-[var(--color-hairline)] shadow-sm hover:shadow-md transition-shadow p-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
           >
-            {/* Segment 1: Điểm đi (Where From) */}
-            <div className="flex-1 px-4 sm:px-6 py-1.5 border-r border-[#ebebeb] text-left">
-              <label htmlFor="home-origin" className="block text-[11px] font-bold text-[#222222] tracking-wider uppercase">
+            <div className="flex-1 min-w-[130px] px-3 sm:px-5 py-1.5 sm:border-r border-[var(--color-hairline-soft)] text-left">
+              <label htmlFor="home-origin" className="block text-[11px] font-bold text-[var(--color-ink)] tracking-wider uppercase">
                 Điểm đi
               </label>
               <select
                 id="home-origin"
                 value={origin}
                 onChange={(e) => setOrigin(e.target.value)}
-                className="w-full bg-transparent text-sm font-semibold text-[#222222] focus:outline-none cursor-pointer p-0"
+                className="w-full bg-transparent text-sm font-semibold text-[var(--color-ink)] focus:outline-none cursor-pointer p-0"
               >
                 <option value="HAN">Hà Nội (HAN)</option>
                 <option value="SGN">TP. Hồ Chí Minh (SGN)</option>
@@ -140,68 +163,62 @@ export function HomePage() {
               </select>
             </div>
 
-            {/* Segment 2: Điểm đến (Where To) */}
-            <div className="flex-1 px-4 sm:px-6 py-1.5 border-r border-[#ebebeb] text-left">
-              <label htmlFor="home-destination" className="block text-[11px] font-bold text-[#222222] tracking-wider uppercase">
+            <div className="flex-1 min-w-[150px] px-3 sm:px-5 py-1.5 sm:border-r border-[var(--color-hairline-soft)] text-left">
+              <label htmlFor="home-destination" className="block text-[11px] font-bold text-[var(--color-ink)] tracking-wider uppercase">
                 Điểm đến
               </label>
               <input
                 id="home-destination"
                 type="text"
-                placeholder="Tìm điểm đến hoặc mã sân bay"
+                placeholder="Lọc mã sân bay hoặc thành phố"
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
-                className="w-full bg-transparent text-sm text-[#222222] placeholder:text-[#929292] focus:outline-none"
+                className="w-full bg-transparent text-sm text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none"
               />
             </div>
 
-            {/* Segment 3: Ngày đi */}
-            <div className="hidden sm:block flex-1 px-4 sm:px-6 py-1.5 border-r border-[#ebebeb] text-left">
-              <label htmlFor="home-dates" className="block text-[11px] font-bold text-[#222222] tracking-wider uppercase">
-                Ngày đi
+            <div className="hidden sm:block flex-1 min-w-0 px-4 py-1.5 border-r border-[var(--color-hairline-soft)] text-left">
+              <label htmlFor="home-dates" className="block text-[11px] font-bold text-[var(--color-ink)] tracking-wider uppercase">
+                Ngày đi từ
               </label>
               <input
                 id="home-dates"
                 type="date"
                 value={departDate}
                 onChange={(e) => setDepartDate(e.target.value)}
-                className="w-full bg-transparent text-sm text-[#222222] focus:outline-none cursor-pointer"
+                className="w-full bg-transparent text-sm text-[var(--color-ink)] focus:outline-none cursor-pointer"
               />
             </div>
 
-            {/* Segment 4: Ngày về (Optional) */}
-            <div className="hidden md:block flex-1 px-4 sm:px-6 py-1.5 text-left">
-              <label htmlFor="home-return-date" className="block text-[11px] font-bold text-[#222222] tracking-wider uppercase">
-                Ngày về
+            <div className="hidden md:block flex-1 min-w-0 px-4 py-1.5 text-left">
+              <label htmlFor="home-return-date" className="block text-[11px] font-bold text-[var(--color-ink)] tracking-wider uppercase">
+                Đến ngày
               </label>
               <input
                 id="home-return-date"
                 type="date"
                 value={returnDate}
                 onChange={(e) => setReturnDate(e.target.value)}
-                className="w-full bg-transparent text-sm text-[#222222] focus:outline-none cursor-pointer"
+                className="w-full bg-transparent text-sm text-[var(--color-ink)] focus:outline-none cursor-pointer"
               />
             </div>
 
-            {/* Airbnb Sky Blue Search Orb */}
             <button
               type="submit"
-              aria-label="Tìm kiếm vé máy bay giá rẻ"
-              className="w-12 h-12 rounded-full bg-[#0084e6] hover:bg-[#006ec4] text-white flex items-center justify-center shrink-0 transition-transform active:scale-95 shadow-xs"
+              aria-label="Lọc vé máy bay đã quan sát"
+              className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] text-white flex items-center justify-center shrink-0 transition-transform active:scale-95 shadow-xs"
             >
               <Search className="w-5 h-5 text-white stroke-[2.5]" />
             </button>
           </form>
-
         </div>
       </section>
 
-      {/* ── AIRBNB CATEGORY STRIP ── */}
-      <section className="border-b border-[#ebebeb] bg-[#ffffff] sticky top-[148px] sm:top-[160px] z-30">
+      {/* ── CATEGORY STRIP ── */}
+      <section className="border-b border-[var(--color-hairline-soft)] bg-[var(--color-canvas)]">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
           <div className="flex items-center justify-between gap-4 py-3">
-
-            <div className="flex items-center gap-6 overflow-x-auto no-scrollbar scroll-smooth">
+            <div className="flex items-center gap-5 overflow-x-auto no-scrollbar scroll-smooth">
               {categories.map((cat) => {
                 const Icon = cat.icon;
                 const active = activeCategory === cat.id;
@@ -210,64 +227,67 @@ export function HomePage() {
                     key={cat.id}
                     type="button"
                     onClick={() => setActiveCategory(cat.id)}
-                    className={`flex flex-col items-center gap-1.5 pb-2 border-b-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex flex-col items-center gap-1.5 px-2 py-1.5 min-h-[44px] border-b-2 text-xs font-semibold whitespace-nowrap transition-colors ${
                       active
-                        ? "border-[#222222] text-[#222222]"
-                        : "border-transparent text-[#6a6a6a] hover:text-[#222222] hover:border-[#dddddd]"
+                        ? "border-[var(--color-ink)] text-[var(--color-ink)]"
+                        : "border-transparent text-[var(--color-muted)] hover:text-[var(--color-ink)] hover:border-[var(--color-hairline)]"
                     }`}
                   >
-                    <Icon className={`w-5 h-5 ${active ? "text-[#0084e6]" : "text-[#6a6a6a]"}`} />
+                    <Icon className={`w-5 h-5 ${active ? "text-[var(--color-primary)]" : "text-[var(--color-muted)]"}`} />
                     <span>{cat.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Filter button pill */}
             <div className="hidden lg:flex items-center shrink-0">
               <button
                 type="button"
                 onClick={() => navigate("/search")}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#dddddd] text-xs font-semibold text-[#222222] hover:border-[#222222] transition-colors"
+                className="flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl border border-[var(--color-hairline)] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-ink)] transition-colors"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 <span>Bộ lọc chi tiết</span>
               </button>
             </div>
-
           </div>
         </div>
       </section>
 
-      {/* ── MAIN PROPERTY / FLIGHT DEAL CARDS GRID ── */}
-      <section className="py-8 sm:py-12">
+      {/* ── MAIN OBSERVED FARES / OPPORTUNITIES GRID ── */}
+      <section className="py-8 sm:py-10">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
-
-          {/* Header row */}
-          <div className="flex items-baseline justify-between mb-6">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#222222]">
-                Cơ hội vé máy bay giá tốt bất thường
-              </h1>
-              <p className="text-sm text-[#6a6a6a] mt-0.5">
-                Được đối chiếu liên tục với dữ liệu giá lịch sử, làm rõ thuế phí và rủi ro chuyển chặng.
+          {/* Header row — Truthful framing (Phase 3.6) */}
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+            <div className="min-w-0">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
+                {hasQualifiedDeals ? "Cơ hội vé giảm sâu đã xác thực lịch sử" : "Giá thấp nhất đang theo dõi"}
+              </h2>
+              <p className="text-sm text-[var(--color-muted)] mt-1">
+                {hasQualifiedDeals
+                  ? `Đã xác thực ${qualifiedCount} hành trình thấp hơn trung vị lịch sử (≥ 8 ngày quét độc lập, tin cậy từ TB trở lên).`
+                  : "Chưa có tuyến nào tích lũy đủ ≥ 8 ngày lịch sử để gọi là deal giảm giá. Dưới đây là mức giá thấp nhất vừa ghi nhận trong 48 giờ qua."}
               </p>
             </div>
 
             <button
               type="button"
-              onClick={() => setWatchOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#0084e6] hover:underline"
+              onClick={() => {
+                setSelectedWatchDeal(null);
+                setWatchOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl border border-[var(--color-primary)] text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-surface-soft)] transition-colors shrink-0"
             >
-              <span>Cài đặt cảnh báo hành trình</span>
+              <Bell className="w-3.5 h-3.5" />
+              <span>Tạo cảnh báo giá</span>
             </button>
           </div>
 
-          {/* Stale-only transparency banner (Phase 2.3) */}
+          {/* Stale-only transparency banner */}
           {!isLoading && feedStatus === "stale_only" && (
             <div
               role="status"
-              className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+              className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
             >
               <span className="font-bold">Dữ liệu hiện có đã quá 6 giờ</span>
               {feedAgeMinutes != null && ` (cập nhật ${Math.max(1, Math.round(feedAgeMinutes / 60))} giờ trước)`}.{" "}
@@ -275,78 +295,101 @@ export function HomePage() {
             </div>
           )}
 
-          {/* Cards Grid */}
+          {/* Unified DealCard Grid */}
           {isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-6 gap-y-10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="animate-pulse flex flex-col gap-3">
-                  <div className="aspect-[4/3] w-full rounded-[14px] bg-[#f2f2f2]" />
-                  <div className="h-4 w-3/4 rounded bg-[#f2f2f2]" />
-                  <div className="h-3 w-1/2 rounded bg-[#f2f2f2]" />
-                  <div className="h-4 w-1/3 rounded bg-[#f2f2f2]" />
+                <div key={i} className="animate-pulse flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--color-hairline)] p-3">
+                  <div className="aspect-[16/10] w-full rounded-lg bg-[var(--color-surface-strong)]" />
+                  <div className="h-4 w-3/4 rounded bg-[var(--color-surface-strong)]" />
+                  <div className="h-3 w-1/2 rounded bg-[var(--color-surface-strong)]" />
+                  <div className="h-4 w-1/3 rounded bg-[var(--color-surface-strong)]" />
                 </div>
               ))}
             </div>
           ) : filteredDeals.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-6 gap-y-10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {filteredDeals.map((deal) => (
-                <DealCard key={deal.id} deal={deal} />
+                <DealCard
+                  key={deal.id}
+                  deal={deal}
+                  onWatch={(d) => {
+                    setSelectedWatchDeal(d);
+                    setWatchOpen(true);
+                  }}
+                />
               ))}
             </div>
           ) : (
-            <div className="text-center py-20 border border-dashed border-[#dddddd] rounded-2xl bg-[#f7f7f7]">
-              <p className="text-base font-semibold text-[#222222]">Chưa tìm thấy chuyến bay phù hợp danh mục này</p>
-              <p className="text-sm text-[#6a6a6a] mt-1">Hãy thử chọn lại danh mục khác hoặc tìm kiếm tự do bằng thanh công cụ phía trên.</p>
+            <div className="text-center py-14 px-4 border border-dashed border-[var(--color-hairline)] rounded-2xl bg-[var(--color-surface-soft)] space-y-3">
+              <p className="text-base font-bold text-[var(--color-ink)]">
+                Giá thấp nhất đang theo dõi — hiện chưa có bản ghi tươi trong 48 giờ qua
+              </p>
+              <p className="text-sm text-[var(--color-muted)] max-w-lg mx-auto">
+                Hệ thống không hiển thị vé cũ quá 48 giờ hoặc phần trăm giảm giá chưa đủ 8 ngày lịch sử. Hãy tạo cảnh báo để nhận thông báo ngay khi tuyến bạn chọn giảm dưới mức mong muốn.
+              </p>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedWatchDeal(null);
+                    setWatchOpen(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] text-white text-xs font-bold transition-colors"
+                >
+                  <Bell className="w-4 h-4" />
+                  <span>Tạo cảnh báo cho tuyến của bạn</span>
+                </button>
+              </div>
             </div>
           )}
-
         </div>
       </section>
 
       {/* ── 3 NGUYÊN TẮC ĐÁNH GIÁ GIÁ VÉ TẠI FARELY ── */}
-      <section className="border-t border-[#ebebeb] bg-[#f7f7f7] py-12">
+      <section className="border-t border-[var(--color-hairline-soft)] bg-[var(--color-surface-soft)] py-12">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
           <div className="text-center max-w-2xl mx-auto mb-8">
-            <h2 className="text-xl sm:text-2xl font-bold text-[#222222] tracking-tight">
+            <h2 className="text-xl sm:text-2xl font-bold text-[var(--color-ink)] tracking-tight">
               3 nguyên tắc đánh giá giá vé tại Farely
             </h2>
-            <p className="text-[#6a6a6a] text-xs sm:text-sm mt-1">
+            <p className="text-[var(--color-muted)] text-xs sm:text-sm mt-1">
               Hệ thống trả lời minh bạch: Giá này có đáng chú ý không, bằng chứng gồm những gì và nên làm gì tiếp theo.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="flex gap-4">
-              <div className="w-10 h-10 rounded-full bg-white border border-[#dddddd] flex items-center justify-center shrink-0 text-[#0084e6]">
+            <div className="flex gap-4 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-white border border-[var(--color-hairline)] flex items-center justify-center shrink-0 text-[var(--color-primary)]">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <div>
-                <h2 className="text-sm font-bold text-[#222222]">Dữ liệu minh bạch, độc lập</h2>
-                <p className="text-xs text-[#6a6a6a] mt-1 leading-relaxed">
-                  Farely không bán vé và không đẩy giá hưởng hoa hồng. Mọi mức giá đều được đối chiếu với lịch sử thị trường trước khi đưa ra nhận định.
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[var(--color-ink)]">Dữ liệu minh bạch, độc lập</h3>
+                <p className="text-xs text-[var(--color-muted)] mt-1 leading-relaxed">
+                  Chỉ công bố phần trăm giảm giá khi tích lũy đủ tối thiểu 8 ngày quét lịch sử và độ tin cậy từ trung bình trở lên.
                 </p>
               </div>
             </div>
 
-            <div className="flex gap-4">
-              <div className="w-10 h-10 rounded-full bg-white border border-[#dddddd] flex items-center justify-center shrink-0 text-[#0084e6]">
+            <div className="flex gap-4 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-white border border-[var(--color-hairline)] flex items-center justify-center shrink-0 text-[var(--color-primary)]">
                 <SlidersHorizontal className="w-5 h-5" />
               </div>
-              <div>
-                <h2 className="text-sm font-bold text-[#222222]">Làm rõ chi phí ẩn</h2>
-                <p className="text-xs text-[#6a6a6a] mt-1 leading-relaxed">
-                  Công cụ bóc tách hành lý ký gửi, phụ phí chọn chỗ và rủi ro tự nối chuyến (self-transfer separate tickets) trước khi bạn thanh toán.
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[var(--color-ink)]">Làm rõ chi phí ẩn</h3>
+                <p className="text-xs text-[var(--color-muted)] mt-1 leading-relaxed">
+                  Công cụ bóc tách hành lý ký gửi, phụ phí chọn chỗ và rủi ro tự nối chuyến (self-transfer) trước khi bạn thanh toán.
                 </p>
               </div>
             </div>
 
-            <div className="flex gap-4">
-              <div className="w-10 h-10 rounded-full bg-white border border-[#dddddd] flex items-center justify-center shrink-0 text-[#0084e6]">
+            <div className="flex gap-4 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-white border border-[var(--color-hairline)] flex items-center justify-center shrink-0 text-[var(--color-primary)]">
                 <Zap className="w-5 h-5" />
               </div>
-              <div>
-                <h2 className="text-sm font-bold text-[#222222]">Thông báo khi có deal thật</h2>
-                <p className="text-xs text-[#6a6a6a] mt-1 leading-relaxed">
-                  Cài đặt theo dõi tuyến bay bạn quan tâm và chỉ nhận email khi giá vé thực sự giảm sâu bất thường.
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[var(--color-ink)]">Thông báo khi có giá thật</h3>
+                <p className="text-xs text-[var(--color-muted)] mt-1 leading-relaxed">
+                  Cài đặt theo dõi tuyến bay bạn quan tâm và chỉ nhận thông báo khi giá vé chạm ngưỡng thực tế đã kiểm chứng.
                 </p>
               </div>
             </div>
@@ -354,8 +397,26 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Watch Modal Dialog */}
-      <WatchModal isOpen={watchOpen} onClose={() => setWatchOpen(false)} />
+      <WatchModal
+        isOpen={watchOpen}
+        onClose={() => {
+          setWatchOpen(false);
+          setSelectedWatchDeal(null);
+        }}
+        opportunity={
+          selectedWatchDeal
+            ? {
+                id: selectedWatchDeal.id,
+                originCode: selectedWatchDeal.fromCode,
+                destinationCode: selectedWatchDeal.toCode,
+                price: selectedWatchDeal.price,
+                departDate: selectedWatchDeal.departDate,
+                returnDate: selectedWatchDeal.returnDate,
+                stops: selectedWatchDeal.stops,
+              }
+            : undefined
+        }
+      />
     </main>
   );
 }
