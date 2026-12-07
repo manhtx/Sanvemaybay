@@ -166,7 +166,7 @@ Theo thứ tự tác động:
 |---|---|---|---|
 | 0 | — | chờ chủ dự án | DNS, token |
 | 1 | [#3](https://github.com/manhtx/Sanvemaybay/pull/3) | hoàn thành (PR đã mở) | Tách smoke critical/quality, issue `production-incident` + ngưỡng 2 lần fail liên tiếp, cron 3h, auto-deploy functions trên `main`, bump `checkout@v5` & `setup-python@v6` |
-| 2 | `codex/phase-2-honest-fare-data` | hoàn thành (PR đã mở) | Baseline thời gian 30–90 ngày + lọc outlier MAD, ngưỡng ≥8 ngày quét, cờ `needs_verification` (>60%), lọc tươi ≤48h, dedupe theo `(tuyến, ngày đi, ngày về)`, lưới quét 90 ngày + Tết 2027, chuẩn hoá `MULTI`/`flight_numbers`, adapter Travelpayouts, test thật CXR-BKK & DAD-HKG |
+| 2 | [#4](https://github.com/manhtx/Sanvemaybay/pull/4) | hoàn thành (PR đã mở) | Baseline thời gian 30–90 ngày + lọc outlier MAD, ngưỡng ≥8 ngày quét, cờ `needs_verification` (>60%), lọc tươi ≤48h, dedupe theo `(tuyến, ngày đi, ngày về)`, lưới quét 90 ngày + Tết 2027, chuẩn hoá `MULTI`/`flight_numbers`, adapter Travelpayouts, test thật CXR-BKK & DAD-HKG |
 | 3 | | chưa bắt đầu | |
 | 4 | | chưa bắt đầu | |
 | 5 | | chưa bắt đầu | |
