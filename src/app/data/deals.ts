@@ -11,6 +11,14 @@ export interface Deal {
   price: number;
   normalPrice: number;
   discount: number;
+  discountPercent?: number | null;
+  baselinePrice?: number | null;
+  needsVerification?: boolean;
+  historicalDays?: number;
+  freshnessMinutes?: number;
+  flightNumbers?: string[];
+  dealLabel?: string;
+  source?: string;
   currency: string;
   airline: string;
   airlineCode: string;

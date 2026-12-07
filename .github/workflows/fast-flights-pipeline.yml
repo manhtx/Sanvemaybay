@@ -35,8 +35,13 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           FAST_FLIGHTS_ROUTE_LIMIT: ${{ inputs.route_limit || '20' }}
-          FAST_FLIGHTS_WINDOW_LIMIT: ${{ inputs.window_limit || '2' }}
-          FAST_FLIGHTS_START_OFFSET: "14"
+          FAST_FLIGHTS_WINDOW_LIMIT: ${{ inputs.window_limit || '3' }}
+          FAST_FLIGHTS_PRIORITY_BATCH: "10"
+          FAST_FLIGHTS_PRIORITY_WINDOWS: "6"
+          FAST_FLIGHTS_MAX_QUERIES: "80"
+          FAST_FLIGHTS_START_OFFSET: "3"
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+          TRAVELPAYOUTS_MARKER: ${{ vars.TRAVELPAYOUTS_MARKER }}
           DEPLOYED_COMMIT: ${{ github.sha }}
           FLYCHEAP_RUN_ID: github-${{ github.run_id }}-${{ github.run_attempt }}
         run: python scripts/fast-flights-worker.py

@@ -31,6 +31,8 @@ export function HomePage() {
   const navigate = useNavigate();
   const [deals, setDeals] = useState<Deal[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [feedStatus, setFeedStatus] = useState<string>("healthy");
+  const [feedAgeMinutes, setFeedAgeMinutes] = useState<number | undefined>(undefined);
   const [activeCategory, setActiveCategory] = useState("all");
   const [watchOpen, setWatchOpen] = useState(false);
 
@@ -43,7 +45,9 @@ export function HomePage() {
   useEffect(() => {
     async function loadDeals() {
       try {
-        const observed = await getObservedFares({ page: 1, pageSize: 16, sort: "discount" });
+        const observed = await getObservedFares({ page: 1, pageSize: 16, sort: "score" });
+        setFeedStatus(observed.status);
+        setFeedAgeMinutes(observed.feedAgeMinutes);
         if (observed.fares.length > 0) {
           setDeals(observed.fares);
         } else {
@@ -258,6 +262,18 @@ export function HomePage() {
               <span>Cài đặt cảnh báo hành trình</span>
             </button>
           </div>
+
+          {/* Stale-only transparency banner (Phase 2.3) */}
+          {!isLoading && feedStatus === "stale_only" && (
+            <div
+              role="status"
+              className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+            >
+              <span className="font-bold">Dữ liệu hiện có đã quá 6 giờ</span>
+              {feedAgeMinutes != null && ` (cập nhật ${Math.max(1, Math.round(feedAgeMinutes / 60))} giờ trước)`}.{" "}
+              Các vé quá 48 giờ đã được loại bỏ; vui lòng kiểm tra lại giá trực tiếp khi đặt vé.
+            </div>
+          )}
 
           {/* Cards Grid */}
           {isLoading ? (

@@ -6,6 +6,8 @@ export const METRO_AIRPORT_MAP: Record<string, string[]> = {
   NYC_ALL: ["JFK", "EWR", "LGA"],
 };
 
+export const MAX_UNVERIFIED_ALERT_DISCOUNT = 60;
+
 export type AlertMatchInput = {
   destination?: string | null;
   destination_code?: string | null;
@@ -27,6 +29,7 @@ export type AlertDealInput = {
   from_code?: string | null;
   price?: number | string | null;
   discount?: number | string | null;
+  needs_verification?: boolean | null;
   trip_type?: string | null;
   deal_score?: number | string | null;
   depart_date?: string | null;
@@ -54,6 +57,11 @@ export function matchLocationScope(targetCode: string | null | undefined, dealCo
 }
 
 export function matchesAlert(alert: AlertMatchInput, deal: AlertDealInput): boolean {
+  // Phase 2.2 safety gate: extreme discounts (>60%) or rows flagged needs_verification never trigger user alerts
+  if (deal.needs_verification === true || Number(deal.discount ?? 0) > MAX_UNVERIFIED_ALERT_DISCOUNT) {
+    return false;
+  }
+
   const destinationMatches = alert.destination_code
     ? matchLocationScope(alert.destination_code, deal.to_code, alert.location_scope)
     : alert.destination === deal.to;
@@ -88,8 +96,8 @@ export function matchesAlert(alert: AlertMatchInput, deal: AlertDealInput): bool
 }
 
 export function selectDailyDeal<T extends AlertDealInput>(deals: T[]): T[] {
-  return [...deals]
+  return deals
+    .filter((d) => d.needs_verification !== true && Number(d.discount ?? 0) <= MAX_UNVERIFIED_ALERT_DISCOUNT)
     .sort((a, b) => Number(b.deal_score ?? 0) - Number(a.deal_score ?? 0))
     .slice(0, 1);
 }
-

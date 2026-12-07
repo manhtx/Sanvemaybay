@@ -23,6 +23,41 @@ Deno.test("matches alert filters by route, price, discount and region", () => {
   }));
 });
 
+Deno.test("suppresses alert matching and daily selection for extreme >60% discounts or needs_verification rows (CXR-BKK -93.6%)", () => {
+  const alert = {
+    origin_code: "CXR",
+    destination_code: "BKK",
+    budget: 8_000_000,
+  };
+  // Real Section 2.2 CXR-BKK -93.6% anomaly must NEVER trigger alert
+  assert(!matchesAlert(alert, {
+    from_code: "CXR",
+    to_code: "BKK",
+    price: 6_159_955,
+    discount: 93.6,
+    needs_verification: true,
+  }));
+  assert(!matchesAlert(alert, {
+    from_code: "CXR",
+    to_code: "BKK",
+    price: 6_159_955,
+    discount: 65,
+  }));
+  assert(matchesAlert(alert, {
+    from_code: "CXR",
+    to_code: "BKK",
+    price: 6_159_955,
+    discount: 25,
+    needs_verification: false,
+  }));
+
+  const daily = selectDailyDeal([
+    { id: "unverified-93", deal_score: 99, discount: 93.6, needs_verification: true },
+    { id: "verified-32", deal_score: 82, discount: 32, needs_verification: false },
+  ]);
+  assertEquals(daily.map((d) => d.id), ["verified-32"]);
+});
+
 Deno.test("matches destination name when no destination code is stored", () => {
   assert(matchesAlert({ destination: "Bangkok" }, { to: "Bangkok", discount: 0 }));
   assert(!matchesAlert({ destination: "Bangkok" }, { to: "Tokyo", discount: 0 }));
@@ -46,7 +81,6 @@ Deno.test("date range matching accepts only deals inside the inclusive window", 
 });
 
 Deno.test("explicit regression: target price <= 5,000,000 with 5% discount matches without hidden 20% suppression", () => {
-  // Alert with budget 5M and null discount_threshold
   const alert = {
     destination_code: "BKK",
     origin_code: "HAN",
@@ -85,4 +119,3 @@ Deno.test("stops and trip-type constraints in alert matching", () => {
   assert(matchesAlert(onewayAlert, { to_code: "SIN", depart_date: "2026-11-01" }));
   assert(!matchesAlert(onewayAlert, { to_code: "SIN", depart_date: "2026-11-01", return_date: "2026-11-05" }));
 });
-

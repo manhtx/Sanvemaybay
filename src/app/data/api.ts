@@ -191,14 +191,62 @@ export async function getDealsResult(): Promise<DealFeedResult> {
   };
 }
 
+export function formatFreshnessAgeVi(freshnessMinutes: unknown, observedAt?: unknown): string {
+  let minutes = Number(freshnessMinutes);
+  if (!Number.isFinite(minutes) || minutes < 0) {
+    const parsed = Date.parse(String(observedAt ?? ""));
+    minutes = Number.isFinite(parsed) ? Math.max(0, Math.round((Date.now() - parsed) / 60_000)) : Number.NaN;
+  }
+  if (!Number.isFinite(minutes)) return "Cập nhật gần đây";
+  if (minutes < 60) return "Cập nhật dưới 1 giờ trước";
+  const hours = Math.max(1, Math.round(minutes / 60));
+  return `Cập nhật ${hours} giờ trước`;
+}
+
 export function mapObservedFare(row: Record<string, any>): Deal {
   const score = Math.max(0, Math.min(100, Number(row.deal_score) || 0));
   const sampleSize = Math.max(0, Number(row.sample_size) || 0);
-  const confidencePercent = Math.max(0, Math.min(100, Number(row.confidence_percent) || Math.min(100, (sampleSize / 12) * 100)));
-  const discount = row.discount_percent == null ? 0 : Math.max(0, Number(row.discount_percent));
-  const baseline = row.baseline_price == null ? Number(row.price) : Number(row.baseline_price);
-  const safeLabel = evidenceGatedDealLabel(score, confidencePercent);
-  const isBudgetAirline = ["VJ", "AK", "FD", "TR", "5J", "SL"].includes(String(row.airline_code || "").toUpperCase());
+  const historicalDays = Math.max(0, Number(row.historical_days ?? row.sample_size) || 0);
+  const confidencePercent = Math.max(
+    0,
+    Math.min(100, row.confidence_percent != null ? Number(row.confidence_percent) : Math.min(40, Math.round((historicalDays / 8) * 40))),
+  );
+  const rawDiscount = row.discount_percent == null ? null : Math.max(0, Number(row.discount_percent));
+  // Guard: never display >60% discount if confidence < 50% (low)
+  const effectiveDiscountPercent =
+    rawDiscount != null && rawDiscount > 60 && confidencePercent < 50 ? null : rawDiscount;
+  const needsVerification =
+    Boolean(row.needs_verification) || (effectiveDiscountPercent != null && effectiveDiscountPercent > 60);
+  const discount = effectiveDiscountPercent ?? 0;
+  const baselinePrice =
+    effectiveDiscountPercent == null || row.baseline_price == null ? null : Number(row.baseline_price);
+  const baseline = baselinePrice ?? Number(row.price);
+  const safeLabel = needsVerification
+    ? "Cần kiểm chứng giá"
+    : effectiveDiscountPercent == null
+      ? "Chưa đủ lịch sử giá"
+      : evidenceGatedDealLabel(score, confidencePercent);
+
+  const rawAirlineCode = String(row.airline_code || "").trim().toUpperCase();
+  const rawAirline = String(row.airline || "").trim();
+  const airlineList = Array.isArray(row.airlines)
+    ? row.airlines.map((a: unknown) => String(a ?? "").trim()).filter((a: string) => a && a.toUpperCase() !== "MULTI")
+    : [];
+  const normalizedAirline =
+    !rawAirline || rawAirline.toUpperCase() === "MULTI"
+      ? (airlineList.length > 0 ? airlineList.join(" + ") : "Nhiều hãng kết hợp")
+      : rawAirline;
+  const normalizedAirlineCode =
+    !rawAirlineCode || rawAirlineCode === "MULTI" ? "MIX" : rawAirlineCode;
+  const flightNumbers = Array.isArray(row.flight_numbers)
+    ? row.flight_numbers.map((fn: unknown) => String(fn ?? "").trim()).filter(Boolean)
+    : typeof row.flight_number === "string" && row.flight_number.trim()
+      ? row.flight_number.split(/[,;/]+/).map((fn: string) => fn.trim()).filter(Boolean)
+      : [];
+
+  const isBudgetAirline = ["VJ", "AK", "FD", "TR", "5J", "SL"].some(
+    (code) => normalizedAirlineCode === code || normalizedAirlineCode.split("+").includes(code),
+  );
   const estimatedBaggage = isBudgetAirline ? (row.region === "domestic" ? 280000 : 550000) : 0;
   const hiddenCosts = isBudgetAirline ? [{
     label: "Hành lý ký gửi 20kg (ước tính)",
@@ -207,12 +255,15 @@ export function mapObservedFare(row: Record<string, any>): Deal {
   }] : [];
   const basePrice = Number(row.price);
   const realTotal = basePrice + estimatedBaggage;
+  const freshnessMinutes = Number.isFinite(Number(row.freshness_minutes))
+    ? Math.max(0, Math.round(Number(row.freshness_minutes)))
+    : undefined;
   const opportunityId = String(row.opportunity_id || [
     row.origin_code,
     row.destination_code,
     row.date || row.depart_date,
     row.return_date || "",
-    row.airline_code,
+    normalizedAirlineCode,
     row.stops ?? 0,
   ].join(":"));
 
@@ -229,24 +280,38 @@ export function mapObservedFare(row: Record<string, any>): Deal {
     price: basePrice,
     normalPrice: baseline,
     discount,
+    discountPercent: effectiveDiscountPercent,
+    baselinePrice,
+    needsVerification,
+    historicalDays,
+    freshnessMinutes,
+    flightNumbers,
+    dealLabel: typeof row.deal_label === "string" && row.deal_label.trim() ? row.deal_label : safeLabel,
+    source: typeof row.source === "string" ? row.source : undefined,
     currency: row.currency ?? "VND",
-    airline: row.airline,
-    airlineCode: row.airline_code,
-    departDate: row.date,
+    airline: normalizedAirline,
+    airlineCode: normalizedAirlineCode,
+    departDate: row.date ?? row.depart_date,
     returnDate: row.return_date ?? undefined,
     duration: row.duration,
     stops: Number(row.stops),
     stopCity: null,
     seatsLeft: 0,
-    expiresIn: row.freshness_minutes <= 60 ? "Quan sát trong 1 giờ" : `Quan sát ${Math.max(1, Math.round(Number(row.freshness_minutes) / 60))} giờ trước`,
+    expiresIn: formatFreshnessAgeVi(freshnessMinutes, row.timestamp ?? row.observed_at),
     image: "",
-    flightNumber: row.flight_number ?? "",
+    flightNumber: flightNumbers.length > 0 ? flightNumbers.join(", ") : (row.flight_number ?? ""),
     aiInsight: {
-      reason: row.discount_percent == null
-        ? "Đang tích lũy thêm giá tương đương để tính mức chênh lệch."
-        : `Thấp hơn mức giá thường gặp ${discount.toFixed(1)}% (từ ${sampleSize} quan sát so sánh).`,
-      tags: [safeLabel, `Tin cậy ${confidencePercent < 50 ? "thấp" : confidencePercent < 75 ? "vừa" : "cao"}`, `${sampleSize} mẫu đối sánh`],
-      risk: sampleSize >= 8 ? "low" : "medium",
+      reason: effectiveDiscountPercent == null
+        ? "Chưa đủ lịch sử giá (cần tối thiểu 8 ngày quét độc lập để tính % giảm)."
+        : needsVerification
+          ? `Mức giảm ${discount.toFixed(1)}% vượt ngưỡng 60% — cần kiểm chứng lại trực tiếp trước khi quyết định.`
+          : `Thấp hơn mức trung vị lịch sử ${discount.toFixed(1)}% (đối chiếu ${historicalDays || sampleSize} ngày quét).`,
+      tags: [
+        safeLabel,
+        `Tin cậy ${confidencePercent < 50 ? "thấp" : confidencePercent < 75 ? "vừa" : "cao"}`,
+        `${historicalDays || sampleSize} ngày lịch sử`,
+      ],
+      risk: needsVerification ? "high" : historicalDays >= 8 ? "low" : "medium",
       riskDetails: "Giá tham khảo từ nguồn; có thể thay đổi khi kiểm tra lại trực tiếp.",
       recommendation: "wait",
       recommendationNote: "Kiểm tra giá hiện tại trước khi quyết định.",
@@ -255,15 +320,17 @@ export function mapObservedFare(row: Record<string, any>): Deal {
     hiddenCosts,
     advertisedTotal: basePrice,
     realTotal,
-    isTrending: score >= 70 && confidencePercent >= 50,
-    isFlashDeal: discount >= 30 && confidencePercent >= 65,
+    isTrending: !needsVerification && score >= 70 && confidencePercent >= 50,
+    isFlashDeal: !needsVerification && effectiveDiscountPercent != null && discount >= 30 && confidencePercent >= 65,
     tripType: row.region === "domestic" ? "domestic" : "international",
     confidence: confidencePercent / 100,
     dealScore: score,
     aiReasoning: safeLabel,
     bookingUrl: sanitizeBookingUrl(row.booking_url),
+    affiliateUrl: sanitizeBookingUrl(row.affiliate_url),
+    affiliateNetwork: typeof row.affiliate_network === "string" ? row.affiliate_network : undefined,
     linkKind: "indicative",
-    observedAt: row.timestamp,
+    observedAt: row.timestamp ?? row.observed_at,
   };
 }
 
@@ -273,7 +340,7 @@ export async function getObservedFares(pageOrQuery: number | ObservedFareQuery =
     : { page: 1, pageSize: 60, ...pageOrQuery };
   const page = Math.max(1, queryObj.page ?? 1);
   const size = Math.max(1, queryObj.pageSize ?? pageSize);
-  const isDefaultFeedQuery = page === 1 && !queryObj.origin && !queryObj.destination && (!queryObj.region || queryObj.region === "all") && (!queryObj.sort || queryObj.sort === "discount") && !queryObj.id && queryObj.budget == null && !queryObj.month;
+  const isDefaultFeedQuery = page === 1 && !queryObj.origin && !queryObj.destination && (!queryObj.region || queryObj.region === "all") && (!queryObj.sort || queryObj.sort === "score" || queryObj.sort === "discount") && !queryObj.id && queryObj.budget == null && !queryObj.month;
 
   const storage = typeof window === "undefined" ? undefined : window.localStorage;
   const cached = isDefaultFeedQuery ? readObservedFaresCache(storage) : undefined;
@@ -416,7 +483,7 @@ export function mapDealRow(row: Record<string, any>): Deal {
     stops: Number(row.stops),
     stopCity: row.stop_city,
     seatsLeft: Number(row.seats_left),
-    expiresIn: row.expires_in,
+    expiresIn: row.observed_at ? formatFreshnessAgeVi(undefined, row.observed_at) : row.expires_in,
     image: row.image,
     flightNumber: row.flight_number ?? "",
     aiInsight: normalizeAIInsight(row.ai_insight),

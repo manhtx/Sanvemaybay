@@ -21,9 +21,10 @@ import {
 import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
 
-type SortType = "discount" | "price_asc" | "date_near";
+type SortType = "score" | "discount" | "price_asc" | "date_near";
 
 const sortOptions: { value: SortType; label: string }[] = [
+  { value: "score", label: "Đề xuất tốt nhất (điểm × tin cậy)" },
   { value: "discount", label: "Mức giảm nhiều nhất" },
   { value: "price_asc", label: "Giá thấp đến cao" },
   { value: "date_near", label: "Bay sớm nhất" },
@@ -34,7 +35,9 @@ export function DealsPage() {
   const [totalCount, setTotalCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
-  const [sort, setSort] = useState<SortType>("discount");
+  const [sort, setSort] = useState<SortType>("score");
+  const [feedStatus, setFeedStatus] = useState<string>("healthy");
+  const [feedAgeMinutes, setFeedAgeMinutes] = useState<number | undefined>(undefined);
   const [originFilter, setOriginFilter] = useState<string>("all");
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [maxBudget, setMaxBudget] = useState<number | "all">("all");
@@ -62,8 +65,11 @@ export function DealsPage() {
       if (observed.fares.length > 0 || observed.status !== "provider_unavailable") {
         setOpportunities(observed.fares);
         setTotalCount(observed.total);
+        setFeedStatus(observed.status);
+        setFeedAgeMinutes(observed.feedAgeMinutes);
       } else {
         const legacy = await getDealsResult();
+        setFeedStatus(legacy.status);
         let fallback = legacy.deals;
         if (originFilter !== "all") fallback = fallback.filter((d) => d.fromCode === originFilter);
         if (directOnly) fallback = fallback.filter((d) => d.stops === 0);
@@ -295,6 +301,20 @@ export function DealsPage() {
           </div>
         </div>
 
+        {/* Stale-only transparency banner (Phase 2.3) */}
+        {!isLoading && feedStatus === "stale_only" && (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2"
+          >
+            <div>
+              <span className="font-bold">Dữ liệu quan sát đã quá 6 giờ</span>
+              {feedAgeMinutes != null && ` (lần quét gần nhất cách đây ${Math.max(1, Math.round(feedAgeMinutes / 60))} giờ)`}.{" "}
+              Các vé quá 48 giờ đã được ẩn khỏi danh sách mặc định; vui lòng kiểm tra lại giá trực tiếp trước khi đặt.
+            </div>
+          </div>
+        )}
+
         {/* Counter and Page indicator */}
         <div className="flex items-center justify-between text-xs text-stone-600">
           <div>
@@ -393,23 +413,31 @@ export function DealsPage() {
                         <div className="text-lg font-bold font-mono text-stone-900 tabular-nums">
                           {formatVND(deal.price)}
                         </div>
-                        {discount > 0 ? (
+                        {deal.needsVerification ? (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                            Cần kiểm chứng
+                          </span>
+                        ) : deal.discountPercent !== null && discount > 0 ? (
                           <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono font-bold ${badgeClass}`}>
                             ↓ {discount.toFixed(1)}%
                           </span>
                         ) : (
-                          <span className="text-[11px] text-stone-500">Mặt bằng chung</span>
+                          <span className="text-[11px] text-stone-500">
+                            {deal.discountPercent === null ? "Chưa đủ lịch sử giá" : "Mặt bằng chung"}
+                          </span>
                         )}
                       </div>
                     </Link>
 
-                    <div className="text-xs text-stone-600 pt-1 flex items-center gap-2">
+                    <div className="text-xs text-stone-600 pt-1 flex flex-wrap items-center gap-2">
                       <span className="flex items-center gap-1">
                         <Calendar className="w-3 h-3 text-stone-400" />
                         {new Date(deal.departDate).toLocaleDateString("vi-VN")}
                       </span>
                       <span>·</span>
                       <span>{deal.stops === 0 ? "Bay thẳng" : `${deal.stops} điểm dừng`}</span>
+                      <span>·</span>
+                      <span className="text-stone-500">{deal.expiresIn}</span>
                     </div>
                   </div>
 
