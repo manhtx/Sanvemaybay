@@ -118,7 +118,8 @@ test("NODE PIPE-06: pipeline workflow timeout budget, python runtime version, wo
   assert.match(workflow, /timeout-minutes:\s*30/, "fast-flights pipeline must specify explicit 30-minute timeout budget");
 
   // Python runtime and setup action
-  assert.match(workflow, /actions\/setup-python@v5/, "fast-flights pipeline must pin actions/setup-python@v5");
+  assert.match(workflow, /actions\/checkout@v5/, "fast-flights pipeline must pin actions/checkout@v5");
+  assert.match(workflow, /actions\/setup-python@v6/, "fast-flights pipeline must pin actions/setup-python@v6");
   assert.match(workflow, /python-version:\s*"3\.12"/, "fast-flights pipeline must specify Python 3.12 runtime");
 
   // Worker dependencies

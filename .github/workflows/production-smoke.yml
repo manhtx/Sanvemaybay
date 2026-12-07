@@ -3,38 +3,70 @@ name: FlyCheap production smoke
 on:
   workflow_dispatch:
   schedule:
-    - cron: "35 * * * *"
+    - cron: "35 */3 * * *"
 
 concurrency:
   group: flycheap-production-smoke
   cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
 
 jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - name: Check public feed
+      - uses: actions/checkout@v5
+
+      - name: Initialize smoke result ledgers
+        run: |
+          : > /tmp/smoke-critical.jsonl
+          : > /tmp/smoke-quality.jsonl
+
+      - name: Check public feed (critical JSON + quality inventory)
+        if: always()
         env:
           SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
-          curl --fail-with-body --retry 2 --retry-delay 3 \
+          http_code=$(curl --silent --show-error --retry 2 --retry-delay 3 \
             --connect-timeout 10 --max-time 30 \
+            -o /tmp/feed.json -w '%{http_code}' \
             -X POST "$SUPABASE_URL/functions/v1/feed-snapshot" \
             -H "apikey: $SUPABASE_ANON_KEY" \
             -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
             -H "Content-Type: application/json" \
-            --data '{}' > /tmp/feed.json
-          python3 - <<'PY'
-          import json
+            --data '{}' || echo "000")
+          python3 - "$http_code" <<'PY'
+          import json, sys
           from datetime import datetime, timezone
 
-          payload = json.load(open('/tmp/feed.json'))
+          http_code = sys.argv[1]
+          def record(path, name, ok, detail):
+              with open(path, 'a', encoding='utf-8') as fh:
+                  fh.write(json.dumps({'name': name, 'ok': ok, 'detail': detail}) + '\n')
+
+          if http_code != '200':
+              record('/tmp/smoke-critical.jsonl', 'feed-snapshot', False, f'HTTP {http_code}')
+              raise SystemExit(0)
+
+          try:
+              payload = json.load(open('/tmp/feed.json', encoding='utf-8'))
+          except Exception as exc:
+              record('/tmp/smoke-critical.jsonl', 'feed-snapshot', False, f'invalid JSON: {exc}')
+              raise SystemExit(0)
+
           deals = payload.get('deals')
-          if not isinstance(deals, list):
-              raise SystemExit('feed payload has no deals array')
+          status = payload.get('status')
+          if not isinstance(deals, list) or not isinstance(status, str):
+              record('/tmp/smoke-critical.jsonl', 'feed-snapshot', False, 'feed payload missing deals array or status')
+              raise SystemExit(0)
+
+          record('/tmp/smoke-critical.jsonl', 'feed-snapshot', True, f'HTTP 200 JSON valid (status={status})')
+
           future = []
           for deal in deals:
               try:
@@ -43,13 +75,14 @@ jobs:
                       future.append(deal)
               except (KeyError, TypeError, ValueError):
                   pass
-          status = payload.get('status')
-          if status not in {'healthy', 'healthy_empty'}:
-              raise SystemExit(f'feed snapshot status unhealthy: {status}')
           routes = {(deal.get('from_code'), deal.get('to_code')) for deal in future}
-          if status == 'healthy' and (len(future) < 10 or len(routes) < 3):
-              raise SystemExit(f'feed quality failed: {len(future)} deals / {len(routes)} routes')
-          print(f'feed smoke passed: status={status} deals={len(future)} routes={len(routes)}')
+          quality_ok = status == 'healthy' and len(future) >= 10 and len(routes) >= 3
+          record(
+              '/tmp/smoke-quality.jsonl',
+              'feed-deals-quality',
+              quality_ok,
+              f'status={status} deals={len(future)} routes={len(routes)}',
+          )
           PY
 
       - name: Check indicative search provider boundary
@@ -66,39 +99,66 @@ jobs:
             -H "apikey: $SUPABASE_ANON_KEY" \
             -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
             -H "Content-Type: application/json" \
-            --data "{\"origin\":\"HAN\",\"destination\":\"BKK\",\"outbound_date\":\"$outbound_date\",\"return_date\":\"$return_date\"}")
-          case "$status" in
-            200|429|503) ;;
-            *) cat /tmp/search.json; exit 1 ;;
-          esac
-          echo "flight-search boundary returned HTTP $status"
+            --data "{\"origin\":\"HAN\",\"destination\":\"BKK\",\"outbound_date\":\"$outbound_date\",\"return_date\":\"$return_date\"}" || echo "000")
+          python3 - "$status" <<'PY'
+          import json, sys
+          status = sys.argv[1]
+          def record(path, name, ok, detail):
+              with open(path, 'a', encoding='utf-8') as fh:
+                  fh.write(json.dumps({'name': name, 'ok': ok, 'detail': detail}) + '\n')
 
-      - name: Check public web security and static contracts
+          boundary_ok = status in {'200', '429', '503'}
+          record('/tmp/smoke-critical.jsonl', 'flight-search-boundary', boundary_ok, f'HTTP {status}')
+          record(
+              '/tmp/smoke-quality.jsonl',
+              'flight-search-live',
+              status == '200',
+              f'flight-search returned HTTP {status} (503 = unconfigured direct provider)',
+          )
+          PY
+
+      - name: Check public web security and static contracts (critical)
         if: always()
         env:
           PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
         run: |
-          test -n "$PUBLIC_SITE_URL"
-          origin="${PUBLIC_SITE_URL%/}"
-          curl --fail-with-body --retry 2 --retry-delay 3 \
-            --connect-timeout 10 --max-time 30 -D /tmp/site-headers.txt \
-            "$origin/" > /tmp/site-home.html
-          grep -qi '^content-security-policy:' /tmp/site-headers.txt
-          if grep -qi 'tpembars.com' /tmp/site-home.html; then
-            echo 'unapproved third-party script remains in production' >&2
-            exit 1
+          set +e
+          fail_reason=""
+          if [ -z "$PUBLIC_SITE_URL" ]; then
+            fail_reason="PUBLIC_SITE_URL variable is empty"
+          else
+            origin="${PUBLIC_SITE_URL%/}"
+            if ! curl --fail-with-body --retry 2 --retry-delay 3 \
+              --connect-timeout 10 --max-time 30 -D /tmp/site-headers.txt \
+              "$origin/" > /tmp/site-home.html 2>/tmp/site-curl.err; then
+              fail_reason="homepage unreachable: $(tr '\n' ' ' < /tmp/site-curl.err)"
+            elif ! grep -qi '^content-security-policy:' /tmp/site-headers.txt; then
+              fail_reason="missing Content-Security-Policy header on $origin/"
+            elif grep -qi 'tpembars.com' /tmp/site-home.html; then
+              fail_reason="unapproved third-party script tpembars.com remains in production"
+            elif ! curl --fail-with-body --connect-timeout 10 --max-time 30 \
+              -D /tmp/robots-headers.txt "$origin/robots.txt" > /tmp/robots.txt 2>/tmp/robots.err; then
+              fail_reason="robots.txt unreachable"
+            elif ! grep -qi '^content-type: text/plain' /tmp/robots-headers.txt || ! grep -q '^User-agent:' /tmp/robots.txt || ! grep -Fq "Sitemap: $origin/sitemap.xml" /tmp/robots.txt; then
+              fail_reason="robots.txt content-type or directive contract failed"
+            elif ! curl --fail-with-body --connect-timeout 10 --max-time 30 \
+              -D /tmp/sitemap-headers.txt "$origin/sitemap.xml" > /tmp/sitemap.xml 2>/tmp/sitemap.err; then
+              fail_reason="sitemap.xml unreachable"
+            elif ! grep -Eqi '^content-type: (application|text)/xml' /tmp/sitemap-headers.txt || ! grep -Fq "<loc>$origin/deals</loc>" /tmp/sitemap.xml; then
+              fail_reason="sitemap.xml content-type or /deals entry contract failed"
+            fi
           fi
-          curl --fail-with-body --connect-timeout 10 --max-time 30 \
-            -D /tmp/robots-headers.txt "$origin/robots.txt" > /tmp/robots.txt
-          grep -qi '^content-type: text/plain' /tmp/robots-headers.txt
-          grep -q '^User-agent:' /tmp/robots.txt
-          grep -Fq "Sitemap: $origin/sitemap.xml" /tmp/robots.txt
-          curl --fail-with-body --connect-timeout 10 --max-time 30 \
-            -D /tmp/sitemap-headers.txt "$origin/sitemap.xml" > /tmp/sitemap.xml
-          grep -Eqi '^content-type: (application|text)/xml' /tmp/sitemap-headers.txt
-          grep -Fq "<loc>$origin/deals</loc>" /tmp/sitemap.xml
+          python3 - "$fail_reason" <<'PY'
+          import json, sys
+          reason = sys.argv[1].strip()
+          with open('/tmp/smoke-critical.jsonl', 'a', encoding='utf-8') as fh:
+              if reason:
+                  fh.write(json.dumps({'name': 'public-web-and-csp', 'ok': False, 'detail': reason}) + '\n')
+              else:
+                  fh.write(json.dumps({'name': 'public-web-and-csp', 'ok': True, 'detail': 'HTTP 200, CSP, robots.txt, and sitemap.xml verified'}) + '\n')
+          PY
 
-      - name: Check observed-fare freshness and release identity
+      - name: Check observed-fares JSON (critical) and freshness / release identity (quality)
         if: always()
         env:
           SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -106,45 +166,88 @@ jobs:
           PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
           MIN_OBSERVED_FARES: ${{ vars.MIN_OBSERVED_FARES }}
         run: |
-          test -n "$PUBLIC_SITE_URL"
-          curl --fail-with-body --retry 2 --retry-delay 3 \
+          rel_code="000"
+          if [ -n "$PUBLIC_SITE_URL" ]; then
+            rel_code=$(curl --silent --show-error --retry 2 --retry-delay 3 \
+              --connect-timeout 10 --max-time 30 \
+              -o /tmp/frontend-release.json -w '%{http_code}' \
+              "${PUBLIC_SITE_URL%/}/release.json" || echo "000")
+          fi
+          obs_code=$(curl --silent --show-error --retry 2 --retry-delay 3 \
             --connect-timeout 10 --max-time 30 \
-            "${PUBLIC_SITE_URL%/}/release.json" > /tmp/frontend-release.json
-          curl --fail-with-body --retry 2 --retry-delay 3 \
-            --connect-timeout 10 --max-time 30 \
+            -o /tmp/observed.json -w '%{http_code}' \
             -X POST "$SUPABASE_URL/functions/v1/observed-fares" \
             -H "apikey: $SUPABASE_ANON_KEY" \
             -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
             -H "Content-Type: application/json" \
-            --data '{"page":1,"page_size":1}' > /tmp/observed.json
-          python3 - <<'PY'
-          import json, os
-          payload = json.load(open('/tmp/observed.json'))
-          frontend = json.load(open('/tmp/frontend-release.json'))
-          status = payload.get('status')
-          if payload.get('status') != 'healthy' and payload.get('status') != 'degraded_freshness':
-              raise SystemExit(f"observed feed is not healthy or fresh: {status}")
-          minimum = int(os.environ.get('MIN_OBSERVED_FARES') or '100')
-          total = payload.get('total')
-          if not isinstance(total, int) or total < minimum:
-              raise SystemExit(f'observed inventory below gate: {total} < {minimum}')
-          age = payload.get('feed_age_minutes')
-          if not isinstance(age, (int, float)):
-              raise SystemExit('observed feed has no freshness age')
-          if age > 720:
-              raise SystemExit(f'observed feed age exceeds 720 minutes: {age}')
-          if status == 'degraded_freshness':
-              print(f"observed feed in acceptable aging window: age={age}m (<=720m)")
-          if payload.get('release_sha') in {None, '', 'unknown'}:
-              raise SystemExit('observed feed has no deployed release SHA')
-          if frontend.get('release_sha') in {None, '', 'unknown'}:
-              raise SystemExit('frontend has no deployed release SHA')
-          if frontend.get('release_sha') != payload.get('release_sha'):
-              raise SystemExit(f"frontend/runtime release mismatch: {frontend.get('release_sha')} != {payload.get('release_sha')}")
-          print(f"same-SHA release passed: status={status} total={total} age={age} release={payload.get('release_sha')}")
+            --data '{"page":1,"page_size":1}' || echo "000")
+          python3 - "$obs_code" "$rel_code" <<'PY'
+          import json, os, sys
+
+          obs_code, rel_code = sys.argv[1], sys.argv[2]
+          def record(path, name, ok, detail):
+              with open(path, 'a', encoding='utf-8') as fh:
+                  fh.write(json.dumps({'name': name, 'ok': ok, 'detail': detail}) + '\n')
+
+          payload = None
+          if obs_code != '200':
+              record('/tmp/smoke-critical.jsonl', 'observed-fares-json', False, f'HTTP {obs_code}')
+          else:
+              try:
+                  payload = json.load(open('/tmp/observed.json', encoding='utf-8'))
+                  if not isinstance(payload.get('fares'), list) or not isinstance(payload.get('total'), int):
+                      record('/tmp/smoke-critical.jsonl', 'observed-fares-json', False, 'invalid observed-fares JSON schema')
+                      payload = None
+                  else:
+                      record('/tmp/smoke-critical.jsonl', 'observed-fares-json', True, f"HTTP 200 JSON valid (total={payload.get('total')})")
+              except Exception as exc:
+                  record('/tmp/smoke-critical.jsonl', 'observed-fares-json', False, f'invalid JSON: {exc}')
+
+          frontend = None
+          if rel_code == '200':
+              try:
+                  frontend = json.load(open('/tmp/frontend-release.json', encoding='utf-8'))
+              except Exception:
+                  frontend = None
+
+          if payload is not None:
+              status = payload.get('status')
+              minimum = int(os.environ.get('MIN_OBSERVED_FARES') or '200')
+              total = payload.get('total', 0)
+              age = payload.get('feed_age_minutes')
+
+              fresh_ok = True
+              fresh_notes = [f'status={status}', f'age={age}m']
+              if payload.get('status') != 'healthy' and payload.get('status') != 'degraded_freshness':
+                  fresh_ok = False
+                  fresh_notes.append(f'observed feed is not healthy or fresh: {status}')
+              if not isinstance(age, (int, float)):
+                  fresh_ok = False
+                  fresh_notes.append('observed feed has no freshness age')
+              elif age > 720:
+                  fresh_ok = False
+                  fresh_notes.append(f'observed feed age exceeds 720 minutes: {age}')
+              record('/tmp/smoke-quality.jsonl', 'observed-freshness', fresh_ok, '; '.join(fresh_notes))
+
+              inv_ok = isinstance(total, int) and total >= minimum
+              record('/tmp/smoke-quality.jsonl', 'observed-inventory', inv_ok, f'total={total} (target >= {minimum})')
+
+              runtime_sha = payload.get('release_sha')
+              frontend_sha = frontend.get('release_sha') if isinstance(frontend, dict) else None
+              sha_ok = (
+                  runtime_sha not in {None, '', 'unknown'}
+                  and frontend_sha not in {None, '', 'unknown'}
+                  and frontend_sha == runtime_sha
+              )
+              record(
+                  '/tmp/smoke-quality.jsonl',
+                  'same-sha-release',
+                  sha_ok,
+                  f'frontend={frontend_sha} runtime={runtime_sha}',
+              )
           PY
 
-      - name: Run canonical production truth gate
+      - name: Run canonical production truth check (quality)
         if: always()
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -156,34 +259,120 @@ jobs:
           HOT_DEAL_DISCOUNT: "20"
           HOT_DEAL_CONFIDENCE: "0.65"
           ALLOW_INDICATIVE_STANDBY: "true"
-        run: node scripts/production-truth.mjs
+        run: |
+          set +e
+          output=$(node scripts/production-truth.mjs 2>&1)
+          code=$?
+          python3 - "$code" "$output" <<'PY'
+          import json, sys
+          code = int(sys.argv[1])
+          out = ' '.join(sys.argv[2].split())[:280]
+          with open('/tmp/smoke-quality.jsonl', 'a', encoding='utf-8') as fh:
+              fh.write(json.dumps({'name': 'production-truth', 'ok': code == 0, 'detail': out or f'exit {code}'}) + '\n')
+          PY
 
-      - name: Verify anonymous read boundaries
+      - name: Verify anonymous read boundaries (critical)
         if: always()
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-        run: node scripts/security-smoke.mjs
+        run: |
+          set +e
+          output=$(node scripts/security-smoke.mjs 2>&1)
+          code=$?
+          python3 - "$code" "$output" <<'PY'
+          import json, sys
+          code = int(sys.argv[1])
+          out = ' '.join(sys.argv[2].split())[:280]
+          with open('/tmp/smoke-critical.jsonl', 'a', encoding='utf-8') as fh:
+              fh.write(json.dumps({'name': 'security-smoke', 'ok': code == 0, 'detail': out or f'exit {code}'}) + '\n')
+          PY
 
-      - name: Verify retention cleanup dry run
+      - name: Verify retention cleanup dry run (critical)
         if: always()
         env:
           SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
         run: |
-          curl --fail-with-body --retry 2 --retry-delay 3 \
+          ret_code=$(curl --silent --show-error --retry 2 --retry-delay 3 \
             --connect-timeout 10 --max-time 30 \
+            -o /tmp/retention.json -w '%{http_code}' \
             -X POST "$SUPABASE_URL/functions/v1/retention-cleanup" \
             -H "apikey: $SUPABASE_ANON_KEY" \
             -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
             -H "x-internal-secret: $INTERNAL_FUNCTION_SECRET" \
             -H "Content-Type: application/json" \
-            --data '{"dry_run":true}' > /tmp/retention.json
+            --data '{"dry_run":true}' || echo "000")
+          python3 - "$ret_code" <<'PY'
+          import json, sys
+          code = sys.argv[1]
+          ok = False
+          detail = f'HTTP {code}'
+          if code == '200':
+              try:
+                  payload = json.load(open('/tmp/retention.json', encoding='utf-8'))
+                  ok = payload.get('status') == 'completed' and payload.get('retention', {}).get('dry_run') is True
+                  detail = 'retention dry-run passed' if ok else 'retention dry-run contract failed'
+              except Exception as exc:
+                  detail = f'invalid JSON: {exc}'
+          with open('/tmp/smoke-critical.jsonl', 'a', encoding='utf-8') as fh:
+              fh.write(json.dumps({'name': 'retention-dry-run', 'ok': ok, 'detail': detail}) + '\n')
+          PY
+
+      - name: Evaluate smoke tiers and reconcile production-incident issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh run list --workflow "FlyCheap production smoke" --limit 5 --json databaseId,status,conclusion,event > /tmp/smoke-prev-runs.json || echo '[]' > /tmp/smoke-prev-runs.json
+          gh label create production-incident --color D73A4A --description "Automated production smoke critical incident" --force >/dev/null 2>&1 || true
+          gh issue list --label production-incident --state open --limit 10 --json number,title,body > /tmp/smoke-open-issues.json || echo '[]' > /tmp/smoke-open-issues.json
+
+          node scripts/production-smoke-policy.mjs
+
           python3 - <<'PY'
-          import json
-          payload = json.load(open('/tmp/retention.json'))
-          if payload.get('status') != 'completed' or payload.get('retention', {}).get('dry_run') is not True:
-              raise SystemExit('retention dry-run contract failed')
-          print('retention dry-run passed')
+          import json, subprocess
+
+          decision = json.load(open('/tmp/smoke-decision.json', encoding='utf-8'))
+          action = decision.get('issueAction', {})
+          action_type = action.get('type')
+
+          if action_type == 'create':
+              with open('/tmp/incident-body.md', 'w', encoding='utf-8') as fh:
+                  fh.write(action['body'])
+              subprocess.run(
+                  [
+                      'gh', 'issue', 'create',
+                      '--title', action['title'],
+                      '--label', action['label'],
+                      '--body-file', '/tmp/incident-body.md',
+                  ],
+                  check=True,
+              )
+          elif action_type == 'update':
+              with open('/tmp/incident-body.md', 'w', encoding='utf-8') as fh:
+                  fh.write(action['body'])
+              subprocess.run(
+                  [
+                      'gh', 'issue', 'edit', str(action['issueNumber']),
+                      '--body-file', '/tmp/incident-body.md',
+                  ],
+                  check=True,
+              )
+          elif action_type == 'close':
+              with open('/tmp/incident-close.md', 'w', encoding='utf-8') as fh:
+                  fh.write(action['comment'])
+              for number in action.get('issueNumbers', []):
+                  subprocess.run(
+                      [
+                          'gh', 'issue', 'comment', str(number),
+                          '--body-file', '/tmp/incident-close.md',
+                      ],
+                      check=True,
+                  )
+                  subprocess.run(['gh', 'issue', 'close', str(number)], check=True)
+
+          if decision.get('shouldFailJob'):
+              raise SystemExit(1)
           PY

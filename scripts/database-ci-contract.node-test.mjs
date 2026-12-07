@@ -65,7 +65,7 @@ test("CI workflow enforces timeout budgets, runner actions versions, and Postgre
   assert.match(workflow, /timeout-minutes: 20/, "Jobs must specify explicit 20-minute timeout budget");
 
   // Pinned action versions
-  assert.match(workflow, /actions\/checkout@v4/, "Workflow must pin actions/checkout@v4");
+  assert.match(workflow, /actions\/checkout@v5/, "Workflow must pin actions/checkout@v5");
   assert.match(workflow, /actions\/setup-node@v4/, "Workflow must pin actions/setup-node@v4");
   assert.match(workflow, /supabase\/setup-cli@v1/, "Workflow must pin supabase/setup-cli@v1");
 
