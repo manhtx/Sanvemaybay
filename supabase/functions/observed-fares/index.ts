@@ -1,4 +1,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  DEFAULT_MAX_FRESHNESS_MINUTES,
+  normalizeMultiAirline,
+  VERIFICATION_DISCOUNT_THRESHOLD,
+} from "../_shared/observed-fares.ts";
 import { operationalFields, operationalHeaders, requestId, safeOperationalErrorCode } from "../_shared/observability.ts";
 
 const headers = {
@@ -18,6 +23,13 @@ function json(body: unknown, id: string, status = 200) {
 
 export function observedStatus(latestObservedAt: unknown, total: number, isMonitoredRoute = true, now = Date.now()) {
   if (total === 0) {
+    const latestZero = Date.parse(String(latestObservedAt ?? ""));
+    if (Number.isFinite(latestZero)) {
+      const ageMinutes = Math.max(0, Math.round((now - latestZero) / 60_000));
+      if (ageMinutes > DEFAULT_MAX_FRESHNESS_MINUTES) {
+        return { status: "stale_only", latestObservedAt: new Date(latestZero).toISOString(), ageMinutes };
+      }
+    }
     if (!isMonitoredRoute) return { status: "unmonitored", latestObservedAt: null, ageMinutes: null };
     return { status: "valid_zero", latestObservedAt: null, ageMinutes: null };
   }
@@ -40,6 +52,10 @@ Deno.serve(async (request) => {
     const page = Math.max(1, Math.floor(Number(body.page) || 1));
     const pageSize = Math.min(120, Math.max(1, Math.floor(Number(body.page_size) || 60)));
     const start = (page - 1) * pageSize;
+    const includeStale = body.include_stale === true;
+    const nowMs = Date.now();
+    const freshnessCutoffIso = new Date(nowMs - DEFAULT_MAX_FRESHNESS_MINUTES * 60_000).toISOString();
+
     const { data: activeGen } = await service
       .from("active_observed_generation")
       .select("active_generation_id")
@@ -55,7 +71,7 @@ Deno.serve(async (request) => {
         page_size: pageSize,
         next_page: null,
         active_generation_id: null,
-        generated_at: new Date().toISOString(),
+        generated_at: new Date(nowMs).toISOString(),
         latest_observed_at: null,
         feed_age_minutes: null,
         retryable: true,
@@ -64,8 +80,8 @@ Deno.serve(async (request) => {
     }
 
     let query = service.from("observed_fare_snapshots")
-      .select("dedupe_key,observation_id,generation_id,origin,origin_code,destination,destination_code,country,region,price,currency,depart_date,return_date,airline,airline_code,flight_number,stops,duration,booking_url,source,link_kind,observed_at,baseline_price,discount_percent,sample_size,percentile,deal_score,deal_label,confidence_percent,confidence_level,discount_strength,algorithm_version,refreshed_at", { count: "exact" })
-      .gte("depart_date", new Date().toISOString().slice(0, 10))
+      .select("*", { count: "exact" })
+      .gte("depart_date", new Date(nowMs).toISOString().slice(0, 10))
       .eq("generation_id", activeGen.active_generation_id);
 
     const targetId = typeof body.id === "string" && body.id
@@ -75,6 +91,12 @@ Deno.serve(async (request) => {
         : typeof body.opportunity_id === "string"
           ? body.opportunity_id
           : undefined;
+
+    // Phase 2.3: Public API excludes fares older than 48h by default
+    if (!includeStale && !targetId) {
+      query = query.gte("observed_at", freshnessCutoffIso);
+    }
+
     if (targetId) {
       const raw = targetId.replace(/^observed-/, "").trim();
       if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)) {
@@ -144,21 +166,17 @@ Deno.serve(async (request) => {
       }
     }
 
-    const sort = typeof body.sort === "string" ? body.sort : "discount";
+    // Phase 2.4: Default sort is confidence-weighted deal_score DESC
+    const sort = typeof body.sort === "string" ? body.sort : "score";
     if (sort === "price_asc") {
       query = query
         .order("price", { ascending: true })
-        .order("discount_percent", { ascending: false, nullsFirst: false })
+        .order("deal_score", { ascending: false })
         .order("dedupe_key", { ascending: true });
     } else if (sort === "price_desc") {
       query = query
         .order("price", { ascending: false })
-        .order("discount_percent", { ascending: false, nullsFirst: false })
-        .order("dedupe_key", { ascending: true });
-    } else if (sort === "score") {
-      query = query
         .order("deal_score", { ascending: false })
-        .order("discount_percent", { ascending: false, nullsFirst: false })
         .order("dedupe_key", { ascending: true });
     } else if (sort === "date_near") {
       query = query
@@ -170,12 +188,18 @@ Deno.serve(async (request) => {
         .order("depart_date", { ascending: false })
         .order("price", { ascending: true })
         .order("dedupe_key", { ascending: true });
-    } else {
+    } else if (sort === "discount") {
       query = query
         .order("discount_percent", { ascending: false, nullsFirst: false })
+        .order("confidence_percent", { ascending: false })
         .order("deal_score", { ascending: false })
-        .order("observed_at", { ascending: false })
+        .order("dedupe_key", { ascending: true });
+    } else {
+      query = query
+        .order("deal_score", { ascending: false })
+        .order("confidence_percent", { ascending: false })
         .order("price", { ascending: true })
+        .order("observed_at", { ascending: false })
         .order("dedupe_key", { ascending: true });
     }
 
@@ -206,15 +230,43 @@ Deno.serve(async (request) => {
         isMonitoredRoute = false;
       }
     }
-    const health = observedStatus(latestResult.data?.observed_at, total, isMonitoredRoute);
-    const fares = (data ?? []).map((row) => ({
-      ...row,
-      id: row.observation_id,
-      opportunity_id: [row.origin_code, row.destination_code, row.depart_date, row.return_date ?? "", row.airline_code, row.flight_number ?? "", row.stops ?? 0].join(":"),
-      date: row.depart_date,
-      timestamp: row.observed_at,
-      freshness_minutes: Math.max(0, Math.round((Date.now() - Date.parse(row.observed_at)) / 60_000)),
-    }));
+    const health = observedStatus(latestResult.data?.observed_at, total, isMonitoredRoute, nowMs);
+    const fares = (data ?? []).map((row: Record<string, unknown>) => {
+      const normalizedCarrier = normalizeMultiAirline(row);
+      const rawDiscount = row.discount_percent == null ? null : Number(row.discount_percent);
+      const confLevel = String(row.confidence_level ?? "low");
+      const safeDiscount = rawDiscount != null && rawDiscount > VERIFICATION_DISCOUNT_THRESHOLD && confLevel === "low"
+        ? null
+        : rawDiscount;
+      const needsVerification = Boolean(row.needs_verification) ||
+        (safeDiscount != null && safeDiscount > VERIFICATION_DISCOUNT_THRESHOLD);
+      const historicalDays = Number(row.historical_days ?? row.sample_size ?? 0);
+
+      return {
+        ...row,
+        airline: normalizedCarrier.airline,
+        airline_code: normalizedCarrier.airline_code,
+        flight_number: normalizedCarrier.flight_number,
+        flight_numbers: normalizedCarrier.flight_numbers,
+        discount_percent: safeDiscount,
+        baseline_price: safeDiscount == null ? null : row.baseline_price,
+        needs_verification: needsVerification,
+        historical_days: historicalDays,
+        id: row.observation_id,
+        opportunity_id: [
+          row.origin_code,
+          row.destination_code,
+          row.depart_date,
+          row.return_date ?? "",
+          normalizedCarrier.airline_code,
+          normalizedCarrier.flight_number ?? "",
+          row.stops ?? 0,
+        ].join(":"),
+        date: row.depart_date,
+        timestamp: row.observed_at,
+        freshness_minutes: Math.max(0, Math.round((nowMs - Date.parse(String(row.observed_at))) / 60_000)),
+      };
+    });
     return json({
       status: health.status,
       fares,
@@ -223,7 +275,7 @@ Deno.serve(async (request) => {
       page_size: pageSize,
       next_page: start + pageSize < total ? page + 1 : null,
       active_generation_id: activeGen?.active_generation_id ?? null,
-      generated_at: new Date().toISOString(),
+      generated_at: new Date(nowMs).toISOString(),
       latest_observed_at: health.latestObservedAt,
       feed_age_minutes: health.ageMinutes,
       retryable: health.status === "provider_unavailable" || health.status === "stale_only",

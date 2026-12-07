@@ -145,6 +145,7 @@ Deno.serve(async (request) => {
           .select("*")
           .eq("generation_id", activeGen.active_generation_id)
           .gte("depart_date", todayDate)
+          .gte("observed_at", new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString())
           .range(pageOffset, pageOffset + pageSize - 1);
         if (observedError) {
           console.warn("Notice: observed_fare_snapshots query returned:", observedError.message);
@@ -186,6 +187,7 @@ Deno.serve(async (request) => {
         to_code: row.destination_code,
         price: Number(row.price),
         discount: Number(row.discount_percent ?? 0),
+        needs_verification: Boolean(row.needs_verification) || Number(row.discount_percent ?? 0) > 60,
         trip_type: row.region === "domestic" ? "domestic" : "international",
         deal_score: Number(row.deal_score ?? 0),
         depart_date: row.depart_date,

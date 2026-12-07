@@ -1,11 +1,13 @@
-"""Discover current flight candidates with the open-source fast-flights package.
+"""Discover current flight candidates with fast-flights and optional Travelpayouts Data API.
 
-This worker reads enabled routes with the public key, queries Google Flights
-through fast-flights, and writes normalized observations directly to Supabase
-with a server-only secret key. The secret is supplied by GitHub Actions and is
-never shipped to the browser.
-The result is an indicative discovery observation. Scraped search results and
-route-based URLs are never promoted to live or affiliate inventory.
+This worker reads enabled routes with the public key, queries prioritized 90-day
+date grids (every 3–4 days, trip lengths {3, 5, 7}, prioritizing Tet 2027
+2027-01-25..2027-02-20) within a bounded request budget, and writes normalized
+observations to Supabase with a server-only secret key.
+
+When TRAVELPAYOUTS_TOKEN is configured (after owner ToS confirmation), it also
+queries the official Aviasales v3 Data API in parallel under source
+`travelpayouts_aviasales`.
 """
 
 from __future__ import annotations
@@ -18,13 +20,137 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from fast_flights import FlightQuery, Passengers, create_query, get_flights
-from fast_flights.fetcher import fetch_flights_html
-from fast_flights.parser import _parse_time, Airport, SimpleDatetime, SingleFlight, CarbonEmission, Flights
-from selectolax.lexbor import LexborHTMLParser
+try:
+    from fast_flights import FlightQuery, Passengers, create_query, get_flights
+    from fast_flights.fetcher import fetch_flights_html
+    from fast_flights.parser import (
+        Airport,
+        CarbonEmission,
+        Flights,
+        SimpleDatetime,
+        SingleFlight,
+        _parse_time,
+    )
+    from selectolax.lexbor import LexborHTMLParser
+except ImportError:  # Allows offline unit testing without scraper wheels installed
+    FlightQuery = None  # type: ignore[assignment]
+    Passengers = None  # type: ignore[assignment]
+    create_query = None  # type: ignore[assignment]
+    get_flights = None  # type: ignore[assignment]
+    fetch_flights_html = None  # type: ignore[assignment]
+    Airport = None  # type: ignore[assignment]
+    CarbonEmission = None  # type: ignore[assignment]
+    Flights = None  # type: ignore[assignment]
+    SimpleDatetime = None  # type: ignore[assignment]
+    SingleFlight = None  # type: ignore[assignment]
+    _parse_time = None  # type: ignore[assignment]
+    LexborHTMLParser = None  # type: ignore[assignment]
+
+
+PRIORITY_ROUTES: set[tuple[str, str]] = {
+    # Domestic Vietnam high-demand trunk & leisure routes
+    ("SGN", "HAN"),
+    ("HAN", "SGN"),
+    ("SGN", "DAD"),
+    ("HAN", "DAD"),
+    ("SGN", "PQC"),
+    ("HAN", "PQC"),
+    ("SGN", "CXR"),
+    ("HAN", "CXR"),
+    # Top international hubs from HAN & SGN
+    ("HAN", "BKK"),
+    ("SGN", "BKK"),
+    ("HAN", "SIN"),
+    ("SGN", "SIN"),
+    ("HAN", "ICN"),
+    ("SGN", "ICN"),
+    ("HAN", "TPE"),
+    ("SGN", "TPE"),
+    ("HAN", "KUL"),
+    ("SGN", "KUL"),
+    ("HAN", "NRT"),
+    ("SGN", "NRT"),
+}
+
+PRIORITY_TRIP_LENGTHS: tuple[int, ...] = (3, 5, 7)
+TET_2027_START = date(2027, 1, 25)
+TET_2027_END = date(2027, 2, 20)
+
+AIRLINE_NAME_TO_IATA: dict[str, str] = {
+    "vietnam airlines": "VN",
+    "vietjet": "VJ",
+    "vietjet air": "VJ",
+    "thai vietjet": "VZ",
+    "bamboo airways": "QH",
+    "vietravel airlines": "VU",
+    "sun phuquoc airways": "9G",
+    "airasia": "AK",
+    "thai airasia": "FD",
+    "philippines airasia": "Z2",
+    "indonesia airasia": "QZ",
+    "scoot": "TR",
+    "singapore airlines": "SQ",
+    "cathay pacific": "CX",
+    "hk express": "UO",
+    "hong kong airlines": "HX",
+    "china southern": "CZ",
+    "china eastern": "MU",
+    "air china": "CA",
+    "eva air": "BR",
+    "china airlines": "CI",
+    "starlux": "JX",
+    "starlux airlines": "JX",
+    "korean air": "KE",
+    "asiana": "OZ",
+    "asiana airlines": "OZ",
+    "jeju air": "7C",
+    "ana": "NH",
+    "all nippon airways": "NH",
+    "japan airlines": "JL",
+    "malaysia airlines": "MH",
+    "batik air": "OD",
+    "thai airways": "TG",
+    "bangkok airways": "PG",
+    "cebu pacific": "5J",
+    "thai lion air": "SL",
+    "emirates": "EK",
+    "qatar airways": "QR",
+    "turkish airlines": "TK",
+}
+
+IATA_TO_AIRLINE_NAME: dict[str, str] = {
+    "VN": "Vietnam Airlines",
+    "VJ": "Vietjet Air",
+    "QH": "Bamboo Airways",
+    "VU": "Vietravel Airlines",
+    "9G": "Sun PhuQuoc Airways",
+    "AK": "AirAsia",
+    "FD": "Thai AirAsia",
+    "TR": "Scoot",
+    "SQ": "Singapore Airlines",
+    "CX": "Cathay Pacific",
+    "UO": "HK Express",
+    "CZ": "China Southern",
+    "BR": "EVA Air",
+    "CI": "China Airlines",
+    "JX": "Starlux Airlines",
+    "KE": "Korean Air",
+    "OZ": "Asiana Airlines",
+    "7C": "Jeju Air",
+    "NH": "ANA",
+    "JL": "Japan Airlines",
+    "MH": "Malaysia Airlines",
+    "OD": "Batik Air",
+    "TG": "Thai Airways",
+    "5J": "Cebu Pacific",
+    "EK": "Emirates",
+    "QR": "Qatar Airways",
+    "TK": "Turkish Airlines",
+}
 
 
 def env(name: str, required: bool = True) -> str:
@@ -34,17 +160,163 @@ def env(name: str, required: bool = True) -> str:
     return value
 
 
-BASE_URL = env("VITE_SUPABASE_URL").rstrip("/")
-ANON_KEY = env("VITE_SUPABASE_ANON_KEY")
-ROUTE_LIMIT = int(os.environ.get("FAST_FLIGHTS_ROUTE_LIMIT", "40"))
+ROUTE_LIMIT = int(os.environ.get("FAST_FLIGHTS_ROUTE_LIMIT", "20"))
+PRIORITY_ROUTE_BATCH = int(os.environ.get("FAST_FLIGHTS_PRIORITY_BATCH", "10"))
 WINDOW_LIMIT = int(os.environ.get("FAST_FLIGHTS_WINDOW_LIMIT", "4"))
-START_OFFSET = int(os.environ.get("FAST_FLIGHTS_START_OFFSET", "14"))
-TRIP_LENGTH_DEFAULT = int(os.environ.get("FAST_FLIGHTS_TRIP_LENGTH_DAYS", "4"))
+PRIORITY_WINDOWS_PER_ROUTE = int(os.environ.get("FAST_FLIGHTS_PRIORITY_WINDOWS", "6"))
+MAX_QUERY_BUDGET = int(os.environ.get("FAST_FLIGHTS_MAX_QUERIES", "80"))
+START_OFFSET = int(os.environ.get("FAST_FLIGHTS_START_OFFSET", "3"))
+TRIP_LENGTH_DEFAULT = int(os.environ.get("FAST_FLIGHTS_TRIP_LENGTH_DAYS", "5"))
 DRY_RUN = os.environ.get("FAST_FLIGHTS_DRY_RUN", "false").lower() == "true"
 DRY_RUN_FULL_JSON = os.environ.get("FAST_FLIGHTS_DRY_RUN_FULL_JSON", "false").lower() == "true"
-SUPABASE_SECRET_KEY = env("SUPABASE_SECRET_KEY", required=not DRY_RUN)
 WORKER_RELEASE_SHA = os.environ.get("DEPLOYED_COMMIT", os.environ.get("GITHUB_SHA", "unknown")).strip() or "unknown"
 RUN_ID = os.environ.get("FLYCHEAP_RUN_ID", "").strip() or str(uuid.uuid4())
+TRAVELPAYOUTS_TOKEN = os.environ.get("TRAVELPAYOUTS_TOKEN", "").strip()
+TRAVELPAYOUTS_MARKER = os.environ.get("TRAVELPAYOUTS_MARKER", "").strip()
+
+
+@dataclass
+class ParsedSegmentWrapper:
+    segment: Any
+    flight_number: str | None = None
+    carrier_code: str | None = None
+    carrier_name: str | None = None
+
+    def __getattr__(self, item: str) -> Any:
+        return getattr(self.segment, item)
+
+
+def is_priority_route(route: dict[str, Any]) -> bool:
+    pair = (
+        str(route.get("origin_code", "")).strip().upper(),
+        str(route.get("destination_code", "")).strip().upper(),
+    )
+    return pair in PRIORITY_ROUTES
+
+
+def select_routes_for_run(
+    enabled_routes: list[dict[str, Any]],
+    route_limit: int = ROUTE_LIMIT,
+    priority_batch: int = PRIORITY_ROUTE_BATCH,
+) -> list[dict[str, Any]]:
+    """Selects up to `priority_batch` priority routes (ordered by oldest attempt first)
+    plus remaining enabled routes up to `route_limit` so all routes rotate fairly."""
+    priority_candidates = [r for r in enabled_routes if is_priority_route(r)]
+    other_candidates = [r for r in enabled_routes if not is_priority_route(r)]
+
+    chosen: list[dict[str, Any]] = []
+    chosen_ids: set[str] = set()
+
+    for route in priority_candidates[: max(0, min(priority_batch, route_limit))]:
+        rid = str(route.get("id") or f"{route.get('origin_code')}:{route.get('destination_code')}")
+        chosen.append(route)
+        chosen_ids.add(rid)
+
+    remaining_slots = max(0, route_limit - len(chosen))
+    pool = other_candidates + [
+        r
+        for r in priority_candidates
+        if str(r.get("id") or f"{r.get('origin_code')}:{r.get('destination_code')}") not in chosen_ids
+    ]
+    for route in pool[:remaining_slots]:
+        chosen.append(route)
+
+    return chosen
+
+
+def build_90d_priority_grid(today: date) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Generates a 90-day departure grid spaced every 3–4 days paired with trip lengths {3, 5, 7}.
+    Returns (tet_2027_windows, standard_windows) so Tet 2027 dates are prioritized."""
+    offsets: list[int] = []
+    day_offset = max(2, min(START_OFFSET, 4))
+    step_toggle = 0
+    while day_offset <= 90:
+        offsets.append(day_offset)
+        # Alternate +3 and +4 days (every 3–4 days across 90-day horizon)
+        day_offset += 3 if step_toggle % 2 == 0 else 4
+        step_toggle += 1
+
+    # Ensure dense 3-day coverage across Tet 2027 (2027-01-25..2027-02-20) whenever within future horizon
+    tet_cursor = TET_2027_START
+    tet_dates: set[date] = set()
+    while tet_cursor <= TET_2027_END:
+        if tet_cursor > today and (tet_cursor - today).days <= 120:
+            tet_dates.add(tet_cursor)
+        tet_cursor += timedelta(days=3)
+
+    all_depart_dates: list[date] = sorted(
+        {today + timedelta(days=off) for off in offsets} | tet_dates
+    )
+
+    tet_windows: list[tuple[str, str]] = []
+    regular_windows: list[tuple[str, str]] = []
+
+    for dep in all_depart_dates:
+        is_tet = TET_2027_START <= dep <= TET_2027_END
+        for length in PRIORITY_TRIP_LENGTHS:
+            ret = dep + timedelta(days=length)
+            pair = (dep.isoformat(), ret.isoformat())
+            if is_tet:
+                tet_windows.append(pair)
+            else:
+                regular_windows.append(pair)
+
+    return tet_windows, regular_windows
+
+
+def build_scan_windows(
+    route: dict[str, Any],
+    today: date | None = None,
+    rotation_slot: int | None = None,
+    window_budget: int | None = None,
+) -> list[tuple[str, str]]:
+    """Returns bounded (outbound_iso, return_iso) pairs for a route on this run."""
+    anchor = today or date.today()
+    if rotation_slot is None:
+        now_utc = datetime.now(timezone.utc)
+        rotation_slot = int(now_utc.timestamp() // 10_800)  # rotates every 3 hours
+
+    if is_priority_route(route):
+        budget = max(1, window_budget if window_budget is not None else PRIORITY_WINDOWS_PER_ROUTE)
+        tet_windows, regular_windows = build_90d_priority_grid(anchor)
+        selected: list[tuple[str, str]] = []
+
+        if tet_windows:
+            tet_quota = min(len(tet_windows), max(2, (budget + 1) // 2))
+            tet_start = (rotation_slot * tet_quota) % len(tet_windows)
+            for idx in range(tet_quota):
+                selected.append(tet_windows[(tet_start + idx) % len(tet_windows)])
+
+        reg_quota = max(0, budget - len(selected))
+        if regular_windows and reg_quota > 0:
+            reg_start = (rotation_slot * reg_quota) % len(regular_windows)
+            for idx in range(reg_quota):
+                candidate = regular_windows[(reg_start + idx) % len(regular_windows)]
+                if candidate not in selected:
+                    selected.append(candidate)
+
+        return selected[:budget]
+
+    # Secondary routes: rotate through configured departure_offsets_days or 14..90d with {3, 5, 7}
+    budget = max(1, window_budget if window_budget is not None else WINDOW_LIMIT)
+    raw_offsets = route.get("departure_offsets_days")
+    offsets = (
+        [int(x) for x in raw_offsets if isinstance(x, (int, float)) and 2 <= int(x) <= 120]
+        if isinstance(raw_offsets, list) and raw_offsets
+        else [7, 14, 28, 45, 60, 75, 90]
+    )
+    default_len = int(route.get("trip_length_days") or TRIP_LENGTH_DEFAULT)
+    lengths = (default_len, 3, 7) if default_len not in PRIORITY_TRIP_LENGTHS else PRIORITY_TRIP_LENGTHS
+    pool: list[tuple[str, str]] = []
+    for off in offsets:
+        dep = anchor + timedelta(days=off)
+        trip_len = lengths[(off + rotation_slot) % len(lengths)]
+        pool.append((dep.isoformat(), (dep + timedelta(days=trip_len)).isoformat()))
+
+    if not pool:
+        return []
+    start_idx = (rotation_slot * budget) % len(pool)
+    return [pool[(start_idx + i) % len(pool)] for i in range(min(budget, len(pool)))]
 
 
 def request_json(url: str, headers: dict[str, str], body: bytes | None = None) -> Any:
@@ -68,27 +340,18 @@ def request_json(url: str, headers: dict[str, str], body: bytes | None = None) -
     raise last_error or RuntimeError(f"Request failed: {url}")
 
 
-def cleanup_old_observations(headers: dict[str, str]) -> None:
+def cleanup_old_observations(base_url: str, headers: dict[str, str]) -> None:
     cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
     params = urllib.parse.urlencode({"link_kind": "eq.indicative", "timestamp": f"lt.{cutoff}"})
-    request = urllib.request.Request(f"{BASE_URL}/rest/v1/flights?{params}", headers=headers, method="DELETE")
+    request = urllib.request.Request(f"{base_url}/rest/v1/flights?{params}", headers=headers, method="DELETE")
     with urllib.request.urlopen(request, timeout=45):
         return
-
-
-def iso_date(days: int) -> str:
-    return (date.today() + timedelta(days=days)).isoformat()
 
 
 def value(obj: Any, key: str, default: Any = None) -> Any:
     if isinstance(obj, dict):
         return obj.get(key, default)
     return getattr(obj, key, default)
-
-
-def airport_code(obj: Any) -> str:
-    airport = value(obj, "airport", obj)
-    return str(value(airport, "code", "")).upper()
 
 
 def date_time(obj: Any) -> tuple[str, str]:
@@ -108,13 +371,88 @@ def google_source_url(origin: str, destination: str, outbound: str, returned: st
     return f"https://www.google.com/travel/flights?{params}"
 
 
-def fetch_all_flights(query: Any) -> list[Any]:
-    """Fetch flight results across all Google Flights sections (Best flights and Other flights).
+def normalize_carrier_identity(
+    raw_type_code: str,
+    raw_airlines: list[Any],
+    segments: list[Any],
+) -> tuple[str, str, list[str], str | None]:
+    """Resolves MULTI airline codes into actual airline names, IATA codes, and flight_numbers."""
+    flight_numbers: list[str] = []
+    segment_codes: list[str] = []
+    segment_names: list[str] = []
 
-    fast_flights.get_flights only iterates payload[3][0] (Best flights), completely missing
-    LCC carriers (e.g. AirAsia, Vietjet) placed in payload[2][0] (Other flights).
-    This function parses all flight candidate sections so no eligible fares are lost.
-    """
+    for seg in segments:
+        fn_raw = value(seg, "flight_number", None)
+        carrier_code = str(value(seg, "carrier_code", "") or "").strip().upper()
+        carrier_name = str(value(seg, "carrier_name", "") or "").strip()
+
+        if fn_raw:
+            fn_clean = " ".join(str(fn_raw).strip().upper().split())
+            if carrier_code and not fn_clean.startswith(carrier_code):
+                fn_clean = f"{carrier_code} {fn_clean}"
+            if fn_clean and fn_clean not in flight_numbers:
+                flight_numbers.append(fn_clean)
+            prefix = fn_clean.split(" ")[0]
+            if len(prefix) >= 2 and prefix[:2].isalnum():
+                code_cand = prefix[:2]
+                if code_cand not in segment_codes and code_cand != "MU" or prefix == "MU":
+                    if code_cand not in segment_codes:
+                        segment_codes.append(code_cand)
+
+        if carrier_code and carrier_code != "MULTI" and carrier_code not in segment_codes:
+            segment_codes.append(carrier_code)
+        if carrier_name and carrier_name.upper() != "MULTI" and carrier_name not in segment_names:
+            segment_names.append(carrier_name)
+
+    airline_names: list[str] = []
+    for item in raw_airlines:
+        for part in str(item or "").replace("/", "+").replace(",", "+").split("+"):
+            cleaned = part.strip()
+            if cleaned and cleaned.upper() != "MULTI" and cleaned not in airline_names:
+                airline_names.append(cleaned)
+    for sname in segment_names:
+        if sname not in airline_names:
+            airline_names.append(sname)
+
+    resolved_codes: list[str] = list(segment_codes)
+    for name in airline_names:
+        mapped = AIRLINE_NAME_TO_IATA.get(name.lower())
+        if mapped and mapped not in resolved_codes:
+            resolved_codes.append(mapped)
+
+    clean_type = str(raw_type_code or "").strip().upper()
+    is_multi = not clean_type or clean_type == "MULTI"
+
+    if not airline_names and not is_multi:
+        airline_names = [IATA_TO_AIRLINE_NAME.get(clean_type, clean_type)]
+    elif not airline_names and resolved_codes:
+        airline_names = [IATA_TO_AIRLINE_NAME.get(c, c) for c in resolved_codes]
+
+    airline_display = " + ".join(airline_names) if airline_names else "Nhiều hãng kết hợp"
+
+    if not is_multi and len(airline_names) <= 1:
+        code_display = clean_type
+    elif resolved_codes:
+        code_display = "+".join(resolved_codes[:3])
+    elif airline_names:
+        fallback_codes = [
+            AIRLINE_NAME_TO_IATA.get(n.lower())
+            or "".join(ch for ch in n if ch.isalnum())[:3].upper()
+            for n in airline_names[:2]
+        ]
+        code_display = "+".join([c for c in fallback_codes if c]) or "MIX"
+    else:
+        code_display = "MIX"
+
+    flight_number_str = ", ".join(flight_numbers) if flight_numbers else None
+    return airline_display, code_display, flight_numbers, flight_number_str
+
+
+def fetch_all_flights(query: Any) -> tuple[list[Any], str]:
+    """Fetch flight results across all Google Flights sections (Best flights and Other flights)."""
+    if fetch_flights_html is None or LexborHTMLParser is None or get_flights is None:
+        raise RuntimeError("fast-flights dependencies are not installed")
+
     try:
         html = fetch_flights_html(query)
         parser = LexborHTMLParser(html)
@@ -131,10 +469,8 @@ def fetch_all_flights(query: Any) -> list[Any]:
 
         flights = []
         candidate_sections = []
-        # payload[3][0]: "Best flights" section
         if len(payload) > 3 and isinstance(payload[3], list) and len(payload[3]) > 0 and isinstance(payload[3][0], list):
             candidate_sections.append(payload[3][0])
-        # payload[2][0]: "Other flights" section (crucial for full market coverage)
         if len(payload) > 2 and isinstance(payload[2], list) and len(payload[2]) > 0 and isinstance(payload[2][0], list):
             candidate_sections.append(payload[2][0])
 
@@ -144,13 +480,17 @@ def fetch_all_flights(query: Any) -> list[Any]:
                     continue
                 flight_data = k[0]
                 price_data = k[1]
-                price = price_data[0][1] if price_data and isinstance(price_data, list) and len(price_data) > 0 and len(price_data[0]) > 1 else None
+                price = (
+                    price_data[0][1]
+                    if price_data and isinstance(price_data, list) and len(price_data) > 0 and len(price_data[0]) > 1
+                    else None
+                )
                 if price is None or price <= 0:
                     continue
                 typ = flight_data[0] if len(flight_data) > 0 else ""
                 airlines = flight_data[1] if len(flight_data) > 1 and isinstance(flight_data[1], list) else []
                 segments_raw = flight_data[2] if len(flight_data) > 2 and isinstance(flight_data[2], list) else []
-                sg_flights = []
+                sg_flights: list[Any] = []
                 for sf in segments_raw:
                     if not isinstance(sf, list) or len(sf) < 22:
                         continue
@@ -164,9 +504,43 @@ def fetch_all_flights(query: Any) -> list[Any]:
                     arr = SimpleDatetime(date=arr_date, time=arr_time)
                     plane_type = sf[17]
                     duration = sf[11]
-                    sg_flights.append(SingleFlight(from_airport=from_airport, to_airport=to_airport, departure=dep, arrival=arr, duration=duration, plane_type=plane_type))
+                    base_seg = SingleFlight(
+                        from_airport=from_airport,
+                        to_airport=to_airport,
+                        departure=dep,
+                        arrival=arr,
+                        duration=duration,
+                        plane_type=plane_type,
+                    )
+                    carrier_code = None
+                    flight_num = None
+                    carrier_name = None
+                    if len(sf) > 22 and isinstance(sf[22], list) and len(sf[22]) >= 2:
+                        c_code = str(sf[22][0] or "").strip().upper()
+                        f_num = str(sf[22][1] or "").strip()
+                        carrier_code = c_code or None
+                        if c_code and f_num:
+                            flight_num = f"{c_code} {f_num}"
+                        if len(sf[22]) >= 4 and sf[22][3]:
+                            carrier_name = str(sf[22][3]).strip()
+                    sg_flights.append(
+                        ParsedSegmentWrapper(
+                            segment=base_seg,
+                            flight_number=flight_num,
+                            carrier_code=carrier_code,
+                            carrier_name=carrier_name,
+                        )
+                    )
                 if sg_flights:
-                    flights.append(Flights(type=typ, price=price, airlines=airlines, flights=sg_flights, carbon=CarbonEmission(typical_on_route=0, emission=0)))
+                    flights.append(
+                        Flights(
+                            type=typ,
+                            price=price,
+                            airlines=airlines,
+                            flights=sg_flights,
+                            carbon=CarbonEmission(typical_on_route=0, emission=0),
+                        )
+                    )
         return (flights, "CUSTOM_FULL") if flights else (list(get_flights(query)), "UPSTREAM_DEGRADED_FALLBACK")
     except Exception:
         return (list(get_flights(query)), "UPSTREAM_DEGRADED_FALLBACK")
@@ -178,21 +552,23 @@ def normalize(result: Any, route: dict[str, Any], outbound: str, returned: str, 
         return None
     first = segments[0]
     last = segments[-1]
-    airline_code = str(value(result, "type", "")).upper()
-    airlines = value(result, "airlines", []) or []
-    airline = str(airlines[0] if airlines else airline_code).strip()
+    raw_type_code = str(value(result, "type", "")).upper()
+    raw_airlines = value(result, "airlines", []) or []
+    airline, airline_code, flight_numbers, flight_number = normalize_carrier_identity(
+        raw_type_code,
+        list(raw_airlines) if isinstance(raw_airlines, (list, tuple)) else [],
+        list(segments),
+    )
     price = float(value(result, "price", 0) or 0)
     if not airline_code or not airline or price <= 0:
         return None
     origin_code = route["origin_code"]
     destination_code = route["destination_code"]
     depart_date, depart_time = date_time(value(first, "departure", {}))
-    # F12: Use final segment's arrival for final destination arrival
     arrival_date, arrival_time = date_time(value(last, "arrival", {}))
     if not depart_date or not depart_time or not arrival_date or not arrival_time:
         return None
 
-    # F12: Calculate layover-inclusive elapsed journey duration
     flight_durations = sum(int(value(segment, "duration", 0) or 0) for segment in segments)
     elapsed_duration = flight_durations
     try:
@@ -207,11 +583,8 @@ def normalize(result: Any, route: dict[str, Any], outbound: str, returned: str, 
     if duration <= 0:
         return None
 
-    # Google Flights initial search segments represent outbound itinerary legs:
-    # 1 leg = direct flight (0 stops). 2 legs = 1 transit stop.
     stops = max(0, len(segments) - 1)
 
-    # F13: Physical itinerary key MUST NOT contain price (stable physical identity)
     itinerary_key = ":".join([
         origin_code,
         destination_code,
@@ -235,7 +608,8 @@ def normalize(result: Any, route: dict[str, Any], outbound: str, returned: str, 
         "return_date": returned,
         "airline": airline,
         "airline_code": airline_code,
-        "flight_number": None,
+        "flight_number": flight_number,
+        "flight_numbers": flight_numbers,
         "stops": stops,
         "duration": f"{duration // 60}h {duration % 60}m",
         "booking_url": source_url,
@@ -250,10 +624,183 @@ def normalize(result: Any, route: dict[str, Any], outbound: str, returned: str, 
     }
 
 
-def search_route(route: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    trip_length = int(route.get("trip_length_days") or TRIP_LENGTH_DEFAULT)
+def build_travelpayouts_url(
+    origin_code: str,
+    destination_code: str,
+    depart_date: str,
+    return_date: str | None,
+    link_path: str | None,
+    marker: str = "",
+) -> tuple[str, str | None, str | None]:
+    if link_path and link_path.startswith("/"):
+        sep = "&" if "?" in link_path else "?"
+        booking_url = f"https://www.aviasales.com{link_path}{sep}currency=vnd"
+    else:
+        dep_dm = f"{depart_date[8:10]}{depart_date[5:7]}"
+        ret_dm = f"{return_date[8:10]}{return_date[5:7]}" if return_date else ""
+        booking_url = f"https://www.aviasales.com/search/{origin_code}{dep_dm}{destination_code}{ret_dm}1?currency=vnd"
+
+    clean_marker = marker.strip()
+    if not clean_marker:
+        return booking_url, None, None
+    affiliate_url = f"{booking_url}&marker={urllib.parse.quote(clean_marker)}"
+    return booking_url, affiliate_url, "travelpayouts"
+
+
+def normalize_travelpayouts_payload(
+    payload: Any,
+    route: dict[str, Any],
+    observed_at: str,
+    marker: str = "",
+) -> list[dict[str, Any]]:
+    if not isinstance(payload, dict) or payload.get("success") is False:
+        return []
+    data = payload.get("data")
+    if not isinstance(data, list):
+        return []
+
+    origin_code = str(route["origin_code"]).upper()
+    destination_code = str(route["destination_code"]).upper()
+    deduped: dict[str, dict[str, Any]] = {}
+
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        price = float(item.get("price") or 0)
+        if price <= 0:
+            continue
+        dep_iso = str(item.get("departure_at") or "")
+        if len(dep_iso) < 10:
+            continue
+        depart_date = dep_iso[:10]
+        ret_iso = str(item.get("return_at") or "")
+        return_date = ret_iso[:10] if len(ret_iso) >= 10 else None
+        duration_min = int(item.get("duration_to") or item.get("duration") or 0)
+        if duration_min <= 0:
+            continue
+        airline_code = str(item.get("airline") or "").strip().upper()
+        if not airline_code:
+            continue
+        airline_name = IATA_TO_AIRLINE_NAME.get(airline_code, airline_code)
+        raw_fn = str(item.get("flight_number") or "").strip()
+        full_fn = (
+            raw_fn.upper()
+            if raw_fn.upper().startswith(airline_code)
+            else (f"{airline_code} {raw_fn}" if raw_fn else None)
+        )
+        stops = max(0, int(item.get("transfers") or 0))
+        booking_url, affiliate_url, affiliate_network = build_travelpayouts_url(
+            origin_code,
+            destination_code,
+            depart_date,
+            return_date,
+            item.get("link") if isinstance(item.get("link"), str) else None,
+            marker,
+        )
+        itinerary_key = ":".join([
+            origin_code,
+            destination_code,
+            depart_date,
+            return_date or "",
+            full_fn or airline_code,
+            str(stops),
+            "tp",
+        ])
+        existing = deduped.get(itinerary_key)
+        if existing and existing["price"] <= round(price):
+            continue
+        deduped[itinerary_key] = {
+            "origin": route["origin_name"],
+            "origin_code": origin_code,
+            "destination": route["destination_name"],
+            "destination_code": destination_code,
+            "country": route["country"],
+            "region": route["region"],
+            "price": round(price),
+            "currency": "VND",
+            "date": depart_date,
+            "return_date": return_date,
+            "airline": airline_name,
+            "airline_code": airline_code,
+            "flight_number": full_fn,
+            "flight_numbers": [full_fn] if full_fn else [],
+            "stops": stops,
+            "duration": f"{duration_min // 60}h {duration_min % 60}m",
+            "booking_url": booking_url,
+            "source": "travelpayouts_aviasales",
+            "link_kind": "indicative",
+            "affiliate_network": affiliate_network,
+            "affiliate_url": affiliate_url,
+            "itinerary_key": itinerary_key,
+            "timestamp": observed_at,
+        }
+    return list(deduped.values())
+
+
+def collect_travelpayouts_route(
+    route: dict[str, Any],
+    token: str = TRAVELPAYOUTS_TOKEN,
+    marker: str = TRAVELPAYOUTS_MARKER,
+    today: date | None = None,
+) -> list[dict[str, Any]]:
+    """Queries Aviasales v3 cached data API ONLY when TRAVELPAYOUTS_TOKEN is present."""
+    clean_token = token.strip()
+    if len(clean_token) < 8:
+        return []
+
+    anchor = today or date.today()
+    months: list[str] = []
+    for delta_days in (7, 35, 65):
+        m = (anchor + timedelta(days=delta_days)).strftime("%Y-%m")
+        if m not in months:
+            months.append(m)
+    for tet_month in ("2027-01", "2027-02"):
+        if tet_month >= anchor.strftime("%Y-%m") and tet_month not in months:
+            months.append(tet_month)
+
+    observed_at = datetime.now(timezone.utc).isoformat()
+    collected: dict[str, dict[str, Any]] = {}
+    headers = {"X-Access-Token": clean_token, "Accept": "application/json"}
+
+    for month in months[:3]:
+        params = urllib.parse.urlencode({
+            "origin": route["origin_code"],
+            "destination": route["destination_code"],
+            "departure_at": month,
+            "currency": "vnd",
+            "sorting": "price",
+            "direct": "false",
+            "limit": "30",
+            "one_way": "false",
+        })
+        url = f"https://api.travelpayouts.com/aviasales/v3/prices_for_dates?{params}"
+        try:
+            payload = request_json(url, headers)
+            for row in normalize_travelpayouts_payload(payload, route, observed_at, marker):
+                collected[row["itinerary_key"]] = row
+        except Exception as err:
+            print(
+                json.dumps({
+                    "run_id": RUN_ID,
+                    "travelpayouts_warning": {
+                        "route": f"{route['origin_code']}-{route['destination_code']}",
+                        "month": month,
+                        "reason": str(err)[:160],
+                    },
+                }),
+                file=sys.stderr,
+            )
+    return list(collected.values())
+
+
+def search_route(
+    route: dict[str, Any],
+    window_budget: int | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    windows = build_scan_windows(route, window_budget=window_budget)
     observations: dict[str, dict[str, Any]] = {}
     metrics: dict[str, Any] = {
+        "is_priority_route": is_priority_route(route),
         "windows_attempted": 0,
         "windows_succeeded": 0,
         "windows_failed": 0,
@@ -263,11 +810,8 @@ def search_route(route: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str,
         "window_outcomes": [],
         "failure_reasons": [],
     }
-    for index in range(WINDOW_LIMIT):
+    for outbound, returned in windows:
         metrics["windows_attempted"] += 1
-        offset = START_OFFSET + index * 30
-        outbound = iso_date(offset)
-        returned = iso_date(offset + trip_length)
         window_outcome = "UNKNOWN_ERROR"
         try:
             query = create_query(
@@ -321,7 +865,7 @@ def search_route(route: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str,
         metrics["window_outcomes"].append(window_outcome)
         metrics["windows_succeeded"] += 1
         metrics["provider_results"] += len(results)
-        observed_at = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+        observed_at = datetime.now(timezone.utc).isoformat()
         for result in results:
             try:
                 row = normalize(result, route, outbound, returned, observed_at)
@@ -332,6 +876,14 @@ def search_route(route: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str,
                 metrics["normalized_rows"] += 1
             else:
                 metrics["rejected_rows"] += 1
+
+    # Parallel Travelpayouts Data API collection when TRAVELPAYOUTS_TOKEN is configured
+    if len(TRAVELPAYOUTS_TOKEN) >= 8:
+        tp_rows = collect_travelpayouts_route(route)
+        metrics["travelpayouts_rows"] = len(tp_rows)
+        for tp_row in tp_rows:
+            observations[tp_row["itinerary_key"]] = tp_row
+
     metrics["deduped_rows"] = len(observations)
     return list(observations.values()), metrics
 
@@ -354,14 +906,16 @@ def classify_failure(error_msg: str) -> str:
 
 
 def direct_ingest(
+    base_url: str,
+    supabase_secret_key: str,
     routes: list[dict[str, Any]],
     observations: list[dict[str, Any]],
     route_metrics: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
     service_headers = {
         "Content-Type": "application/json",
-        "apikey": SUPABASE_SECRET_KEY,
-        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+        "apikey": supabase_secret_key,
+        "Authorization": f"Bearer {supabase_secret_key}",
         "Prefer": "return=representation",
     }
     grouped: dict[str, list[dict[str, Any]]] = {}
@@ -386,7 +940,7 @@ def direct_ingest(
             scan_status = "completed"
             health_status = "healthy"
             failure_class = None
-        elif succeeded > 0:
+        elif succeeded > 0 or len(rows) > 0:
             scan_status = "completed"
             health_status = "degraded" if has_degraded else "partial"
             non_complete = [o for o in window_outcomes if o not in ("COMPLETE", "VERIFIED_EMPTY")]
@@ -397,8 +951,7 @@ def direct_ingest(
             non_complete = [o for o in window_outcomes if o not in ("COMPLETE", "VERIFIED_EMPTY")]
             failure_class = non_complete[0] if non_complete else classify_failure(str(metrics.get("last_error", "All route windows failed")))
 
-        # Update route operational scheduling state
-        route_update = {
+        route_update: dict[str, Any] = {
             "last_attempt_at": now_iso,
             "updated_at": now_iso,
         }
@@ -416,7 +969,7 @@ def direct_ingest(
 
         try:
             update_req = urllib.request.Request(
-                f"{BASE_URL}/rest/v1/tracked_routes?id=eq.{route['id']}",
+                f"{base_url}/rest/v1/tracked_routes?id=eq.{route['id']}",
                 headers=service_headers,
                 data=json.dumps(route_update).encode("utf-8"),
                 method="PATCH",
@@ -424,7 +977,7 @@ def direct_ingest(
             with urllib.request.urlopen(update_req, timeout=15):
                 pass
         except Exception:
-            pass  # Do not block scan if status tracking patch fails
+            pass
 
         scan_body = json.dumps({
             "route_id": route["id"],
@@ -446,7 +999,7 @@ def direct_ingest(
             },
         }).encode("utf-8")
         try:
-            scan_response = request_json(f"{BASE_URL}/rest/v1/scan_runs", service_headers, scan_body)
+            scan_response = request_json(f"{base_url}/rest/v1/scan_runs", service_headers, scan_body)
             scan_id = scan_response[0]["id"]
             if not rows:
                 continue
@@ -465,14 +1018,14 @@ def direct_ingest(
             } for row in rows]
             flight_headers = {**service_headers, "Prefer": "resolution=merge-duplicates,return=representation"}
             request_json(
-                f"{BASE_URL}/rest/v1/flights?on_conflict=itinerary_key,timestamp",
+                f"{base_url}/rest/v1/flights?on_conflict=itinerary_key,timestamp",
                 flight_headers,
                 json.dumps(flight_rows).encode("utf-8"),
             )
             saved += len(flight_rows)
         except Exception as error:
             failures.append({"route": key, "reason": str(error)})
-    cleanup_old_observations(service_headers)
+    cleanup_old_observations(base_url, service_headers)
     return {
         "run_id": RUN_ID,
         "release_sha": WORKER_RELEASE_SHA,
@@ -485,31 +1038,69 @@ def direct_ingest(
 
 def main() -> int:
     started = time.monotonic()
-    public_headers = {"apikey": ANON_KEY, "Authorization": f"Bearer {ANON_KEY}"}
-    routes_url = f"{BASE_URL}/rest/v1/tracked_routes?select=*&enabled=eq.true&order=last_attempt_at.asc.nullsfirst,id.asc&limit={ROUTE_LIMIT}"
-    routes = request_json(routes_url, public_headers)
-    if not isinstance(routes, list) or not routes:
+    base_url = env("VITE_SUPABASE_URL").rstrip("/")
+    anon_key = env("VITE_SUPABASE_ANON_KEY")
+    supabase_secret_key = env("SUPABASE_SECRET_KEY", required=not DRY_RUN)
+
+    public_headers = {"apikey": anon_key, "Authorization": f"Bearer {anon_key}"}
+    # Fetch wider enabled pool so priority + rotated routes can be selected within budget
+    fetch_limit = max(ROUTE_LIMIT * 3, 60)
+    routes_url = f"{base_url}/rest/v1/tracked_routes?select=*&enabled=eq.true&order=last_attempt_at.asc.nullsfirst,id.asc&limit={fetch_limit}"
+    all_enabled_routes = request_json(routes_url, public_headers)
+    if not isinstance(all_enabled_routes, list) or not all_enabled_routes:
         raise RuntimeError("No enabled tracked routes were returned")
+
+    routes = select_routes_for_run(all_enabled_routes, route_limit=ROUTE_LIMIT, priority_batch=PRIORITY_ROUTE_BATCH)
     observations: list[dict[str, Any]] = []
     failures: list[dict[str, str]] = []
     route_metrics: dict[str, dict[str, Any]] = {}
+    scanned_routes: list[dict[str, Any]] = []
+    remaining_queries = MAX_QUERY_BUDGET
+
     for route in routes:
+        if remaining_queries <= 0:
+            break
+        desired_windows = PRIORITY_WINDOWS_PER_ROUTE if is_priority_route(route) else WINDOW_LIMIT
+        allocated_windows = min(desired_windows, remaining_queries)
         try:
-            found, metrics = search_route(route)
+            found, metrics = search_route(route, window_budget=allocated_windows)
+            remaining_queries -= int(metrics.get("windows_attempted", allocated_windows))
             observations.extend(found)
             route_metrics[f"{route['origin_code']}:{route['destination_code']}"] = metrics
-        except Exception as error:  # keep other routes alive when one query fails
+            scanned_routes.append(route)
+        except Exception as error:
+            remaining_queries -= 1
             failures.append({"route": f"{route.get('origin_code')}-{route.get('destination_code')}", "reason": str(error)})
+
     if not observations:
         raise RuntimeError(json.dumps({"message": "fast-flights returned no observations", "failures": failures}))
     if DRY_RUN:
-        payload = {"run_id": RUN_ID, "release_sha": WORKER_RELEASE_SHA, "duration_ms": round((time.monotonic() - started) * 1000), "routes": len(routes), "observations": len(observations), "route_metrics": route_metrics, "sample": observations[:3], "failures": failures}
+        payload: dict[str, Any] = {
+            "run_id": RUN_ID,
+            "release_sha": WORKER_RELEASE_SHA,
+            "duration_ms": round((time.monotonic() - started) * 1000),
+            "routes": len(scanned_routes),
+            "observations": len(observations),
+            "route_metrics": route_metrics,
+            "sample": observations[:3],
+            "failures": failures,
+        }
         if DRY_RUN_FULL_JSON:
             payload["observations_data"] = observations
         print(json.dumps(payload))
         return 0
-    result = direct_ingest(routes, observations, route_metrics)
-    print(json.dumps({"event": "fast_flights_run_completed", "run_id": RUN_ID, "release_sha": WORKER_RELEASE_SHA, "duration_ms": round((time.monotonic() - started) * 1000), "routes": len(routes), "observations": len(observations), "route_metrics": route_metrics, "ingest": result, "failures": failures}))
+    result = direct_ingest(base_url, supabase_secret_key, scanned_routes, observations, route_metrics)
+    print(json.dumps({
+        "event": "fast_flights_run_completed",
+        "run_id": RUN_ID,
+        "release_sha": WORKER_RELEASE_SHA,
+        "duration_ms": round((time.monotonic() - started) * 1000),
+        "routes": len(scanned_routes),
+        "observations": len(observations),
+        "route_metrics": route_metrics,
+        "ingest": result,
+        "failures": failures,
+    }))
     return 0
 
 

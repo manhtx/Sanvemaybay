@@ -37,13 +37,50 @@ export function normalizeProviderOptions(options: ProviderFlightOption[], contex
   const providerSource = context.provider_source ?? "fast_flights_google";
   const linkKind = providerSource.includes("archive") ? "historical" : "indicative";
   for (const option of options) {
-    const firstLeg = option.flights?.[0];
+    const legs = (option.flights ?? []).filter(
+      (leg): leg is { flight_number: string; airline: string } =>
+        Boolean(leg && typeof leg.flight_number === "string" && leg.flight_number.trim() && typeof leg.airline === "string" && leg.airline.trim()),
+    );
+    const firstLeg = legs[0];
     const price = option.price;
     const totalDuration = option.total_duration;
-    if (!firstLeg?.flight_number || !firstLeg.airline || price == null || totalDuration == null || !Number.isFinite(price) || !Number.isFinite(totalDuration)) continue;
+    if (!firstLeg || price == null || totalDuration == null || !Number.isFinite(price) || !Number.isFinite(totalDuration)) continue;
     if (price <= 0 || totalDuration <= 0) continue;
-    const stops = option.layovers?.length ?? 0;
-    const itineraryKey = [context.origin_code, context.destination_code, context.outbound_date, context.return_date, firstLeg.flight_number.trim(), stops].join(":");
+
+    const flightNumbers: string[] = [];
+    const airlineNames: string[] = [];
+    const airlineCodes: string[] = [];
+
+    for (const leg of legs) {
+      const fn = leg.flight_number.trim().replace(/\s+/g, " ");
+      if (fn && !flightNumbers.includes(fn)) flightNumbers.push(fn);
+
+      const carrierName = leg.airline.trim();
+      if (carrierName && carrierName.toUpperCase() !== "MULTI" && !airlineNames.includes(carrierName)) {
+        airlineNames.push(carrierName);
+      }
+
+      const codePrefix = fn.split(/\s+/)[0]?.replace(/\d+$/, "") || fn.split(/\s+/)[0];
+      if (codePrefix && codePrefix.toUpperCase() !== "MULTI" && !airlineCodes.includes(codePrefix.toUpperCase())) {
+        airlineCodes.push(codePrefix.toUpperCase());
+      }
+    }
+
+    const airlineDisplay = airlineNames.length > 0 ? airlineNames.join(" + ") : firstLeg.airline.trim();
+    const airlineCodeDisplay = airlineCodes.length > 1
+      ? airlineCodes.slice(0, 3).join("+")
+      : (airlineCodes[0] ?? firstLeg.flight_number.trim().split(/\s+/)[0].toUpperCase());
+
+    const stops = option.layovers?.length ?? Math.max(0, legs.length - 1);
+    const itineraryKey = [
+      context.origin_code,
+      context.destination_code,
+      context.outbound_date,
+      context.return_date,
+      flightNumbers.join("+"),
+      stops,
+    ].join(":");
+
     unique.set(itineraryKey, {
       route_id: context.route_id,
       scan_run_id: context.scan_run_id,
@@ -57,9 +94,10 @@ export function normalizeProviderOptions(options: ProviderFlightOption[], contex
       currency: "VND",
       date: context.outbound_date,
       return_date: context.return_date,
-      airline: firstLeg.airline,
-      airline_code: firstLeg.flight_number.trim().split(/\s+/)[0],
-      flight_number: firstLeg.flight_number.trim(),
+      airline: airlineDisplay,
+      airline_code: airlineCodeDisplay,
+      flight_number: flightNumbers.join(", "),
+      flight_numbers: flightNumbers,
       stops,
       duration: `${Math.floor(totalDuration / 60)}h ${totalDuration % 60}m`,
       source: providerSource,

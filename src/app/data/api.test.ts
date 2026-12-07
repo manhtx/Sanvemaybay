@@ -265,7 +265,50 @@ describe("mapObservedFare", () => {
     const deal = mapObservedFare(raw);
     expect(deal.id).toBe("observed-97b21622-aa50-4f7d-b6bf-2d32d3edb3ac");
     expect(deal.observationId).toBe("97b21622-aa50-4f7d-b6bf-2d32d3edb3ac");
-    expect(deal.opportunityId).toBe("HAN:KUL:2026-10-16:2026-10-20:9G:0");
+    expect( deal.opportunityId ).toBe("HAN:KUL:2026-10-16:2026-10-20:9G:0");
     expect(deal.price).toBe(5212362);
+    expect(deal.needsVerification).toBe(true);
+    expect(deal.isFlashDeal).toBe(false);
+  });
+
+  it("suppresses real Section 2.2 CXR-BKK -93.6% (n=3, low confidence, 96.59M outlier) into discountPercent=null and 'Chưa đủ lịch sử giá'", () => {
+    const cxrBkkAnomaly = mapObservedFare({
+      id: "cxr-bkk-93-6",
+      origin: "Nha Trang (Cam Ranh)",
+      origin_code: "CXR",
+      destination: "Bangkok",
+      destination_code: "BKK",
+      country: "Thái Lan",
+      region: "asia",
+      price: 6_159_955,
+      baseline_price: 96_590_110,
+      discount_percent: 93.6,
+      currency: "VND",
+      airline: "MULTI",
+      airline_code: "MULTI",
+      airlines: ["Sun PhuQuoc Airways", "Thai AirAsia"],
+      flight_numbers: ["9G 101", "FD 655"],
+      date: "2027-01-08",
+      return_date: "2027-01-12",
+      duration: "22h25",
+      stops: 1,
+      deal_score: 20,
+      sample_size: 3,
+      historical_days: 1,
+      confidence_percent: 15,
+      confidence_level: "low",
+      freshness_minutes: 180,
+      booking_url: "https://www.google.com/travel/flights?q=CXR-BKK",
+      timestamp: "2026-12-07T09:00:00Z",
+    });
+
+    expect(cxrBkkAnomaly.discountPercent).toBeNull();
+    expect(cxrBkkAnomaly.discount).toBe(0);
+    expect(cxrBkkAnomaly.baselinePrice).toBeNull();
+    expect(cxrBkkAnomaly.dealLabel).toBe("Chưa đủ lịch sử giá");
+    expect(cxrBkkAnomaly.airline).toBe("Sun PhuQuoc Airways + Thai AirAsia");
+    expect(cxrBkkAnomaly.airlineCode).not.toBe("MULTI");
+    expect(cxrBkkAnomaly.flightNumbers).toEqual(["9G 101", "FD 655"]);
+    expect(cxrBkkAnomaly.expiresIn).toBe("Cập nhật 3 giờ trước");
   });
 });
