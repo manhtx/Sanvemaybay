@@ -165,7 +165,7 @@ Theo thứ tự tác động:
 | Phase | PR | Trạng thái | Ghi chú |
 |---|---|---|---|
 | 0 | — | chờ chủ dự án | DNS, token |
-| 1 | `codex/phase-1-ci-smoke-and-deploy` | hoàn thành (PR đã mở) | Tách smoke critical/quality, issue `production-incident` + ngưỡng 2 lần fail liên tiếp, cron 3h, auto-deploy functions trên `main`, bump `checkout@v5` & `setup-python@v6` |
+| 1 | [#3](https://github.com/manhtx/Sanvemaybay/pull/3) | hoàn thành (PR đã mở) | Tách smoke critical/quality, issue `production-incident` + ngưỡng 2 lần fail liên tiếp, cron 3h, auto-deploy functions trên `main`, bump `checkout@v5` & `setup-python@v6` |
 | 2 | | chưa bắt đầu | |
 | 3 | | chưa bắt đầu | |
 | 4 | | chưa bắt đầu | |
