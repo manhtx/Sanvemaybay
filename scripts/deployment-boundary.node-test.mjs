@@ -8,7 +8,20 @@ const workflowUrl = new URL("../.github/workflows/deploy-supabase-ingest.yml", i
 test("runtime deployment defaults to Preview and binds an explicit environment", async () => {
   const workflow = await readFile(workflowUrl, "utf8");
   assert.match(workflow, /default: Preview/, "deploy workflow must default target_environment to Preview");
-  assert.match(workflow, /environment: \$\{\{ inputs\.target_environment \}\}/, "deploy workflow must bind environment to input");
+  assert.match(
+    workflow,
+    /environment: \$\{\{ inputs\.target_environment \|\| 'Production' \}\}/,
+    "deploy workflow must bind environment to input or Production on main push",
+  );
+  assert.match(workflow, /push:\s*\n\s*branches:\s*\n\s*- main/, "deploy workflow must trigger on push to main");
+  assert.match(workflow, /"supabase\/functions\/\*\*"/, "deploy workflow push must watch supabase/functions/**");
+  assert.match(workflow, /"supabase\/migrations\/\*\*"/, "deploy workflow push must watch supabase/migrations/**");
+  assert.match(
+    workflow,
+    /Apply database migrations[\s\S]*?if: github\.event_name == 'workflow_dispatch'/,
+    "database migrations must only run on manual workflow_dispatch",
+  );
+  assert.match(workflow, /DEPLOYED_COMMIT: \$\{\{ github\.sha \}\}/, "deploy workflow must bind DEPLOYED_COMMIT to github.sha");
 });
 
 test("production runtime deployment requires main and an exact confirmation", async () => {
@@ -63,7 +76,11 @@ test("deploy workflow dispatch inputs define strict environment choices, concurr
   assert.match(workflow, /type: string/, "production_confirmation must be a string input");
 
   // Concurrency contract
-  assert.match(workflow, /group: supabase-runtime-deploy-\$\{\{ inputs\.target_environment \}\}/, "concurrency group must isolate environment deploys");
+  assert.match(
+    workflow,
+    /group: supabase-runtime-deploy-\$\{\{ inputs\.target_environment \|\| 'Production' \}\}/,
+    "concurrency group must isolate environment deploys",
+  );
   assert.match(workflow, /cancel-in-progress: false/, "deploy concurrency must not cancel in-progress deploys");
 
   // Micro-benchmark: 10,000 deployment boundary checks under 50ms
