@@ -4,9 +4,11 @@ import { Menu, X, Plane, Bell, Globe } from "lucide-react";
 
 const navLinks = [
   { label: "Tìm chuyến bay", href: "/search" },
+  { label: "Lịch giá 90 ngày", href: "/route/HAN-SGN" },
+  { label: "Đi đâu rẻ", href: "/explore" },
+  { label: "Tết 2027", href: "/tet-2027" },
   { label: "Cơ hội vé rẻ", href: "/deals" },
   { label: "Cảnh báo giá", href: "/watch" },
-  { label: "Đã lưu", href: "/saved" },
 ];
 
 export function Navbar() {
@@ -14,6 +16,7 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const isActive = (href: string) => {
     if (href === "/deals") return location.pathname === "/deals" || location.pathname.startsWith("/deals/");
+    if (href.startsWith("/route/")) return location.pathname.startsWith("/route/");
     return location.pathname === href;
   };
 

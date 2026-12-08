@@ -50,9 +50,13 @@ function Footer() {
 
           <div className="flex flex-wrap items-center gap-6 text-xs text-[var(--color-ink)]">
             <Link to="/deals" className="hover:text-[var(--color-primary)] transition-colors">Cơ hội</Link>
+            <Link to="/route/HAN-SGN" className="hover:text-[var(--color-primary)] transition-colors">Lịch giá 90 ngày</Link>
+            <Link to="/explore" className="hover:text-[var(--color-primary)] transition-colors">Đi đâu rẻ</Link>
+            <Link to="/tet-2027" className="hover:text-[var(--color-primary)] transition-colors">Tết 2027</Link>
             <Link to="/search" className="hover:text-[var(--color-primary)] transition-colors">Tìm kiếm</Link>
             <Link to="/watch" className="hover:text-[var(--color-primary)] transition-colors">Theo dõi</Link>
             <Link to="/saved" className="hover:text-[var(--color-primary)] transition-colors">Đã lưu</Link>
+            <Link to="/metrics" className="hover:text-[var(--color-primary)] transition-colors">Số đo chuyển đổi</Link>
             <Link to="/privacy" className="hover:text-[var(--color-primary)] transition-colors">Quyền riêng tư</Link>
             <Link to="/terms" className="hover:text-[var(--color-primary)] transition-colors">Điều khoản</Link>
             <a href="mailto:support@farely.manhtx.com" className="text-[var(--color-primary)] hover:underline transition-colors font-semibold">

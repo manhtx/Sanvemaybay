@@ -159,8 +159,9 @@ describe("product analytics (REQ-SEC-002, NC-025, NC-026, REQ-DOM-001)", () => {
       });
     });
 
-    it("handles all 15 valid ProductEventType variants faithfully", () => {
+    it("handles all 16 valid ProductEventType variants faithfully", () => {
       const eventTypes = [
+        "search",
         "opportunity_impression",
         "opportunity_open",
         "detail_view",

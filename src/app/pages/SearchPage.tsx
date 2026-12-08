@@ -17,6 +17,7 @@ import {
 } from "../lib/preferences";
 import { DealCard } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
+import { trackProductEvent } from "../lib/analytics";
 
 const defaultDepartureCities = [
   { code: "HAN", name: "Hà Nội (HAN)" },
@@ -97,6 +98,15 @@ export function SearchPage() {
   const runSearch = useCallback(
     async (isManual = false) => {
       if (isManual) setIsScanning(true);
+      const routeTag = destination ? `${fromCity}-${destination}` : fromCity;
+      void trackProductEvent({
+        eventType: "search",
+        entityId: routeTag,
+        metadata: {
+          route: routeTag,
+          source: isManual ? "search_manual" : "search_filter",
+        },
+      });
       try {
         const outcome = await searchDealsWithStatus({
           budget,

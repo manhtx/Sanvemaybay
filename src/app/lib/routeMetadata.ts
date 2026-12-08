@@ -16,6 +16,12 @@ const DEAL_DETAIL_METADATA: RouteMetadata = Object.freeze({
   indexable: true,
 });
 
+const ROUTE_CALENDAR_METADATA: RouteMetadata = Object.freeze({
+  title: "Lịch giá vé rẻ 90 ngày theo tuyến | Farely",
+  description: "Heatmap lịch giá vé máy bay thấp nhất đã quan sát trong 90 ngày tới kèm độ tươi dữ liệu.",
+  indexable: true,
+});
+
 const AUTH_ALERT_METADATA: RouteMetadata = Object.freeze({
   title: "Tài khoản và cảnh báo | Farely",
   description: DEFAULT_METADATA.description,
@@ -75,9 +81,25 @@ const ROUTE_METADATA: Record<string, RouteMetadata> = {
     description: "Điều khoản sử dụng và giới hạn trách nhiệm của Farely.",
     indexable: true,
   },
+  "/tet-2027": {
+    title: "Vé máy bay Tết 2027 — Lịch giá chiều về quê & ra lại | Farely",
+    description: "Theo dõi giá vé máy bay Tết Đinh Mùi 2027 các tuyến nội địa kèm tổng chi phí hành lý 20kg.",
+    indexable: true,
+  },
+  "/watch": {
+    title: "Cảnh báo giá vé máy bay | Farely",
+    description: "Theo dõi và nhận thông báo qua Email hoặc Telegram khi giá vé giảm dưới ngưỡng bạn đặt.",
+    indexable: false,
+  },
+  "/metrics": {
+    title: "Bảng đo lường chuyển đổi sản phẩm | Farely",
+    description: "Số đo funnel tìm kiếm, xem chi tiết, bấm đặt vé và tạo cảnh báo giá.",
+    indexable: false,
+  },
 };
 
 const DEAL_PATH_REGEX = /^\/deals\/[^/]+$/;
+const ROUTE_CALENDAR_PATH_REGEX = /^\/route\/[A-Za-z]{3}-[A-Za-z]{3}$/;
 const ROUTE_CACHE = new Map<string, RouteMetadata>();
 
 export function getRouteMetadata(pathname: string): RouteMetadata {
@@ -87,6 +109,8 @@ export function getRouteMetadata(pathname: string): RouteMetadata {
   let meta: RouteMetadata;
   if (DEAL_PATH_REGEX.test(pathname)) {
     meta = DEAL_DETAIL_METADATA;
+  } else if (ROUTE_CALENDAR_PATH_REGEX.test(pathname) || pathname === "/route") {
+    meta = ROUTE_CALENDAR_METADATA;
   } else if (pathname === "/auth" || pathname.startsWith("/alerts/")) {
     meta = AUTH_ALERT_METADATA;
   } else {

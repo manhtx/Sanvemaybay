@@ -1,0 +1,176 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
+import { Activity, ArrowRight, BarChart3, RefreshCw } from "lucide-react";
+import { ProductEvent, readLocalProductEvents } from "../lib/analytics";
+import { computeFunnelMetrics } from "../domain/funnelMetrics";
+
+export function MetricsDashboardPage() {
+  const [events, setEvents] = useState<ProductEvent[]>(() => readLocalProductEvents());
+
+  function refresh() {
+    setEvents(readLocalProductEvents());
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  const summary = useMemo(() => computeFunnelMetrics(events), [events]);
+  const maxStepCount = Math.max(1, ...summary.steps.map((s) => s.count));
+
+  return (
+    <main className="min-h-screen bg-[var(--canvas-bg)] text-[var(--color-ink)] pt-24 pb-20 px-4 sm:px-8 lg:px-12">
+      <div className="max-w-5xl mx-auto space-y-8">
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--color-hairline)] pb-6">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#0068b8] text-xs font-semibold mb-2">
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>Funnel chuyển đổi sản phẩm (1 trang)</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              Đo lường hành trình: Tìm → Xem → Đặt vé → Tạo cảnh báo
+            </h1>
+            <p className="text-sm text-[var(--color-muted)] mt-1">
+              Dữ liệu sự kiện ẩn danh qua <code>track-event</code> (không lưu email, IP thô hay PII). Tổng sự kiện ghi nhận trên phiên thiết bị: <strong>{summary.totalEvents}</strong>.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={refresh}
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--color-hairline)] bg-white hover:bg-stone-50 text-xs font-semibold inline-flex items-center gap-2 self-start sm:self-auto cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-[#0068b8]" />
+            <span>Làm mới số liệu</span>
+          </button>
+        </header>
+
+        {/* 4-Step Funnel Cards */}
+        <section
+          data-testid="funnel-steps-grid"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+        >
+          {summary.steps.map((step) => {
+            const barWidth = Math.round((step.count / maxStepCount) * 100);
+            return (
+              <div
+                key={step.stepKey}
+                data-testid={`funnel-step-${step.stepKey}`}
+                className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-3"
+              >
+                <div>
+                  <div className="text-xs font-bold text-[#0068b8]">{step.labelVi}</div>
+                  <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-2">
+                    {step.count}
+                  </div>
+                  <p className="text-xs text-[var(--color-muted)] mt-1 leading-relaxed">
+                    {step.descriptionVi}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-[var(--color-hairline-soft)]">
+                  <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
+                    <div
+                      style={{ width: `${barWidth}%` }}
+                      className="h-full bg-[#0068b8] rounded-full transition-all"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-[var(--color-muted)]">
+                    <span>
+                      {step.conversionFromPrevPercent !== null
+                        ? `Bước trước: ${step.conversionFromPrevPercent}%`
+                        : "Đỉnh phễu"}
+                    </span>
+                    {step.conversionFromTopPercent !== null && (
+                      <span className="font-semibold text-[var(--color-ink)]">
+                        {step.conversionFromTopPercent}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+
+        {/* Top Routes & Recent Events */}
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 space-y-3">
+            <h2 className="text-base font-bold text-[var(--color-ink)]">
+              Tuyến bay được quan tâm nhất
+            </h2>
+            {summary.topRoutes.length === 0 ? (
+              <p className="text-xs text-[var(--color-muted)]">
+                Chưa có sự kiện gắn mã tuyến. Hãy thử mở{" "}
+                <Link to="/route/HAN-SGN" className="text-[#0068b8] underline">
+                  Lịch giá HAN-SGN
+                </Link>
+                .
+              </p>
+            ) : (
+              <ul className="space-y-2 text-xs">
+                {summary.topRoutes.map((item) => (
+                  <li
+                    key={item.route}
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--color-surface-soft)]"
+                  >
+                    <Link
+                      to={
+                        /^[A-Z]{3}-[A-Z]{3}$/.test(item.route)
+                          ? `/route/${item.route}`
+                          : "/explore"
+                      }
+                      className="font-bold text-[var(--color-ink)] hover:text-[#0068b8] inline-flex items-center gap-1"
+                    >
+                      <span>{item.route}</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Link>
+                    <span className="font-semibold text-[#0068b8] tabular-nums">
+                      {item.count} sự kiện
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="lg:col-span-2 rounded-2xl border border-[var(--color-hairline)] bg-white p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-[var(--color-ink)] flex items-center gap-2">
+                <Activity className="w-4 h-4 text-[#0068b8]" />
+                <span>Nhật ký sự kiện gần nhất (tối đa 15 sự kiện)</span>
+              </h2>
+            </div>
+
+            {summary.recentEvents.length === 0 ? (
+              <p className="text-xs text-[var(--color-muted)]">Chưa có sự kiện nào được ghi nhận.</p>
+            ) : (
+              <div className="divide-y divide-[var(--color-hairline-soft)] text-xs">
+                {summary.recentEvents.map((ev, idx) => (
+                  <div key={`${ev.eventType}-${idx}`} className="py-2 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="font-bold text-[var(--color-ink)]">{ev.eventType}</span>
+                      {ev.metadata?.route && (
+                        <span className="ml-2 px-2 py-0.5 rounded bg-stone-100 text-[var(--color-body)] font-medium">
+                          {String(ev.metadata.route)}
+                        </span>
+                      )}
+                      {ev.metadata?.source && (
+                        <span className="ml-1.5 text-[var(--color-muted)]">
+                          ({String(ev.metadata.source)})
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-[var(--color-muted)] tabular-nums shrink-0">
+                      {ev.createdAt ? new Date(ev.createdAt).toLocaleTimeString("vi-VN") : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}

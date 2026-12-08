@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { evaluateTrueCost } from "./costEpistemic";
+import {
+  CARRIER_20KG_BAGGAGE_TARIFFS,
+  compareTrueCostWithVietnamAirlines,
+  evaluateTrueCost,
+  getCarrier20kgBaggageTariff,
+} from "./costEpistemic";
 
 describe("evaluateTrueCost - Negative Controls & Epistemic Correctness", () => {
   it("Negative Control: missing baggage data becomes UNKNOWN and NEVER 'included'", () => {
@@ -299,5 +304,49 @@ describe("evaluateTrueCost - Negative Controls & Epistemic Correctness", () => {
     }
     const elapsed = performance.now() - start;
     expect(elapsed).toBeLessThan(50);
+  });
+
+  it("Phase 4.4: static 20kg checked baggage tariff table documents source + updatedAt for Vietjet, AirAsia, Scoot, and Vietnam Airlines", () => {
+    for (const code of ["VJ", "VZ", "AK", "FD", "TR", "VN"]) {
+      const tariff = getCarrier20kgBaggageTariff(code);
+      expect(tariff).not.toBeNull();
+      expect(tariff!.sourceName.length).toBeGreaterThan(10);
+      expect(tariff!.sourceUrl.startsWith("https://")).toBe(true);
+      expect(tariff!.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+
+    expect(CARRIER_20KG_BAGGAGE_TARIFFS.VJ.domestic20kgVnd).toBe(216_000);
+    expect(CARRIER_20KG_BAGGAGE_TARIFFS.AK.international20kgVnd).toBe(490_000);
+    expect(CARRIER_20KG_BAGGAGE_TARIFFS.TR.international20kgVnd).toBe(580_000);
+    expect(CARRIER_20KG_BAGGAGE_TARIFFS.VN.domestic20kgVnd).toBe(0);
+    expect(CARRIER_20KG_BAGGAGE_TARIFFS.VN.includedKgStandardEconomy).toBe(23);
+  });
+
+  it("Phase 4.4: compares Vietjet round-trip + 2x20kg fairly against Vietnam Airlines and handles Section 2.2 CXR-BKK 6,159,955 VND case", () => {
+    // Domestic round-trip: Vietjet 1,950,000 + 2 * 216,000 = 2,382,000 vs Vietnam Airlines 2,250,000 -> VN is actually cheaper!
+    const vjVsVn = compareTrueCostWithVietnamAirlines({
+      basePrice: 1_950_000,
+      airlineCode: "VJ",
+      isInternational: false,
+      tripLegs: 2,
+      vietnamAirlinesReferenceFareVnd: 2_250_000,
+    });
+    expect(vjVsVn.candidateBaggage20kgVnd).toBe(432_000);
+    expect(vjVsVn.candidateAllInWith20kgVnd).toBe(2_382_000);
+    expect(vjVsVn.cheaperOption).toBe("vietnam_airlines");
+    expect(vjVsVn.deltaVsVietnamAirlinesVnd).toBe(132_000);
+
+    // Real Section 2.2 data: CXR -> BKK 2027-01-08 carrier 9G (unknown static carrier) price 6,159,955 VND
+    const cxrBkk = compareTrueCostWithVietnamAirlines({
+      basePrice: 6_159_955,
+      airlineCode: "9G",
+      isInternational: true,
+      tripLegs: 2,
+    });
+    expect(getCarrier20kgBaggageTariff("9G")).toBeNull();
+    expect(cxrBkk.candidateBaseFareVnd).toBe(6_159_955);
+    expect(cxrBkk.vietnamAirlinesReferenceFareVnd).toBeNull();
+    expect(cxrBkk.cheaperOption).toBeNull();
+    expect(cxrBkk.tariffNote).toContain("cần kiểm tra kiện ký gửi");
   });
 });

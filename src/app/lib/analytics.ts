@@ -2,6 +2,7 @@ import { isSupabaseConfigured, supabase } from "./supabase";
 import { reportClientIssue } from "./clientDiagnostics";
 
 export type ProductEventType =
+  | "search"
   | "opportunity_impression"
   | "opportunity_open"
   | "detail_view"

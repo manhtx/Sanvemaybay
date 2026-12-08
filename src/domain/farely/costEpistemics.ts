@@ -45,6 +45,205 @@ export interface TrueCostEvaluation {
   baggageState: CostEpistemicState;
 }
 
+export interface CarrierBaggage20kgTariff {
+  carrierCode: string;
+  carrierName: string;
+  carrierGroup: 'vietjet' | 'airasia' | 'scoot' | 'vietnam_airlines';
+  domestic20kgVnd: number;
+  international20kgVnd: number;
+  includedKgStandardEconomy: number;
+  sourceName: string;
+  sourceUrl: string;
+  updatedAt: string;
+  note: string;
+}
+
+export interface FairAirlineComparison {
+  candidateCarrierCode: string;
+  candidateCarrierName: string;
+  candidateBaseFareVnd: number;
+  candidateBaggage20kgVnd: number;
+  candidateAllInWith20kgVnd: number;
+  tariffSourceName: string;
+  tariffSourceUrl: string;
+  tariffUpdatedAt: string;
+  tariffNote: string;
+  vietnamAirlinesReferenceFareVnd: number | null;
+  vietnamAirlinesAllInWith20kgVnd: number | null;
+  deltaVsVietnamAirlinesVnd: number | null;
+  cheaperOption: 'candidate' | 'vietnam_airlines' | 'tie' | null;
+}
+
+export const CARRIER_20KG_BAGGAGE_TARIFFS: Readonly<Record<string, CarrierBaggage20kgTariff>> = Object.freeze({
+  VJ: Object.freeze({
+    carrierCode: 'VJ',
+    carrierName: 'Vietjet Air',
+    carrierGroup: 'vietjet',
+    domestic20kgVnd: 216_000,
+    international20kgVnd: 430_000,
+    includedKgStandardEconomy: 0,
+    sourceName: 'Vietjet Air — Biểu phí hành lý ký gửi mua trước trực tuyến',
+    sourceUrl: 'https://www.vietjetair.com/vi/pages/bang-phi-dich-vu-1608106830633',
+    updatedAt: '2026-12-03',
+    note: 'Hạng Eco chưa gồm ký gửi; gói 20kg mua trước online (đã gồm VAT nội địa)',
+  }),
+  VZ: Object.freeze({
+    carrierCode: 'VZ',
+    carrierName: 'Thai Vietjet Air',
+    carrierGroup: 'vietjet',
+    domestic20kgVnd: 216_000,
+    international20kgVnd: 430_000,
+    includedKgStandardEconomy: 0,
+    sourceName: 'Vietjet Air — Biểu phí hành lý ký gửi mua trước trực tuyến',
+    sourceUrl: 'https://www.vietjetair.com/vi/pages/bang-phi-dich-vu-1608106830633',
+    updatedAt: '2026-12-03',
+    note: 'Hạng Eco chưa gồm ký gửi; gói 20kg mua trước online',
+  }),
+  AK: Object.freeze({
+    carrierCode: 'AK',
+    carrierName: 'AirAsia',
+    carrierGroup: 'airasia',
+    domestic20kgVnd: 260_000,
+    international20kgVnd: 490_000,
+    includedKgStandardEconomy: 0,
+    sourceName: 'AirAsia — Biểu phí hành lý ký gửi 20kg mua khi đặt vé',
+    sourceUrl: 'https://support.airasia.com/s/article/What-are-the-charges-for-checked-baggage',
+    updatedAt: '2026-12-03',
+    note: 'Vé tiêu chuẩn chỉ gồm 7kg xách tay; kiện ký gửi 20kg mua trước online',
+  }),
+  FD: Object.freeze({
+    carrierCode: 'FD',
+    carrierName: 'Thai AirAsia',
+    carrierGroup: 'airasia',
+    domestic20kgVnd: 260_000,
+    international20kgVnd: 490_000,
+    includedKgStandardEconomy: 0,
+    sourceName: 'AirAsia — Biểu phí hành lý ký gửi 20kg mua khi đặt vé',
+    sourceUrl: 'https://support.airasia.com/s/article/What-are-the-charges-for-checked-baggage',
+    updatedAt: '2026-12-03',
+    note: 'Vé tiêu chuẩn chỉ gồm 7kg xách tay; kiện ký gửi 20kg mua trước online',
+  }),
+  Z2: Object.freeze({
+    carrierCode: 'Z2',
+    carrierName: 'Philippines AirAsia',
+    carrierGroup: 'airasia',
+    domestic20kgVnd: 260_000,
+    international20kgVnd: 490_000,
+    includedKgStandardEconomy: 0,
+    sourceName: 'AirAsia — Biểu phí hành lý ký gửi 20kg mua khi đặt vé',
+    sourceUrl: 'https://support.airasia.com/s/article/What-are-the-charges-for-checked-baggage',
+    updatedAt: '2026-12-03',
+    note: 'Vé tiêu chuẩn chỉ gồm 7kg xách tay; kiện ký gửi 20kg mua trước online',
+  }),
+  QZ: Object.freeze({
+    carrierCode: 'QZ',
+    carrierName: 'Indonesia AirAsia',
+    carrierGroup: 'airasia',
+    domestic20kgVnd: 260_000,
+    international20kgVnd: 490_000,
+    includedKgStandardEconomy: 0,
+    sourceName: 'AirAsia — Biểu phí hành lý ký gửi 20kg mua khi đặt vé',
+    sourceUrl: 'https://support.airasia.com/s/article/What-are-the-charges-for-checked-baggage',
+    updatedAt: '2026-12-03',
+    note: 'Vé tiêu chuẩn chỉ gồm 7kg xách tay; kiện ký gửi 20kg mua trước online',
+  }),
+  TR: Object.freeze({
+    carrierCode: 'TR',
+    carrierName: 'Scoot',
+    carrierGroup: 'scoot',
+    domestic20kgVnd: 320_000,
+    international20kgVnd: 580_000,
+    includedKgStandardEconomy: 0,
+    sourceName: 'Scoot — Scoot Fees Chart (Checked Baggage 20kg)',
+    sourceUrl: 'https://www.flyscoot.com/en/plan/booking-your-flight/scoot-fees-chart',
+    updatedAt: '2026-12-03',
+    note: 'Hạng Scoot Basic chỉ gồm 10kg xách tay; gói ký gửi 20kg chặng Đông Nam Á',
+  }),
+  VN: Object.freeze({
+    carrierCode: 'VN',
+    carrierName: 'Vietnam Airlines',
+    carrierGroup: 'vietnam_airlines',
+    domestic20kgVnd: 0,
+    international20kgVnd: 0,
+    includedKgStandardEconomy: 23,
+    sourceName: 'Vietnam Airlines — Chính sách hành lý ký gửi miễn cước (Phổ thông Tiêu chuẩn/Tiết kiệm)',
+    sourceUrl: 'https://www.vietnamairlines.com/vn/vi/travel-information/baggage/baggage-allowance-checked',
+    updatedAt: '2026-12-03',
+    note: 'Phổ thông Tiêu chuẩn/Tiết kiệm gồm sẵn 1 kiện 23kg (lưu ý: riêng hạng Phổ thông Siêu tiết kiệm/Lite nội địa chưa gồm ký gửi)',
+  }),
+});
+
+export function getCarrier20kgBaggageTariff(
+  airlineOrCode?: string,
+): CarrierBaggage20kgTariff | null {
+  if (!airlineOrCode) return null;
+  const upper = airlineOrCode.trim().toUpperCase();
+  if (CARRIER_20KG_BAGGAGE_TARIFFS[upper]) {
+    return CARRIER_20KG_BAGGAGE_TARIFFS[upper];
+  }
+  if (upper.includes('VIETJET')) return CARRIER_20KG_BAGGAGE_TARIFFS.VJ;
+  if (upper.includes('AIRASIA')) return CARRIER_20KG_BAGGAGE_TARIFFS.AK;
+  if (upper.includes('SCOOT')) return CARRIER_20KG_BAGGAGE_TARIFFS.TR;
+  if (upper.includes('VIETNAM AIRLINES')) return CARRIER_20KG_BAGGAGE_TARIFFS.VN;
+  // Multi-carrier string e.g. "VJ, AK" -> take first listed code if matched
+  const firstToken = upper.split(/[,/\s]+/)[0];
+  return CARRIER_20KG_BAGGAGE_TARIFFS[firstToken] ?? null;
+}
+
+export function compareTrueCostWithVietnamAirlines(input: {
+  basePrice: number;
+  airlineCode?: string;
+  airline?: string;
+  isInternational: boolean;
+  tripLegs?: 1 | 2;
+  vietnamAirlinesReferenceFareVnd?: number | null;
+}): FairAirlineComparison {
+  const legs = input.tripLegs ?? 1;
+  const tariff = getCarrier20kgBaggageTariff(input.airlineCode || input.airline);
+  const perLegFee = tariff
+    ? (input.isInternational ? tariff.international20kgVnd : tariff.domestic20kgVnd)
+    : (isBudgetCarrier((input.airlineCode || input.airline || '').toUpperCase())
+      ? (input.isInternational ? 450_000 : 280_000)
+      : 0);
+  const baggage20kgFee = perLegFee * legs;
+  const candidateAllIn = input.basePrice + baggage20kgFee;
+
+  const vnRef =
+    input.vietnamAirlinesReferenceFareVnd != null &&
+    Number.isFinite(input.vietnamAirlinesReferenceFareVnd) &&
+    input.vietnamAirlinesReferenceFareVnd > 0
+      ? Math.round(input.vietnamAirlinesReferenceFareVnd)
+      : null;
+
+  const delta = vnRef !== null ? candidateAllIn - vnRef : null;
+  const cheaperOption =
+    delta === null
+      ? null
+      : delta < 0
+        ? 'candidate'
+        : delta > 0
+          ? 'vietnam_airlines'
+          : 'tie';
+
+  return {
+    candidateCarrierCode: tariff?.carrierCode ?? (input.airlineCode || 'UNKNOWN').toUpperCase(),
+    candidateCarrierName: tariff?.carrierName ?? (input.airline || input.airlineCode || 'Hãng khai thác'),
+    candidateBaseFareVnd: input.basePrice,
+    candidateBaggage20kgVnd: baggage20kgFee,
+    candidateAllInWith20kgVnd: candidateAllIn,
+    tariffSourceName: tariff?.sourceName ?? 'Ước tính nhóm hãng giá rẻ Farely',
+    tariffSourceUrl: tariff?.sourceUrl ?? '',
+    tariffUpdatedAt: tariff?.updatedAt ?? '2026-12-03',
+    tariffNote:
+      tariff?.note ??
+      'Chưa có biểu phí tĩnh riêng cho hãng này — cần kiểm tra kiện ký gửi tại bước đặt vé',
+    vietnamAirlinesReferenceFareVnd: vnRef,
+    vietnamAirlinesAllInWith20kgVnd: vnRef,
+    deltaVsVietnamAirlinesVnd: delta,
+    cheaperOption,
+  };
+}
+
 export interface TrueCostInput {
   basePrice: number;
   airline?: string;
