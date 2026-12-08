@@ -1,4 +1,5 @@
 export const PRODUCT_EVENT_TYPES = [
+  "search",
   "detail_view",
   "bookmark",
   "share",

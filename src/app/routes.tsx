@@ -36,12 +36,34 @@ export const router = createBrowserRouter([
         }),
       },
       {
+        path: "route",
+        Component: () => <Navigate to="/route/HAN-SGN" replace />,
+      },
+      {
+        path: "route/:routePair",
+        lazy: async () => ({
+          Component: (await import("./pages/RouteCalendarPage")).RouteCalendarPage,
+        }),
+      },
+      {
+        path: "tet-2027",
+        lazy: async () => ({
+          Component: (await import("./pages/Tet2027Page")).Tet2027Page,
+        }),
+      },
+      {
+        path: "metrics",
+        lazy: async () => ({
+          Component: (await import("./pages/MetricsDashboardPage")).MetricsDashboardPage,
+        }),
+      },
+      {
         path: "historical-deals",
         Component: () => <Navigate to="/deals" replace />,
       },
       {
         path: "explore",
-        Component: () => <Navigate to="/deals" replace />,
+        lazy: async () => ({ Component: (await import("./pages/ExplorePage")).ExplorePage }),
       },
       {
         path: "search",

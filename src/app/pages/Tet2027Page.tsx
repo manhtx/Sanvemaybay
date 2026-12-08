@@ -1,0 +1,237 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
+import { Bell, Calendar, Clock, Luggage, Plane, Sparkles } from "lucide-react";
+import { getObservedFares } from "../data/api";
+import { Deal, formatVND } from "../data/deals";
+import {
+  buildTet2027RouteBoards,
+  TET_2027_WINDOW,
+  TetRouteBoardRow,
+  TetRouteDefinition,
+} from "../domain/tet2027";
+import { WatchModal } from "../components/WatchModal";
+import { trackProductEvent } from "../lib/analytics";
+
+export function Tet2027Page() {
+  const [fares, setFares] = useState<Deal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"outbound_home" | "return_work">("outbound_home");
+  const [watchTarget, setWatchTarget] = useState<TetRouteDefinition | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      void trackProductEvent({
+        eventType: "page_view",
+        metadata: { page: "/tet-2027" },
+      });
+      const res = await getObservedFares({
+        departDateFrom: TET_2027_WINDOW.fullStart,
+        departDateTo: TET_2027_WINDOW.fullEnd,
+        sort: "price_asc",
+        pageSize: 100,
+      });
+      if (!cancelled) {
+        setFares(res?.fares ?? []);
+        setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const boards = useMemo(() => buildTet2027RouteBoards({ fares }), [fares]);
+  const rows: TetRouteBoardRow[] =
+    activeTab === "outbound_home" ? boards.outboundHome : boards.returnWork;
+
+  return (
+    <main className="min-h-screen bg-[var(--canvas-bg)] text-[var(--color-ink)] pt-24 pb-20 px-4 sm:px-8 lg:px-12">
+      <div className="max-w-[1280px] mx-auto space-y-8">
+        {/* Tet 2027 Banner */}
+        <section className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 via-white to-rose-50/50 p-6 sm:p-8 space-y-4">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-700 text-white text-xs font-bold">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Tết Đinh Mùi 2027 · Mùng 1 Tết: 06/02/2027</span>
+          </div>
+          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-[var(--color-ink)]">
+            Bảng theo dõi vé máy bay Tết 2027 (25/01 – 20/02/2027)
+          </h1>
+          <p className="text-sm text-[var(--color-body)] max-w-3xl leading-relaxed">
+            Tổng hợp các tuyến nội địa cao điểm chiều về quê và chiều quay lại làm việc. Vì về Tết hầu hết hành khách đều mang quà và hành lý lớn, Farely tính sẵn <strong>tổng chi phí kèm 20kg hành lý ký gửi</strong> để bạn so sánh công bằng giữa Vietjet và Vietnam Airlines.
+          </p>
+
+          <div className="flex flex-wrap gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab("outbound_home")}
+              className={`min-h-[44px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                activeTab === "outbound_home"
+                  ? "bg-rose-700 text-white"
+                  : "bg-white border border-[var(--color-hairline)] text-[var(--color-ink)] hover:bg-stone-50"
+              }`}
+            >
+              Chiều về quê (Trước Tết: 25/01 – 06/02/2027)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("return_work")}
+              className={`min-h-[44px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                activeTab === "return_work"
+                  ? "bg-rose-700 text-white"
+                  : "bg-white border border-[var(--color-hairline)] text-[var(--color-ink)] hover:bg-stone-50"
+              }`}
+            >
+              Chiều ra lại (Sau Tết: 08/02 – 20/02/2027)
+            </button>
+          </div>
+        </section>
+
+        {/* Route Board Cards */}
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="h-44 rounded-2xl border border-[var(--color-hairline)] bg-stone-50 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : (
+          <section
+            data-testid="tet-2027-route-board"
+            className="grid grid-cols-1 md:grid-cols-2 gap-5"
+          >
+            {rows.map((row) => {
+              const def = row.definition;
+              return (
+                <article
+                  key={def.pair}
+                  data-testid={`tet-route-${def.pair}`}
+                  className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-4 hover:shadow-md transition-shadow"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-lg font-bold text-[var(--color-ink)]">
+                        {def.originName} ({def.origin}) → {def.destinationName} ({def.destination})
+                      </div>
+                      <div className="text-xs text-[var(--color-muted)] mt-0.5">
+                        Khung ngày cao điểm:{" "}
+                        {def.direction === "outbound_home"
+                          ? "25/01/2027 – 06/02/2027"
+                          : "08/02/2027 – 20/02/2027"}
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-950 text-[11px] font-semibold shrink-0">
+                      Quét ưu tiên Tết
+                    </span>
+                  </div>
+
+                  {row.bestDeal ? (
+                    <div className="rounded-xl bg-[var(--color-surface-soft)] border border-[var(--color-hairline-soft)] p-3.5 grid grid-cols-2 gap-3">
+                      <div>
+                        <div className="text-[11px] text-[var(--color-muted)]">Giá vé cơ bản thấp nhất</div>
+                        <div className="text-base font-bold text-[var(--color-ink)] tabular-nums">
+                          {formatVND(row.lowestBaseFare!)}
+                        </div>
+                        <div className="text-[11px] text-[var(--color-muted)] flex items-center gap-1 mt-0.5">
+                          <Plane className="w-3 h-3 text-[#0068b8]" />
+                          <span>
+                            {row.bestDeal.airline} · {row.bestDeal.departDate}
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-[var(--color-muted)] flex items-center gap-1">
+                          <Luggage className="w-3 h-3 text-[#0068b8]" />
+                          <span>Tổng kèm 20kg quà Tết</span>
+                        </div>
+                        <div className="text-base font-bold text-emerald-800 tabular-nums">
+                          {formatVND(row.lowestWith20kgTetLuggage!)}
+                        </div>
+                        {row.freshnessHours !== null && (
+                          <div className="text-[11px] text-[var(--color-muted)] flex items-center gap-1 mt-0.5">
+                            <Clock className="w-3 h-3" />
+                            <span>Cập nhật {Math.round(row.freshnessHours)}h trước</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-stone-50 border border-dashed border-stone-300 p-3.5 text-xs text-[var(--color-muted)]">
+                      Đang chờ đợt quét tươi ≤ 48h cho khung ngày Tết này. Đặt cảnh báo bên dưới để nhận email/Telegram ngay khi hãng mở thêm vé dưới{" "}
+                      <strong className="text-[var(--color-ink)]">
+                        {formatVND(def.suggestedAlertPriceVnd)}
+                      </strong>
+                      .
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <Link
+                      to={`/route/${def.pair}`}
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[var(--color-hairline)] bg-white hover:bg-stone-50 text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Calendar className="w-3.5 h-3.5 text-[#0068b8]" />
+                      <span>Xem lịch giá 90 ngày</span>
+                    </Link>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setWatchTarget(def)}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Bell className="w-3.5 h-3.5" />
+                        <span>Báo khi ≤ {formatVND(def.suggestedAlertPriceVnd)}</span>
+                      </button>
+                      {row.bestDeal && (
+                        <Link
+                          to={`/deals/${row.bestDeal.id}`}
+                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold inline-flex items-center"
+                        >
+                          Chi tiết →
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        )}
+      </div>
+
+      <WatchModal
+        isOpen={Boolean(watchTarget)}
+        onClose={() => setWatchTarget(null)}
+        initialOrigin={watchTarget?.origin ?? "SGN"}
+        initialDestination={watchTarget?.destination ?? "HAN"}
+        currentPrice={watchTarget?.suggestedAlertPriceVnd ?? 3_200_000}
+        targetPrice={watchTarget?.suggestedAlertPriceVnd ?? 3_200_000}
+        opportunity={
+          watchTarget
+            ? {
+                originCode: watchTarget.origin,
+                originName: watchTarget.originName,
+                destinationCode: watchTarget.destination,
+                destinationName: watchTarget.destinationName,
+                price: watchTarget.suggestedAlertPriceVnd,
+                departDate:
+                  watchTarget.direction === "outbound_home"
+                    ? TET_2027_WINDOW.outboundHomeStart
+                    : TET_2027_WINDOW.returnWorkStart,
+                returnDate:
+                  watchTarget.direction === "outbound_home"
+                    ? TET_2027_WINDOW.outboundHomeEnd
+                    : TET_2027_WINDOW.returnWorkEnd,
+              }
+            : null
+        }
+        sourceContext="tet_2027"
+      />
+    </main>
+  );
+}

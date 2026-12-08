@@ -7,6 +7,7 @@ import {
   getAllBookingOptions,
   getBestBookingUrl,
   getEffectiveDealBookingUrl,
+  isPartnerAffiliateDeal,
 } from "./bookingUrls";
 
 const roundTripParams: BookingParams = {
@@ -104,6 +105,29 @@ describe("booking URL builders (FLY-SEC-003, NC-015, NC-016, REQ-AFF-001, REQ-BO
         bookingUrl: "https://www.google.com/travel/flights?q=fallback",
       };
       expect(getEffectiveDealBookingUrl(staleDeal, "default-fallback")).toBe(
+        "https://www.google.com/travel/flights?q=fallback",
+      );
+    });
+
+    it("Phase 4.6: recognizes Travelpayouts Aviasales partner affiliate links and requires 'Liên kết đối tác' disclosure", () => {
+      const tpDeal = {
+        affiliateUrl: "https://www.aviasales.com/search/HANSGN1?currency=vnd&marker=554433",
+        affiliateNetwork: "travelpayouts",
+        linkKind: "indicative",
+        bookingUrl: "https://www.aviasales.com/search/HANSGN1?currency=vnd",
+      };
+      expect(isPartnerAffiliateDeal(tpDeal)).toBe(true);
+      expect(getEffectiveDealBookingUrl(tpDeal, "fallback")).toBe(tpDeal.affiliateUrl);
+
+      // Non-aviasales indicative link fails closed
+      const unapprovedIndicative = {
+        affiliateUrl: "https://evil.example/search?marker=554433",
+        affiliateNetwork: "travelpayouts",
+        linkKind: "indicative",
+        bookingUrl: "https://www.google.com/travel/flights?q=fallback",
+      };
+      expect(isPartnerAffiliateDeal(unapprovedIndicative)).toBe(false);
+      expect(getEffectiveDealBookingUrl(unapprovedIndicative, "fallback")).toBe(
         "https://www.google.com/travel/flights?q=fallback",
       );
     });

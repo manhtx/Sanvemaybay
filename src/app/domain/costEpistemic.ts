@@ -11,5 +11,10 @@ export {
   type FeeItem,
   type TrueCostEvaluation,
   type TrueCostInput,
+  type CarrierBaggage20kgTariff,
+  type FairAirlineComparison,
+  CARRIER_20KG_BAGGAGE_TARIFFS,
+  getCarrier20kgBaggageTariff,
+  compareTrueCostWithVietnamAirlines,
   evaluateTrueCost
 } from '../../domain/farely/costEpistemics';

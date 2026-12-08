@@ -1,0 +1,461 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { Bell, Calendar, Clock, ExternalLink, Plane, ShieldCheck } from "lucide-react";
+import { getObservedFares } from "../data/api";
+import { Deal, formatVND } from "../data/deals";
+import { getDestinationVisual } from "../data/destinations";
+import {
+  buildRouteCalendar90Days,
+  CalendarPriceTier,
+  parseRoutePairSlug,
+  POPULAR_ROUTE_PAIRS,
+  RouteCalendarDayCell,
+} from "../domain/routeCalendar";
+import { compareTrueCostWithVietnamAirlines } from "../domain/costEpistemic";
+import { WatchModal } from "../components/WatchModal";
+import { trackProductEvent } from "../lib/analytics";
+
+const WEEKDAY_HEADERS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
+
+const AIRPORTS = [
+  { code: "HAN", label: "HAN — Hà Nội" },
+  { code: "SGN", label: "SGN — TP. Hồ Chí Minh" },
+  { code: "DAD", label: "DAD — Đà Nẵng" },
+  { code: "PQC", label: "PQC — Phú Quốc" },
+  { code: "CXR", label: "CXR — Nha Trang" },
+  { code: "HUI", label: "HUI — Huế" },
+  { code: "HPH", label: "HPH — Hải Phòng" },
+  { code: "BKK", label: "BKK — Bangkok" },
+  { code: "SIN", label: "SIN — Singapore" },
+  { code: "ICN", label: "ICN — Seoul" },
+  { code: "TPE", label: "TPE — Đài Bắc" },
+  { code: "KUL", label: "KUL — Kuala Lumpur" },
+  { code: "NRT", label: "NRT — Tokyo" },
+  { code: "HKG", label: "HKG — Hồng Kông" },
+];
+
+function formatCompactPriceVi(price: number): string {
+  if (price >= 1_000_000) {
+    return `${(price / 1_000_000).toFixed(2).replace(/\.?0+$/, "").replace(".", ",")}tr`;
+  }
+  return `${Math.round(price / 1_000)}k`;
+}
+
+function tierClasses(tier: CalendarPriceTier, selected: boolean): string {
+  const ring = selected ? "ring-2 ring-[#0068b8] ring-offset-1" : "";
+  switch (tier) {
+    case "cheapest":
+      return `bg-emerald-700 text-white border-emerald-800 hover:bg-emerald-800 ${ring}`;
+    case "low":
+      return `bg-emerald-50 text-emerald-950 border-emerald-300 hover:border-emerald-500 ${ring}`;
+    case "typical":
+      return `bg-sky-50 text-sky-950 border-sky-200 hover:border-sky-400 ${ring}`;
+    case "high":
+      return `bg-amber-50 text-amber-950 border-amber-300 hover:border-amber-500 ${ring}`;
+    default:
+      return "bg-stone-50 text-stone-400 border-stone-200/70";
+  }
+}
+
+export function RouteCalendarPage() {
+  const { routePair } = useParams();
+  const navigate = useNavigate();
+
+  const parsed = parseRoutePairSlug(routePair) ?? { origin: "HAN", destination: "SGN" };
+  const [fares, setFares] = useState<Deal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [directOnly, setDirectOnly] = useState(false);
+  const [selectedCell, setSelectedCell] = useState<RouteCalendarDayCell | null>(null);
+  const [watchOpen, setWatchOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setSelectedCell(null);
+      void trackProductEvent({
+        eventType: "search",
+        entityId: `${parsed.origin}-${parsed.destination}`,
+        metadata: {
+          route: `${parsed.origin}-${parsed.destination}`,
+          source: "route_calendar",
+        },
+      });
+      const result = await getObservedFares({
+        origin: parsed.origin,
+        destination: parsed.destination,
+        directOnly: directOnly ? true : undefined,
+        sort: "price_asc",
+        pageSize: 100,
+      });
+      if (!cancelled) {
+        setFares(result?.fares ?? []);
+        setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [parsed.origin, parsed.destination, directOnly]);
+
+  const calendar = useMemo(
+    () =>
+      buildRouteCalendar90Days({
+        origin: parsed.origin,
+        destination: parsed.destination,
+        fares,
+        horizonDays: 90,
+        directOnly,
+      }),
+    [parsed.origin, parsed.destination, fares, directOnly],
+  );
+
+  const originVisual = getDestinationVisual(parsed.origin);
+  const destVisual = getDestinationVisual(parsed.destination);
+
+  const activeDeal = selectedCell?.bestDeal ?? null;
+  const activeTrueCost20kg = useMemo(() => {
+    if (!activeDeal) return null;
+    const isInternational =
+      activeDeal.tripType === "international" ||
+      (activeDeal.region !== "domestic" && activeDeal.country !== "Việt Nam");
+    return compareTrueCostWithVietnamAirlines({
+      basePrice: activeDeal.price,
+      airlineCode: activeDeal.airlineCode,
+      airline: activeDeal.airline,
+      isInternational,
+      tripLegs: activeDeal.returnDate ? 2 : 1,
+    });
+  }, [activeDeal]);
+
+  function handleRouteSwitch(nextOrigin: string, nextDestination: string) {
+    if (nextOrigin === nextDestination) return;
+    navigate(`/route/${nextOrigin}-${nextDestination}`);
+  }
+
+  return (
+    <main className="min-h-screen bg-[var(--canvas-bg)] text-[var(--color-ink)] pt-24 pb-20 px-4 sm:px-8 lg:px-12">
+      <div className="max-w-[1280px] mx-auto space-y-8">
+        {/* Header & Route Switcher */}
+        <section className="space-y-4 border-b border-[var(--color-hairline)] pb-6">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#0068b8] text-xs font-semibold mb-2">
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Lịch giá rẻ 90 ngày đã quan sát (tươi ≤ 48h)</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                Lịch giá vé {originVisual.city} ({parsed.origin}) → {destVisual.city} ({parsed.destination})
+              </h1>
+              <p className="text-sm text-[var(--color-muted)] mt-1">
+                Mỗi ô hiển thị mức giá thấp nhất đã ghi nhận và tuổi dữ liệu. Chỉ hiển thị dữ liệu quét trong 48 giờ gần nhất.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <select
+                aria-label="Sân bay đi"
+                value={parsed.origin}
+                onChange={(e) => handleRouteSwitch(e.target.value, parsed.destination)}
+                className="min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm font-semibold text-[var(--color-ink)]"
+              >
+                {AIRPORTS.map((a) => (
+                  <option key={a.code} value={a.code} disabled={a.code === parsed.destination}>
+                    Từ: {a.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Sân bay đến"
+                value={parsed.destination}
+                onChange={(e) => handleRouteSwitch(parsed.origin, e.target.value)}
+                className="min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm font-semibold text-[var(--color-ink)]"
+              >
+                {AIRPORTS.map((a) => (
+                  <option key={a.code} value={a.code} disabled={a.code === parsed.origin}>
+                    Đến: {a.label}
+                  </option>
+                ))}
+              </select>
+
+              <label className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[var(--color-hairline)] bg-white text-xs font-semibold cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={directOnly}
+                  onChange={(e) => setDirectOnly(e.target.checked)}
+                  className="accent-[#0068b8]"
+                />
+                <span>Chỉ bay thẳng</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => setWatchOpen(true)}
+                className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                <Bell className="w-4 h-4" />
+                <span>Tạo cảnh báo tuyến này</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Popular Route Quick Pills */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-xs font-semibold text-[var(--color-muted)] mr-1">Tuyến phổ biến:</span>
+            {POPULAR_ROUTE_PAIRS.map((item) => {
+              const active = item.pair === `${parsed.origin}-${parsed.destination}`;
+              return (
+                <Link
+                  key={item.pair}
+                  to={`/route/${item.pair}`}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                    active
+                      ? "bg-[#0068b8] text-white border-[#0068b8]"
+                      : "bg-white text-[var(--color-ink)] border-[var(--color-hairline)] hover:bg-[var(--color-surface-soft)]"
+                  }`}
+                >
+                  {item.pair}
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Summary KPI Strip */}
+        <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
+            <div className="text-xs text-[var(--color-muted)]">Giá thấp nhất 90 ngày tới</div>
+            <div className="text-xl font-bold text-emerald-800 tabular-nums mt-1">
+              {calendar.lowestPrice !== null ? formatVND(calendar.lowestPrice) : "Đang chờ lượt quét mới"}
+            </div>
+            {calendar.lowestDate && (
+              <div className="text-xs text-[var(--color-muted)] mt-0.5">
+                Khởi hành ngày {calendar.lowestDate}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
+            <div className="text-xs text-[var(--color-muted)]">Trung vị các ngày đã quan sát</div>
+            <div className="text-xl font-bold text-[var(--color-ink)] tabular-nums mt-1">
+              {calendar.medianObservedPrice !== null ? formatVND(calendar.medianObservedPrice) : "—"}
+            </div>
+            <div className="text-xs text-[var(--color-muted)] mt-0.5">
+              {calendar.observedDayCount} / {calendar.horizonDays} ngày có dữ liệu tươi ≤ 48h
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4 flex flex-col justify-between">
+            <div className="text-xs font-semibold text-[var(--color-ink)]">Thang màu heatmap</div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] mt-2">
+              <span className="px-2 py-0.5 rounded bg-emerald-700 text-white font-semibold">Thấp nhất</span>
+              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-950 border border-emerald-300 font-semibold">Giá tốt (≤P25)</span>
+              <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-950 border border-sky-200 font-semibold">Trung bình</span>
+              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-950 border border-amber-300 font-semibold">Cao (&gt;P75)</span>
+            </div>
+          </div>
+        </section>
+
+        {/* Selected Day Inspector Drawer */}
+        {activeDeal && selectedCell && (
+          <section
+            data-testid="calendar-selected-day-card"
+            className="rounded-2xl border-2 border-[#0068b8] bg-sky-50/40 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+          >
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#0068b8]">
+                <span>Ngày chọn: {selectedCell.date}</span>
+                <span>·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" />
+                  Cập nhật {selectedCell.freshnessLabel}
+                </span>
+                {selectedCell.needsVerification && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300">
+                    Cần kiểm chứng giá
+                  </span>
+                )}
+              </div>
+              <div className="text-lg font-bold text-[var(--color-ink)] flex flex-wrap items-center gap-2">
+                <Plane className="w-4 h-4 text-[#0068b8]" />
+                <span>{activeDeal.airline}</span>
+                <span>·</span>
+                <span>{activeDeal.stops === 0 ? "Bay thẳng" : `${activeDeal.stops} điểm dừng`}</span>
+                <span>·</span>
+                <span className="tabular-nums text-emerald-800">{formatVND(activeDeal.price)}</span>
+              </div>
+              {activeTrueCost20kg && (
+                <p className="text-xs text-[var(--color-muted)]">
+                  Tổng ước tính kèm 20kg ký gửi:{" "}
+                  <strong className="text-[var(--color-ink)] tabular-nums">
+                    {formatVND(activeTrueCost20kg.candidateAllInWith20kgVnd)}
+                  </strong>{" "}
+                  ({activeDeal.returnDate ? `Khứ hồi về ${activeDeal.returnDate}` : "Một chiều"})
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setWatchOpen(true)}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--color-hairline)] bg-white hover:bg-stone-50 text-xs font-semibold text-[var(--color-ink)] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Bell className="w-3.5 h-3.5 text-[#0068b8]" />
+                <span>Báo khi rẻ hơn</span>
+              </button>
+              <Link
+                to={`/deals/${activeDeal.id}`}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <span>Xem chi tiết & đặt vé</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {/* 90-Day Monthly Heatmap Grids */}
+        {loading ? (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {[0, 1].map((idx) => (
+              <div
+                key={idx}
+                className="h-72 rounded-2xl border border-[var(--color-hairline)] bg-stone-50 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : (
+          <section
+            data-testid="route-calendar-heatmap"
+            className="grid grid-cols-1 lg:grid-cols-2 gap-6"
+          >
+            {calendar.months.map((month) => (
+              <div
+                key={month.monthKey}
+                className="rounded-2xl border border-[var(--color-hairline)] bg-white p-4 sm:p-5 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold text-[var(--color-ink)]">
+                    {month.monthLabelVi}
+                  </h2>
+                  <span className="text-xs text-[var(--color-muted)]">
+                    {month.days.filter((d) => d.minPrice !== null).length} ngày có giá
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-[var(--color-muted)]">
+                  {WEEKDAY_HEADERS.map((w) => (
+                    <div key={w} className="py-1">
+                      {w}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1.5">
+                  {Array.from({ length: month.leadingEmptySlots }).map((_, idx) => (
+                    <div key={`pad-${idx}`} className="h-16" aria-hidden="true" />
+                  ))}
+
+                  {month.days.map((cell) => {
+                    const isSelected = selectedCell?.date === cell.date;
+                    const hasPrice = cell.minPrice !== null;
+                    return (
+                      <button
+                        key={cell.date}
+                        type="button"
+                        disabled={!hasPrice}
+                        data-testid={hasPrice ? `calendar-cell-${cell.date}` : undefined}
+                        onClick={() => hasPrice && setSelectedCell(cell)}
+                        aria-label={
+                          hasPrice
+                            ? `Ngày ${cell.date}, giá thấp nhất ${formatVND(cell.minPrice!)}, cập nhật ${cell.freshnessLabel}`
+                            : `Ngày ${cell.date}, chưa có dữ liệu quét`
+                        }
+                        className={`h-16 rounded-lg border p-1 flex flex-col justify-between text-left transition-all ${tierClasses(
+                          cell.tier,
+                          isSelected,
+                        )} ${hasPrice ? "cursor-pointer" : "cursor-default"}`}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span className="text-[11px] font-bold leading-none">
+                            {cell.dayOfMonth}
+                          </span>
+                          {cell.needsVerification && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full bg-amber-500"
+                              title="Cần kiểm chứng"
+                            />
+                          )}
+                        </div>
+                        {hasPrice ? (
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-extrabold leading-tight tabular-nums truncate">
+                              {formatCompactPriceVi(cell.minPrice!)}
+                            </div>
+                            <div className="text-[9px] opacity-80 leading-tight truncate">
+                              {cell.freshnessLabel}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-[10px] leading-tight">—</div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* Empty observation callout */}
+        {!loading && calendar.observedDayCount === 0 && (
+          <section className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-8 text-center space-y-3">
+            <ShieldCheck className="w-8 h-8 text-[#0068b8] mx-auto" />
+            <h2 className="text-lg font-bold text-[var(--color-ink)]">
+              Chưa có giá tươi ≤ 48h cho tuyến {parsed.origin} → {parsed.destination}
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-lg mx-auto">
+              Farely ẩn các quan sát cũ hơn 48 giờ để không báo giá sai sự thật. Bạn có thể tạo cảnh báo &ldquo;Giá dưới X ₫&rdquo; để nhận thông báo ngay khi đợt quét tiếp theo ghi nhận mức giá tốt.
+            </p>
+            <button
+              type="button"
+              onClick={() => setWatchOpen(true)}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Bell className="w-4 h-4" />
+              <span>Đặt cảnh báo giá cho {parsed.origin} → {parsed.destination}</span>
+            </button>
+          </section>
+        )}
+      </div>
+
+      <WatchModal
+        isOpen={watchOpen}
+        onClose={() => setWatchOpen(false)}
+        initialOrigin={parsed.origin}
+        initialDestination={parsed.destination}
+        currentPrice={activeDeal?.price ?? calendar.lowestPrice ?? 2_500_000}
+        opportunity={
+          activeDeal
+            ? {
+                id: activeDeal.id,
+                originCode: activeDeal.fromCode,
+                originName: activeDeal.from,
+                destinationCode: activeDeal.toCode,
+                destinationName: activeDeal.to,
+                price: activeDeal.price,
+                departDate: activeDeal.departDate,
+                returnDate: activeDeal.returnDate || undefined,
+                stops: activeDeal.stops,
+              }
+            : null
+        }
+        sourceContext="route_calendar"
+      />
+    </main>
+  );
+}

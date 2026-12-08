@@ -357,3 +357,151 @@ test("deal detail exposes evidence, cost and booking action", async ({ page }) =
   await expect(page.getByRole("button", { name: /Kiểm tra giá/i }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /Theo dõi/i }).first()).toBeVisible();
 });
+
+test("Phase 4: route 90-day calendar, explore cheap destinations, Tet 2027 board, affiliate disclosure + 20kg comparison, and funnel dashboard", async ({ page }) => {
+  const futureDate = new Date(Date.now() + 12 * 86_400_000).toISOString().slice(0, 10);
+  const recentObservedAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
+
+  await page.route("**/functions/v1/observed-fares**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "healthy",
+        fares: [
+          {
+            id: "obs-han-sgn-cal",
+            route_id: "r-han-sgn",
+            origin: "Hà Nội",
+            origin_code: "HAN",
+            destination: "TP. Hồ Chí Minh",
+            destination_code: "SGN",
+            country: "Việt Nam",
+            region: "domestic",
+            depart_date: futureDate,
+            return_date: null,
+            airline: "Vietjet Air",
+            airline_code: "VJ",
+            flight_number: "VJ 123",
+            stops: 0,
+            duration: "2h05",
+            price: 1_550_000,
+            reference_price: 2_200_000,
+            discount_percent: 29.5,
+            currency: "VND",
+            sample_size: 10,
+            historical_days: 10,
+            confidence: 0.8,
+            freshness_minutes: 120,
+            observed_at: recentObservedAt,
+            booking_url: "https://www.aviasales.com/search/HANSGN1?currency=vnd",
+            affiliate_url: "https://www.aviasales.com/search/HANSGN1?currency=vnd&marker=554433",
+            affiliate_network: "travelpayouts",
+            link_kind: "indicative",
+            source: "travelpayouts_aviasales",
+          },
+          {
+            id: "obs-sgn-han-tet",
+            route_id: "r-sgn-han",
+            origin: "TP. Hồ Chí Minh",
+            origin_code: "SGN",
+            destination: "Hà Nội",
+            destination_code: "HAN",
+            country: "Việt Nam",
+            region: "domestic",
+            depart_date: "2027-02-02",
+            return_date: null,
+            airline: "Vietjet Air",
+            airline_code: "VJ",
+            flight_number: "VJ 150",
+            stops: 0,
+            duration: "2h10",
+            price: 2_890_000,
+            reference_price: 3_500_000,
+            discount_percent: null,
+            currency: "VND",
+            sample_size: 4,
+            historical_days: 4,
+            confidence: 0.4,
+            freshness_minutes: 90,
+            observed_at: recentObservedAt,
+            booking_url: "https://www.google.com/travel/flights?q=SGN-HAN",
+            link_kind: "indicative",
+            source: "google_flights_python_worker",
+          },
+        ],
+        total: 2,
+        next_page: null,
+        generated_at: recentObservedAt,
+      }),
+    });
+  });
+
+  // 1. 90-day route calendar (/route/HAN-SGN)
+  await page.goto("/route/HAN-SGN");
+  await expect(page.getByRole("heading", { name: /Lịch giá vé Hà Nội \(HAN\) → TP\. Hồ Chí Minh \(SGN\)/i })).toBeVisible();
+  await expect(page.getByTestId("route-calendar-heatmap")).toBeVisible();
+  const cell = page.getByTestId(`calendar-cell-${futureDate}`);
+  await expect(cell).toBeVisible();
+  await cell.click();
+  await expect(page.getByTestId("calendar-selected-day-card")).toContainText("1.550.000");
+
+  // 2. "Đi đâu rẻ từ [sân bay] trong [tháng]" (/explore)
+  await page.goto("/explore");
+  await expect(page.getByRole("heading", { name: /Đi đâu rẻ từ/i })).toBeVisible();
+  await expect(page.getByTestId("cheap-destinations-grid")).toBeVisible();
+  await expect(page.getByTestId("cheap-destination-card").first()).toContainText("SGN");
+
+  // 3. Tết 2027 board (/tet-2027)
+  await page.goto("/tet-2027");
+  await expect(page.getByRole("heading", { name: /Bảng theo dõi vé máy bay Tết 2027/i })).toBeVisible();
+  await expect(page.getByTestId("tet-route-SGN-HAN")).toContainText("3.106.000"); // 2,890,000 + 216,000 (20kg VJ domestic)
+
+  // 4. Deal detail with Travelpayouts affiliate disclosure ("Liên kết đối tác") + 20kg fair comparison
+  await page.route("**/rest/v1/deals**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "deal-tp-1",
+        from: "Hà Nội",
+        from_code: "HAN",
+        to: "TP. Hồ Chí Minh",
+        to_code: "SGN",
+        country: "Việt Nam",
+        region: "domestic",
+        price: 1_950_000,
+        normal_price: 2_600_000,
+        discount: 25,
+        currency: "VND",
+        airline: "Vietjet Air",
+        airline_code: "VJ",
+        depart_date: futureDate,
+        return_date: null,
+        duration: "2h05",
+        stops: 0,
+        advertised_total: 1_950_000,
+        real_total: 2_166_000,
+        trip_type: "domestic",
+        confidence: 0.8,
+        deal_score: 82,
+        observed_at: recentObservedAt,
+        valid_until: "2099-01-02T00:00:00Z",
+        link_kind: "live_affiliate",
+        affiliate_network: "travelpayouts",
+        affiliate_url: "https://www.aviasales.com/search/HANSGN1?currency=vnd&marker=554433",
+        booking_url: "https://www.aviasales.com/search/HANSGN1?currency=vnd",
+      }),
+    });
+  });
+  await page.goto("/deals/deal-tp-1");
+  await expect(page.getByTestId("affiliate-disclosure-badge")).toContainText("Liên kết đối tác");
+  await expect(page.getByTestId("fair-baggage-comparison")).toBeVisible();
+  await expect(page.getByTestId("true-cost-20kg-total")).toContainText("2.166.000"); // 1,950,000 + 216,000
+
+  // 5. Funnel dashboard (/metrics) reflects recorded search & detail_view events
+  await page.goto("/metrics");
+  await expect(page.getByRole("heading", { name: /Đo lường hành trình: Tìm → Xem → Đặt vé → Tạo cảnh báo/i })).toBeVisible();
+  await expect(page.getByTestId("funnel-step-search")).toBeVisible();
+  await expect(page.getByTestId("funnel-step-view")).toBeVisible();
+});

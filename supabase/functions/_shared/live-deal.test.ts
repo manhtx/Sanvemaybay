@@ -1,5 +1,10 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { approvedBookingHosts, isActiveLiveDeal, isApprovedHttpsUrl } from "./live-deal.ts";
+import {
+  approvedBookingHosts,
+  isActiveLiveDeal,
+  isApprovedHttpsUrl,
+  resolveDealRedirectTarget,
+} from "./live-deal.ts";
 
 const hosts = approvedBookingHosts("provider.example, aviasales.com");
 const base = {
@@ -29,4 +34,56 @@ Deno.test("affiliate deals require network and approved affiliate URL", () => {
   const now = new Date("2026-08-11T00:00:00Z");
   assertEquals(isActiveLiveDeal({ ...base, link_kind: "live_affiliate", affiliate_network: "network", affiliate_url: "https://aviasales.com/offer" }, hosts, now), true);
   assertEquals(isActiveLiveDeal({ ...base, link_kind: "live_affiliate" }, hosts, now), false);
+});
+
+Deno.test("Phase 4.6: resolveDealRedirectTarget attaches Travelpayouts marker on approved aviasales host and fails closed on unapproved hosts", () => {
+  const resolved = resolveDealRedirectTarget(
+    {
+      link_kind: "live_affiliate",
+      affiliate_network: "travelpayouts",
+      affiliate_url: "https://www.aviasales.com/search/HANSGN1?currency=vnd",
+    },
+    hosts,
+    { travelpayoutsMarker: "554433" },
+  );
+  assertEquals(resolved, {
+    target: "https://www.aviasales.com/search/HANSGN1?currency=vnd&marker=554433",
+    isAffiliate: true,
+    affiliateNetwork: "travelpayouts",
+  });
+
+  // Builds approved Travelpayouts link from route metadata when source is travelpayouts_aviasales
+  const fromObserved = resolveDealRedirectTarget(
+    {
+      source: "travelpayouts_aviasales",
+      origin_code: "CXR",
+      destination_code: "BKK",
+      depart_date: "2027-01-08",
+      return_date: "2027-01-12",
+      price: 6_159_955,
+    },
+    hosts,
+    { travelpayoutsMarker: "554433" },
+  );
+  assertEquals(fromObserved?.isAffiliate, true);
+  assertEquals(fromObserved?.affiliateNetwork, "travelpayouts");
+  assertEquals(
+    fromObserved?.target,
+    "https://www.aviasales.com/search/CXR0801BKK12011?currency=vnd&marker=554433",
+  );
+
+  // Fails closed if aviasales.com is NOT in APPROVED_BOOKING_HOSTS
+  const strictHosts = approvedBookingHosts("provider.example");
+  assertEquals(
+    resolveDealRedirectTarget(
+      {
+        link_kind: "live_affiliate",
+        affiliate_network: "travelpayouts",
+        affiliate_url: "https://www.aviasales.com/search/HANSGN1",
+      },
+      strictHosts,
+      { travelpayoutsMarker: "554433" },
+    ),
+    null,
+  );
 });

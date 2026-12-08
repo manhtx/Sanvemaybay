@@ -97,14 +97,32 @@ export function getBestBookingUrl(p: BookingParams): string {
   return buildGoogleFlightsUrl(p);
 }
 
-/** Use an affiliate URL only when the server marked it as live and approved. */
+/** Returns true when the deal carries an approved partner affiliate booking link (e.g. Travelpayouts). */
+export function isPartnerAffiliateDeal(deal: {
+  affiliateUrl?: string;
+  affiliateNetwork?: string;
+  linkKind?: string;
+}): boolean {
+  if (!deal.affiliateNetwork || !deal.affiliateUrl) return false;
+  if (deal.linkKind === "live_affiliate") return true;
+  if (
+    deal.linkKind === "indicative" &&
+    deal.affiliateNetwork.toLowerCase() === "travelpayouts" &&
+    /^https:\/\/([a-z0-9-]+\.)*aviasales\.com\//i.test(deal.affiliateUrl)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Use an affiliate URL only when the server marked it as live and approved (or Travelpayouts Aviasales partner link). */
 export function getEffectiveDealBookingUrl(deal: {
   affiliateUrl?: string;
   affiliateNetwork?: string;
   linkKind?: string;
   bookingUrl?: string;
 }, fallback: string): string {
-  if (deal.linkKind === "live_affiliate" && deal.affiliateNetwork && deal.affiliateUrl) {
+  if (isPartnerAffiliateDeal(deal) && deal.affiliateUrl) {
     return deal.affiliateUrl;
   }
   return deal.bookingUrl || fallback;

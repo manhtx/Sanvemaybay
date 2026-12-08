@@ -2,6 +2,11 @@ import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { isCurrentCoreWebVital, validateProductEvent } from "./product-event.ts";
 
 Deno.test("accepts a bounded allow-listed product event", () => {
+  assertEquals(validateProductEvent({ event_type: "search", entity_id: "HAN-SGN", metadata: { route: "HAN-SGN", source: "route_calendar" } }), {
+    event_type: "search",
+    entity_id: "HAN-SGN",
+    metadata: { route: "HAN-SGN", source: "route_calendar" },
+  });
   assertEquals(validateProductEvent({ event_type: "detail_view", entity_id: "deal-1", metadata: { route: "HAN-BKK" } }), {
     event_type: "detail_view",
     entity_id: "deal-1",

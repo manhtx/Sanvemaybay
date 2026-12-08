@@ -10,6 +10,7 @@ import {
   Heart,
   ShieldCheck,
   Clock,
+  Calendar,
   CheckCircle2,
   Luggage,
   Sparkles,
@@ -18,7 +19,7 @@ import { getDealById, getPriceHistory, getObservedFares, getFareObservations, fo
 import { Deal, formatVND } from "../data/deals";
 import { getDestinationVisual, getDestinationWebpPath } from "../data/destinations";
 import { getConfidenceBadgeInfo } from "../components/DealCard";
-import { getBestBookingUrl, getEffectiveDealBookingUrl } from "../lib/bookingUrls";
+import { getBestBookingUrl, getEffectiveDealBookingUrl, isPartnerAffiliateDeal } from "../lib/bookingUrls";
 import {
   isBookmarkedDeal,
   mutateBookmarkOptimistic,
@@ -50,6 +51,7 @@ export function DealDetailPage() {
     id: string;
     stops: number;
   } | null>(null);
+  const [vnComparableFare, setVnComparableFare] = useState<number | null>(null);
 
   useEffect(() => {
     async function loadDeal() {
@@ -57,14 +59,20 @@ export function DealDetailPage() {
       const data = await getDealById(id);
       if (data) {
         setDeal(data);
+        const viewMeta = {
+          opportunity_id: data.id,
+          route: `${data.fromCode}-${data.toCode}`,
+          source: "deal_detail",
+        };
         void trackProductEvent({
           eventType: "opportunity_open",
           entityId: data.id,
-          metadata: {
-            opportunity_id: data.id,
-            route: `${data.fromCode}-${data.toCode}`,
-            source: "deal_detail",
-          },
+          metadata: viewMeta,
+        });
+        void trackProductEvent({
+          eventType: "detail_view",
+          entityId: data.id,
+          metadata: viewMeta,
         });
         const targetId = data.opportunityId || data.id;
         setBookmarked(isBookmarkedDeal(targetId) || isBookmarkedDeal(data.id));
@@ -110,6 +118,11 @@ export function DealDetailPage() {
             currency: f.currency,
             cabin: "ECONOMY",
           }));
+
+          const vnMatch = (candidatesPage?.fares || [])
+            .filter((f) => f.airlineCode === "VN" || f.airline.toUpperCase().includes("VIETNAM AIRLINES"))
+            .sort((a, b) => a.price - b.price)[0];
+          setVnComparableFare(vnMatch ? vnMatch.price : null);
 
           const canonicalRouteBest = selectRouteBest(candidateOffers, intent);
           if (canonicalRouteBest && canonicalRouteBest.id !== data.id && canonicalRouteBest.price < data.price) {
@@ -181,14 +194,20 @@ export function DealDetailPage() {
     });
     const bookingUrl = getEffectiveDealBookingUrl(deal, fallbackUrl);
     window.open(bookingUrl, "_blank", "noopener,noreferrer");
+    const clickMeta = {
+      opportunity_id: deal.id,
+      route: `${deal.fromCode}-${deal.toCode}`,
+      provider: deal.affiliateNetwork ?? deal.linkKind ?? "booking_link",
+    };
     void trackProductEvent({
       eventType: "verify_click",
       entityId: deal.id,
-      metadata: {
-        opportunity_id: deal.id,
-        route: `${deal.fromCode}-${deal.toCode}`,
-        provider: deal.affiliateNetwork ?? deal.linkKind ?? "booking_link",
-      },
+      metadata: clickMeta,
+    });
+    void trackProductEvent({
+      eventType: "booking_click",
+      entityId: deal.id,
+      metadata: clickMeta,
     });
   };
 
@@ -292,6 +311,14 @@ export function DealDetailPage() {
               <Clock className="w-4 h-4" />
               <span>{freshnessText}</span>
             </span>
+            <span>·</span>
+            <Link
+              to={`/route/${deal.fromCode}-${deal.toCode}`}
+              className="text-[#0068b8] font-semibold hover:underline inline-flex items-center gap-1"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Lịch giá 90 ngày</span>
+            </Link>
           </div>
         </div>
 
@@ -421,7 +448,7 @@ export function DealDetailPage() {
 
             {/* True Cost Analyzer (Hidden fees & Baggage breakdown) */}
             <div className="py-6 border-b border-[#ebebeb]">
-              <HiddenCostAnalyzer deal={deal} />
+              <HiddenCostAnalyzer deal={deal} vietnamAirlinesComparableFare={vnComparableFare} />
             </div>
 
             {/* Price History Chart */}
@@ -479,22 +506,37 @@ export function DealDetailPage() {
                 </div>
               </div>
 
-              {/* Primary CTA Button: Airbnb Sky Blue */}
+              {/* Partner Affiliate Disclosure Badge when applicable (Phase 4.6) */}
+              {isPartnerAffiliateDeal(deal) && (
+                <div
+                  data-testid="affiliate-disclosure-badge"
+                  className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-950"
+                >
+                  <span className="font-bold">Liên kết đối tác</span>
+                  <span className="text-[11px] text-amber-900">
+                    {deal.affiliateNetwork === "travelpayouts" ? "Travelpayouts / Aviasales" : deal.affiliateNetwork}
+                  </span>
+                </div>
+              )}
+
+              {/* Primary CTA Button */}
               <button
                 type="button"
                 onClick={handleVerifyClick}
-                className="w-full py-3.5 px-6 rounded-xl bg-[#0084e6] hover:bg-[#006ec4] text-white font-bold text-base transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-[0.98]"
+                className="w-full py-3.5 px-6 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold text-base transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-[0.98]"
               >
                 <span>
-                  {deal.linkKind === "live_affiliate"
-                    ? "Kiểm tra giá chuyến này"
+                  {isPartnerAffiliateDeal(deal)
+                    ? "Kiểm tra & đặt vé đối tác"
                     : "Kiểm tra giá trên Google Flights"}
                 </span>
                 <ExternalLink className="w-4 h-4" />
               </button>
 
               <p className="text-center text-xs text-[#6a6a6a]">
-                Bạn sẽ không bị trừ tiền trên trang này. Farely chuyển hướng bạn tới đối tác đã kiểm chứng.
+                {isPartnerAffiliateDeal(deal)
+                  ? "Liên kết đối tác: Farely có thể nhận hoa hồng từ đối tác khi bạn hoàn tất đặt vé, không làm tăng giá vé của bạn."
+                  : "Bạn sẽ không bị trừ tiền trên trang này. Farely chuyển hướng bạn tới trang đối chiếu giá đã kiểm chứng."}
               </p>
 
               {/* Price Calculation Breakdown */}
