@@ -9,6 +9,7 @@ import {
   SavedOpportunityRecord,
 } from "../lib/bookmarks";
 import { DealCard, SavedCardMeta } from "../components/DealCard";
+import { SavedComparisonPanel } from "../components/SavedComparisonPanel";
 import { WatchModal } from "../components/WatchModal";
 
 interface SavedCardEntry {
@@ -183,18 +184,23 @@ export function SavedDealsPage() {
             Đang nạp dữ liệu lưu trữ…
           </div>
         ) : items.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {items.map((item) => (
-              <DealCard
-                key={item.opportunityId}
-                deal={item.deal}
-                onWatch={(d) => setSelectedWatchDeal(d)}
-                savedMeta={{
-                  ...item.savedMeta,
-                  onRemove: () => void handleRemove(item.opportunityId),
-                }}
-              />
-            ))}
+          <div className="space-y-6">
+            {items.length >= 2 && (
+              <SavedComparisonPanel deals={items.map((item) => item.deal)} />
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {items.map((item) => (
+                <DealCard
+                  key={item.opportunityId}
+                  deal={item.deal}
+                  onWatch={(d) => setSelectedWatchDeal(d)}
+                  savedMeta={{
+                    ...item.savedMeta,
+                    onRemove: () => void handleRemove(item.opportunityId),
+                  }}
+                />
+              ))}
+            </div>
           </div>
         ) : (
           <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-12 text-center">
