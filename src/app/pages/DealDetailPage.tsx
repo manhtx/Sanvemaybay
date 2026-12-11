@@ -32,6 +32,8 @@ import { reportClientIssue } from "../lib/clientDiagnostics";
 import { WatchModal } from "../components/WatchModal";
 import { buildComparableCohort } from "../domain/opportunityCohort";
 import { createTravelIntent, selectRouteBest, type RouteOffer } from "../../domain/farely";
+import { matchPromotions } from "../domain/promotionMatching";
+import { PROMOTION_CATALOG, isSourceCitedPromotion } from "../domain/promotionCatalog";
 
 const PriceHistoryChart = React.lazy(async () => ({
   default: (await import("../components/PriceHistoryChart")).PriceHistoryChart,
@@ -244,6 +246,7 @@ export function DealDetailPage() {
 
   const confBadge = getConfidenceBadgeInfo(deal.confidence);
   const freshnessText = formatFreshnessAgeVi(deal.freshnessMinutes, deal.observedAt);
+  const matchedPromotions = matchPromotions(deal, PROMOTION_CATALOG);
   const visual = getDestinationVisual(deal.toCode, deal.to, deal.country);
   const heroWebp =
     (deal.image && deal.image.startsWith("/") ? deal.image : null) ??
@@ -445,6 +448,71 @@ export function DealDetailPage() {
                 </div>
               </div>
             </div>
+
+            {/* Matched Promotions (only rendered when active, source-cited offers match) */}
+            {matchedPromotions.length > 0 && (
+              <div className="py-6 border-b border-[#ebebeb]" data-testid="matched-promotions-section">
+                <h3 className="text-base font-bold text-[#222222] mb-1">Ưu đãi áp dụng</h3>
+                <p className="text-xs text-[#6a6a6a] mb-4">
+                  Chỉ hiển thị ưu đãi còn hiệu lực, có nguồn xác thực và đáp ứng điều kiện giá vé tối thiểu.
+                </p>
+                <div className="space-y-3">
+                  {matchedPromotions.map(({ promotion, estimatedSaving }) => {
+                    const validUntilLabel = new Date(promotion.validUntil).toLocaleDateString("vi-VN");
+                    return (
+                      <div
+                        key={promotion.id}
+                        className="rounded-[14px] border border-[#bae6fd] bg-[#f0f9ff] p-4 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-sm font-bold text-[#0369a1]">
+                            <Sparkles className="w-4 h-4 text-[#0084e6] shrink-0" />
+                            <span>{promotion.provider}</span>
+                            {promotion.code && (
+                              <span className="px-2 py-0.5 rounded-md bg-white border border-[#bae6fd] text-xs font-mono text-[#0369a1]">
+                                {promotion.code}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-sm font-bold text-[#0068b8] tabular-nums">
+                            Tiết kiệm ước tính -{formatVND(estimatedSaving)}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#0284c7]">
+                          <span>Hiệu lực đến {validUntilLabel}</span>
+                          {promotion.minimumFare != null && promotion.minimumFare > 0 && (
+                            <span>· Giá vé tối thiểu {formatVND(promotion.minimumFare)}</span>
+                          )}
+                        </div>
+
+                        {promotion.conditions.length > 0 && (
+                          <ul className="list-disc list-inside text-xs text-[#3f3f3f] space-y-0.5">
+                            {promotion.conditions.map((condition, idx) => (
+                              <li key={`${promotion.id}-cond-${idx}`}>{condition}</li>
+                            ))}
+                          </ul>
+                        )}
+
+                        {isSourceCitedPromotion(promotion) && (
+                          <div className="pt-1">
+                            <a
+                              href={promotion.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#0068b8] hover:underline"
+                            >
+                              <span>Nguồn: {promotion.sourceLabel}</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* True Cost Analyzer (Hidden fees & Baggage breakdown) */}
             <div className="py-6 border-b border-[#ebebeb]">
