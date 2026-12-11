@@ -15,7 +15,10 @@ import {
 } from "lucide-react";
 
 import { Deal } from "../data/deals";
-import { getObservedFares, getDeals } from "../data/api";
+import { getObservedFares, getDeals, getTrackedRoutes } from "../data/api";
+import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
+import { getUserPreferences } from "../lib/preferences";
+import { rankPersonalizedFeed } from "../domain/travelFeed";
 import { DealCard, isQualifiedDiscountForDisplay } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
 
@@ -39,26 +42,44 @@ export function HomePage() {
   const [selectedWatchDeal, setSelectedWatchDeal] = useState<Deal | null>(null);
 
   // Filter Bar State (filters observed fares on /search)
-  const [origin, setOrigin] = useState("HAN");
+  const [origin, setOrigin] = useState(() => getUserPreferences().homeAirport || "HAN");
+  const [originOptions, setOriginOptions] = useState<OriginOption[]>(() => mergeOriginOptions());
   const [destination, setDestination] = useState("");
   const [departDate, setDepartDate] = useState("");
   const [returnDate, setReturnDate] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    getTrackedRoutes()
+      .then((routes) => {
+        if (!cancelled) {
+          setOriginOptions(mergeOriginOptions(routes));
+        }
+      })
+      .catch(() => {
+        // Keep default origin hubs when tracked routes fail to load
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     async function loadDeals() {
+      const preferences = getUserPreferences();
       try {
         const observed = await getObservedFares({ page: 1, pageSize: 16, sort: "score" });
         setFeedStatus(observed.status);
         setFeedAgeMinutes(observed.feedAgeMinutes);
         if (observed.fares.length > 0) {
-          setDeals(observed.fares);
+          setDeals(rankPersonalizedFeed(observed.fares, preferences));
         } else {
           const fallback = await getDeals();
-          setDeals(fallback.slice(0, 16));
+          setDeals(rankPersonalizedFeed(fallback, preferences).slice(0, 16));
         }
       } catch {
         const fallback = await getDeals();
-        setDeals(fallback.slice(0, 16));
+        setDeals(rankPersonalizedFeed(fallback, preferences).slice(0, 16));
       } finally {
         setIsLoading(false);
       }
@@ -171,9 +192,11 @@ export function HomePage() {
                 onChange={(e) => setOrigin(e.target.value)}
                 className="w-full bg-transparent text-sm font-semibold text-[var(--color-ink)] focus:outline-none cursor-pointer p-0"
               >
-                <option value="HAN">Hà Nội (HAN)</option>
-                <option value="SGN">TP. Hồ Chí Minh (SGN)</option>
-                <option value="DAD">Đà Nẵng (DAD)</option>
+                {originOptions.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {formatOriginLabel(opt)}
+                  </option>
+                ))}
               </select>
             </div>
 

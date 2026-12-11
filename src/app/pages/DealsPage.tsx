@@ -9,7 +9,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { Deal } from "../data/deals";
-import { getObservedFares, getDealsResult } from "../data/api";
+import { getObservedFares, getDealsResult, getTrackedRoutes } from "../data/api";
+import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
 import { DealCard, isQualifiedDiscountForDisplay } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
 
@@ -31,6 +32,7 @@ export function DealsPage() {
   const [feedStatus, setFeedStatus] = useState<string>("healthy");
   const [feedAgeMinutes, setFeedAgeMinutes] = useState<number | undefined>(undefined);
   const [originFilter, setOriginFilter] = useState<string>("all");
+  const [originOptions, setOriginOptions] = useState<OriginOption[]>(() => mergeOriginOptions());
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [maxBudget, setMaxBudget] = useState<number | "all">("all");
   const [directOnly, setDirectOnly] = useState<boolean>(false);
@@ -78,6 +80,22 @@ export function DealsPage() {
   useEffect(() => {
     void loadOpportunities();
   }, [loadOpportunities]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getTrackedRoutes()
+      .then((routes) => {
+        if (!cancelled) {
+          setOriginOptions(mergeOriginOptions(routes));
+        }
+      })
+      .catch(() => {
+        // Keep default origin hubs when tracked routes fail to load
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const activeFilterCount =
     (originFilter !== "all" ? 1 : 0) +
@@ -175,9 +193,11 @@ export function DealsPage() {
                 className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
                 <option value="all">Tất cả điểm đi</option>
-                <option value="HAN">Hà Nội (HAN)</option>
-                <option value="SGN">TP. Hồ Chí Minh (SGN)</option>
-                <option value="DAD">Đà Nẵng (DAD)</option>
+                {originOptions.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {formatOriginLabel(opt)}
+                  </option>
+                ))}
               </select>
             </div>
 
