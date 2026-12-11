@@ -53,12 +53,3 @@ git diff --check
 Run focused domain, contract, adversarial, security, migration, performance,
 and browser tests for every affected capability. Distinguish local, staging,
 production, and empirical-pending evidence.
-
-## Goal AI Loop trigger
-
-Only activate the autonomous workflow when the user explicitly says `run goal
-ai loop` or gives an equivalent direct command. Read and follow
-`.ai-loop/GOAL_AI_LOOP.md` and `.ai-loop/FARELY_PROJECT_ADAPTER.md`. Use the
-current host's selected model and tools; do not ask for API keys or provider
-configuration. Continue from `.ai-loop/state/` after every valid checkpoint.
-Only `.ai-loop/STOP` is the emergency stop.
