@@ -26,6 +26,11 @@ import {
 } from "../domain/hotelIntelligence";
 import { buildTripAdvice, TripAdvice } from "../domain/tripAdvisor";
 import type { TripBudgetEpistemic } from "../domain/tripBudget";
+import {
+  evaluateVisaRequirements,
+  inferDealConnectionType,
+  type VisaEntryStatus,
+} from "../domain/visaRequirements";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 import {
   listSavedTripPlans,
@@ -59,9 +64,28 @@ function getEpistemicBadge(epistemic: TripBudgetEpistemic): { label: string; cla
   }
 }
 
-export function TripAdvisorPage() {
-  const [deals, setDeals] = useState<Deal[]>([]);
-  const [loading, setLoading] = useState(true);
+function getVisaStatusBadgeClass(status: VisaEntryStatus): string {
+  switch (status) {
+    case "DOMESTIC":
+    case "VISA_EXEMPT":
+      return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    case "EVISA_OR_CONDITIONAL":
+      return "bg-sky-50 text-sky-700 border-sky-200";
+    case "VISA_REQUIRED":
+      return "bg-amber-50 text-amber-800 border-amber-200";
+    case "UNKNOWN":
+    default:
+      return "bg-stone-100 text-stone-700 border-stone-200";
+  }
+}
+
+export interface TripAdvisorPageProps {
+  initialDeals?: Deal[];
+}
+
+export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
+  const [deals, setDeals] = useState<Deal[]>(() => initialDeals ?? []);
+  const [loading, setLoading] = useState(() => !initialDeals);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [origin, setOrigin] = useState(() => getUserPreferences().homeAirport);
   const [budget, setBudget] = useState(() => getUserPreferences().budget);
@@ -125,6 +149,12 @@ export function TripAdvisorPage() {
   );
 
   useEffect(() => {
+    if (initialDeals) {
+      setDeals(initialDeals);
+      setLoading(false);
+      setLoadError(null);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
@@ -144,7 +174,7 @@ export function TripAdvisorPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialDeals]);
 
   return (
     <main className="min-h-screen bg-stone-50 text-stone-900 pt-10 pb-20 px-4">
@@ -376,6 +406,27 @@ export function TripAdvisorPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {advice.map((item) => {
+            const isDomestic =
+              item.deal.tripType === "domestic" ||
+              (item.deal.region === "domestic" && item.deal.country === "Việt Nam");
+            const connectionType = inferDealConnectionType({
+              stops: item.deal.stops,
+              tags: item.deal.aiInsight?.tags,
+              riskDetails: item.deal.aiInsight?.riskDetails,
+            });
+            const visaGuidance = evaluateVisaRequirements({
+              destinationCode: item.deal.toCode,
+              country: item.deal.country,
+              isDomestic,
+              stops: item.deal.stops,
+              stopCity: item.deal.stopCity,
+              connectionType,
+              observedFareVnd: item.deal.price,
+            });
+            const visaFeeDisplay =
+              visaGuidance.referenceFeeVnd !== null
+                ? formatCurrencyDisplay(visaGuidance.referenceFeeVnd, preferredCurrency)
+                : null;
             const hotelIntel = estimateHotelIntelligence({
               destinationCode: item.deal.toCode,
               isDomestic: item.deal.tripType === "domestic",
@@ -576,6 +627,88 @@ export function TripAdvisorPage() {
                     </p>
                     <p className="mt-0.5">{hotelIntel.overnightTransitGuidance.guidanceVi}</p>
                   </div>
+                </div>
+
+                <div
+                  data-testid="trip-advisor-visa-section"
+                  className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-stone-600">
+                      Visa &amp; nhập cảnh ({visaGuidance.countryNameVi})
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        data-testid="trip-advisor-visa-status"
+                        className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getVisaStatusBadgeClass(visaGuidance.entryStatus)}`}
+                      >
+                        {visaGuidance.entryStatusLabelVi}
+                      </span>
+                      <span className="inline-block rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-medium text-stone-700 tabular-nums">
+                        {visaFeeDisplay
+                          ? `${visaGuidance.feeEpistemicLabelVi}: ${visaFeeDisplay.vndFormatted}${visaFeeDisplay.referenceText ? ` (${visaFeeDisplay.referenceText})` : ""}`
+                          : `${visaGuidance.feeEpistemicLabelVi} lệ phí`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="mt-2 text-stone-700 leading-relaxed">{visaGuidance.summaryVi}</p>
+
+                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-stone-600">
+                    <span>
+                      Thời hạn lưu trú:{" "}
+                      <strong className="text-stone-800">
+                        {visaGuidance.maxStayDays !== null
+                          ? `Tối đa ${visaGuidance.maxStayDays} ngày`
+                          : visaGuidance.entryStatus === "DOMESTIC"
+                            ? "Không giới hạn (nội địa)"
+                            : "Chưa rõ"}
+                      </strong>
+                    </span>
+                    {visaGuidance.passportValidityMonths > 0 && (
+                      <span>
+                        Hộ chiếu:{" "}
+                        <strong className="text-stone-800">
+                          Còn hạn ≥ {visaGuidance.passportValidityMonths} tháng
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+
+                  {visaGuidance.transit.hasTransitWarning && (
+                    <div
+                      data-testid="trip-advisor-transit-warning"
+                      className={`mt-2.5 rounded-lg border px-3 py-2 text-[11px] leading-relaxed ${
+                        visaGuidance.transit.riskLevel === "high"
+                          ? "border-red-200 bg-red-50 text-red-900"
+                          : "border-amber-200 bg-amber-50 text-amber-900"
+                      }`}
+                    >
+                      <div className="flex items-start gap-1.5 font-semibold">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                        <span>
+                          {visaGuidance.transit.isSelfTransferOrSeparateTicket
+                            ? "Cảnh báo visa quá cảnh (tự nối chuyến / tách vé)"
+                            : "Lưu ý visa quá cảnh (chặng dừng)"}
+                          {visaGuidance.transit.transitHubLabel
+                            ? ` · ${visaGuidance.transit.transitHubLabel}`
+                            : ""}
+                        </span>
+                      </div>
+                      <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                        {visaGuidance.transit.warningsVi.map((warning, idx) => (
+                          <li key={`visa-transit-warn-${idx}`}>{warning}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <p
+                    data-testid="trip-advisor-visa-disclaimer"
+                    className="mt-2 text-[11px] text-stone-500 leading-relaxed"
+                  >
+                    {visaGuidance.epistemicDisclaimerVi} Vui lòng kiểm tra thông tin chính thức tại Đại sứ quán/Lãnh sự quán hoặc IATA Timatic trước khi đặt vé.
+                  </p>
                 </div>
 
                 <div className="mt-3 flex items-start gap-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2.5 text-[11px] text-stone-600 leading-relaxed">
