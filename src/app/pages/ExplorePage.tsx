@@ -1,15 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Calendar, Clock, Compass, Luggage, Plane } from "lucide-react";
+import { Calendar, Clock, Compass, Luggage, Plane, ShieldCheck, Wallet } from "lucide-react";
 import { getDeals, getObservedFares } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
 import { getDestinationVisual, getDestinationWebpPath } from "../data/destinations";
 import { rankCheapDestinations } from "../domain/cheapDestinations";
 import {
+  joinRankedDestinationsWithContext,
+  VisaBadgeTone,
+} from "../domain/exploreDestinationContext";
+import {
   buildOriginMonthCheapestMatrix,
   buildRollingMonthOptions,
 } from "../domain/exploreWindows";
 import { trackProductEvent } from "../lib/analytics";
+
+const VISA_BADGE_CLASS_BY_TONE: Record<VisaBadgeTone, string> = {
+  neutral: "bg-stone-100 text-stone-700 border-stone-200",
+  positive: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  caution: "bg-amber-50 text-amber-800 border-amber-200",
+  warning: "bg-rose-50 text-rose-800 border-rose-200",
+  unknown: "bg-slate-100 text-slate-700 border-slate-200",
+};
 
 const ORIGIN_OPTIONS = [
   { code: "HAN", label: "Hà Nội (HAN)" },
@@ -85,6 +97,11 @@ export function ExplorePage() {
         query,
       }),
     [fares, originCode, departMonth, maxBudget, include20kg, query],
+  );
+
+  const rankedWithContext = useMemo(
+    () => joinRankedDestinationsWithContext(ranked, { nights: 3 }),
+    [ranked],
   );
 
   const matrix = useMemo(
@@ -337,13 +354,14 @@ export function ExplorePage() {
             data-testid="cheap-destinations-grid"
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
           >
-            {ranked.map((item, index) => {
+            {rankedWithContext.map(({ item, context }, index) => {
               const visual = getDestinationVisual(
                 item.destinationCode,
                 item.destinationName,
                 item.country,
               );
               const webp = getDestinationWebpPath(item.destinationCode);
+              const visaBadgeClass = VISA_BADGE_CLASS_BY_TONE[context.visa.tone];
               return (
                 <article
                   key={`${item.originCode}-${item.destinationCode}`}
@@ -404,6 +422,43 @@ export function ExplorePage() {
                         <span>Ngày {item.bestDeal.departDate}</span>
                         <span>·</span>
                         <span>{item.optionCount} lựa chọn</span>
+                      </div>
+
+                      <div className="pt-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            data-testid="explore-visa-badge"
+                            title={context.visa.summaryVi}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${visaBadgeClass}`}
+                          >
+                            <ShieldCheck className="w-3 h-3 shrink-0" />
+                            <span>{context.visa.badgeLabelVi}</span>
+                          </span>
+                        </div>
+
+                        <div
+                          data-testid="explore-destination-cost"
+                          className="rounded-lg bg-stone-50 border border-[var(--color-hairline-soft)] px-2.5 py-1.5 text-[11px] text-[var(--color-muted)] flex items-start gap-1.5"
+                        >
+                          <Wallet className="w-3.5 h-3.5 text-[#0068b8] shrink-0 mt-0.5" />
+                          {!context.cost.isUnknown ? (
+                            <div className="leading-snug">
+                              <span className="font-semibold text-[var(--color-ink)]">
+                                Chi phí điểm đến (giả định):{" "}
+                              </span>
+                              <span className="tabular-nums">
+                                {context.cost.dailyLabelVi} · {context.cost.nightsTotalLabelVi}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="leading-snug">
+                              <span className="font-semibold text-[var(--color-ink)]">
+                                Chi phí điểm đến:{" "}
+                              </span>
+                              <span>Chưa có dữ liệu tham chiếu</span>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
