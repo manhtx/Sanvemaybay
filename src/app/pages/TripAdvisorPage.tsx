@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   AlertTriangle,
+  BedDouble,
   Bookmark,
   BookmarkPlus,
   CalendarDays,
@@ -9,12 +10,18 @@ import {
   Info,
   MapPin,
   RotateCcw,
+  Sun,
   Trash2,
   Users,
   Wallet,
 } from "lucide-react";
 import { getDeals } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
+import {
+  estimateHotelIntelligence,
+  NON_LIVE_HOTEL_DISCLOSURE_VI,
+  type HotelSeason,
+} from "../domain/hotelIntelligence";
 import { buildTripAdvice, TripAdvice } from "../domain/tripAdvisor";
 import type { TripBudgetEpistemic } from "../domain/tripBudget";
 import { getUserPreferences } from "../lib/preferences";
@@ -58,6 +65,7 @@ export function TripAdvisorPage() {
   const [budget, setBudget] = useState(() => getUserPreferences().budget);
   const [days, setDays] = useState(4);
   const [travelers, setTravelers] = useState(1);
+  const [seasonOverride, setSeasonOverride] = useState<"auto" | HotelSeason>("auto");
   const [submitted, setSubmitted] = useState(true);
   const [savedPlans, setSavedPlans] = useState<SavedTripPlan[]>(() => listSavedTripPlans());
   const [saveFeedback, setSaveFeedback] = useState<{
@@ -214,6 +222,26 @@ export function TripAdvisorPage() {
             />
           </label>
 
+          <label className="text-xs font-semibold text-stone-700 sm:col-span-2 lg:col-span-4">
+            <span className="inline-flex items-center gap-1.5">
+              <Sun className="w-4 h-4 text-amber-500" />
+              Mùa lưu trú tham chiếu (điều chỉnh giá phòng giả định)
+            </span>
+            <select
+              aria-label="Mùa lưu trú tham chiếu"
+              value={seasonOverride}
+              onChange={(event) =>
+                setSeasonOverride(event.target.value as "auto" | HotelSeason)
+              }
+              className="mt-1.5 w-full sm:w-80 block rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
+            >
+              <option value="auto">Tự động theo tháng khởi hành</option>
+              <option value="low">Mùa thấp điểm (-15%)</option>
+              <option value="shoulder">Mùa trung bình (0%)</option>
+              <option value="peak">Mùa cao điểm (+25%)</option>
+            </select>
+          </label>
+
           <div className="sm:col-span-2 lg:col-span-4 flex flex-col sm:flex-row gap-3">
             <button
               type="submit"
@@ -317,8 +345,24 @@ export function TripAdvisorPage() {
           </p>
         )}
 
+        <div className="mb-6 flex items-start gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
+          <Info className="h-4 w-4 shrink-0 text-sky-700 mt-0.5" />
+          <p>{NON_LIVE_HOTEL_DISCLOSURE_VI}</p>
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {advice.map((item) => (
+          {advice.map((item) => {
+            const hotelIntel = estimateHotelIntelligence({
+              destinationCode: item.deal.toCode,
+              isDomestic: item.deal.tripType === "domestic",
+              nights: item.tripBudget.nights,
+              travelers: item.tripBudget.travelers,
+              season: seasonOverride === "auto" ? undefined : seasonOverride,
+              departDate: item.deal.departDate,
+              stops: item.deal.stops,
+              stopCity: item.deal.stopCity,
+            });
+            return (
             <article
               key={item.deal.id}
               className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs flex flex-col justify-between"
@@ -402,11 +446,63 @@ export function TripAdvisorPage() {
                   </ul>
                 </div>
 
+                <div className="mt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500 inline-flex items-center gap-1.5">
+                      <BedDouble className="h-3.5 w-3.5 text-sky-600" />
+                      Hạng lưu trú tham chiếu ({hotelIntel.rooms} phòng · {hotelIntel.nights} đêm)
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                        {hotelIntel.seasonAdjustment.labelVi} ({hotelIntel.seasonAdjustment.adjustmentLabelVi})
+                      </span>
+                      <span className="rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">
+                        Giả định · Không phải tồn phòng trực tiếp
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {hotelIntel.tiers.map((tier) => (
+                      <div
+                        key={tier.tier}
+                        className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs"
+                      >
+                        <div className="font-semibold text-stone-800">{tier.labelVi}</div>
+                        <div className="mt-0.5 font-bold text-stone-900">
+                          {formatVND(tier.adjustedNightlyVnd)}
+                          <span className="font-normal text-stone-500">/đêm/phòng</span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-stone-600">
+                          {tier.tier === "overnight_transit"
+                            ? `1 đêm quá cảnh: ${formatVND(tier.singleTransitNightVnd)}`
+                            : `Tổng ${hotelIntel.nights} đêm: ${formatVND(tier.totalForNightsVnd)}`}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div
+                    className={`mt-2 rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+                      hotelIntel.overnightTransitGuidance.mayNeedTransitHotel
+                        ? "border-amber-200 bg-amber-50 text-amber-900"
+                        : "border-stone-200 bg-stone-50 text-stone-600"
+                    }`}
+                  >
+                    <p className="font-semibold">
+                      Quá cảnh qua đêm: {hotelIntel.overnightTransitGuidance.reasonVi}
+                    </p>
+                    <p className="mt-0.5">{hotelIntel.overnightTransitGuidance.guidanceVi}</p>
+                  </div>
+                </div>
+
                 <div className="mt-3 flex items-start gap-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2.5 text-[11px] text-stone-600 leading-relaxed">
                   <Info className="h-3.5 w-3.5 shrink-0 text-stone-400 mt-0.5" />
                   <div>
                     <p>{item.tripBudget.reference.assumptionNoteVi}</p>
+                    <p className="mt-1">{hotelIntel.reference.assumptionNoteVi}</p>
                     <p className="mt-1 text-stone-500">{item.epistemicDisclaimerVi}</p>
+                    <p className="mt-1 text-stone-500">{hotelIntel.nonLiveDisclosureVi}</p>
                   </div>
                 </div>
               </div>
@@ -424,7 +520,8 @@ export function TripAdvisorPage() {
                 </Link>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       </div>
     </main>
