@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowRight, BarChart3, Clock, Gauge, RefreshCw } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, Clock, Gauge, RefreshCw, ShieldCheck } from "lucide-react";
 import { ProductEvent, readLocalProductEvents } from "../lib/analytics";
+import { ObservedFaresCacheEntry, readObservedFaresCache } from "../lib/feedCache";
 import { computeFunnelMetrics } from "../domain/funnelMetrics";
 import { computeDecisionMetrics } from "../domain/decisionMetrics";
 import { computeWebVitalsSummary, WebVitalStatus } from "../domain/webVitalsSummary";
+import { buildProductionHealthView } from "../domain/productionHealthView";
+import { CapabilityName, HealthStatus, RouteFreshnessInfo } from "../domain/productionHealth";
 
 const WEB_VITAL_STATUS_BADGE: Record<WebVitalStatus, { label: string; className: string }> = {
   pass: {
@@ -21,11 +24,67 @@ const WEB_VITAL_STATUS_BADGE: Record<WebVitalStatus, { label: string; className:
   },
 };
 
+const HEALTH_STATUS_BADGE: Record<HealthStatus, { label: string; className: string }> = {
+  GREEN: {
+    label: "GREEN — Ổn định",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  AMBER: {
+    label: "AMBER — Cần theo dõi",
+    className: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  RED: {
+    label: "RED — Thiếu dữ liệu / Suy giảm",
+    className: "bg-rose-50 text-rose-700 border-rose-200",
+  },
+};
+
+const ROUTE_FRESHNESS_BADGE: Record<RouteFreshnessInfo["status"], { label: string; className: string }> = {
+  FRESH: {
+    label: "FRESH (≤ 4h)",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  DEGRADED: {
+    label: "DEGRADED (4h–12h)",
+    className: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  STALE: {
+    label: "STALE (> 12h)",
+    className: "bg-rose-50 text-rose-700 border-rose-200",
+  },
+  NEVER_ATTEMPTED: {
+    label: "NEVER_ATTEMPTED",
+    className: "bg-stone-100 text-[var(--color-muted)] border-[var(--color-hairline)]",
+  },
+};
+
+const CAPABILITY_LABEL_VI: Record<CapabilityName, string> = {
+  SERVICE_AVAILABILITY: "Khả dụng dịch vụ",
+  OBSERVED_OPPORTUNITY_HEALTH: "Cơ hội quan sát",
+  LIVE_VERIFY_HEALTH: "Xác minh trực tiếp",
+  DATA_FRESHNESS: "Độ tươi dữ liệu",
+  ROUTE_COVERAGE: "Độ phủ tuyến bay",
+  WATCH_HEALTH: "Theo dõi giá",
+  NOTIFICATION_HEALTH: "Gửi cảnh báo",
+};
+
+function readCurrentObservedCache(): ObservedFaresCacheEntry | undefined {
+  return readObservedFaresCache(
+    typeof window === "undefined" ? undefined : window.localStorage,
+    Date.now(),
+    true,
+  );
+}
+
 export function MetricsDashboardPage() {
   const [events, setEvents] = useState<ProductEvent[]>(() => readLocalProductEvents());
+  const [observedCache, setObservedCache] = useState<ObservedFaresCacheEntry | undefined>(() =>
+    readCurrentObservedCache(),
+  );
 
   function refresh() {
     setEvents(readLocalProductEvents());
+    setObservedCache(readCurrentObservedCache());
   }
 
   useEffect(() => {
@@ -35,6 +94,10 @@ export function MetricsDashboardPage() {
   const summary = useMemo(() => computeFunnelMetrics(events), [events]);
   const decisionSummary = useMemo(() => computeDecisionMetrics(events), [events]);
   const webVitalsSummary = useMemo(() => computeWebVitalsSummary(events), [events]);
+  const healthView = useMemo(
+    () => buildProductionHealthView({ observedCache, events }),
+    [observedCache, events],
+  );
   const maxStepCount = Math.max(1, ...summary.steps.map((s) => s.count));
 
   return (
@@ -225,6 +288,117 @@ export function MetricsDashboardPage() {
                 </div>
               );
             })}
+          </div>
+        </section>
+
+        {/* System Health & Route Freshness (Read-Only) */}
+        <section
+          aria-label="Sức khỏe hệ thống và độ tươi tuyến bay"
+          data-testid="production-health-section"
+          className="space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[var(--color-ink)] flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#0068b8]" />
+              <span>Sức khỏe hệ thống &amp; Độ tươi dữ liệu tuyến bay</span>
+            </h2>
+            <span
+              data-testid="system-health-overall-status"
+              className={`inline-flex items-center self-start sm:self-auto px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${HEALTH_STATUS_BADGE[healthView.report.overall_status].className}`}
+            >
+              {HEALTH_STATUS_BADGE[healthView.report.overall_status].label}
+            </span>
+          </div>
+
+          <div
+            data-testid="capability-health-grid"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+          >
+            {healthView.orderedCapabilities.map((cap) => {
+              const badge = HEALTH_STATUS_BADGE[cap.status];
+              return (
+                <div
+                  key={cap.capability}
+                  data-testid={`capability-card-${cap.capability.toLowerCase()}`}
+                  className="rounded-2xl border border-[var(--color-hairline)] bg-white p-4 flex flex-col justify-between gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[var(--color-ink)]">
+                      {CAPABILITY_LABEL_VI[cap.capability]}
+                    </span>
+                    <span
+                      data-testid={`capability-status-${cap.capability.toLowerCase()}`}
+                      className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold shrink-0 ${badge.className}`}
+                    >
+                      {cap.status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[var(--color-muted)] leading-relaxed">
+                    {cap.summary}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                Độ tươi từng tuyến bay (cô lập theo tuyến)
+              </h3>
+              <span className="text-[11px] text-[var(--color-muted)] tabular-nums">
+                Tươi: {healthView.freshnessSummary.freshCount} · Suy giảm:{" "}
+                {healthView.freshnessSummary.degradedCount} · Quá hạn:{" "}
+                {healthView.freshnessSummary.staleCount} · Chưa quét:{" "}
+                {healthView.freshnessSummary.neverAttemptedCount}
+              </span>
+            </div>
+
+            {healthView.routeFreshness.length === 0 ? (
+              <div
+                data-testid="route-freshness-empty"
+                className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[var(--color-surface-soft)] text-xs"
+              >
+                <span className="text-[var(--color-muted)]">
+                  Chưa có quan sát tuyến bay nào trên phiên thiết bị này.
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${ROUTE_FRESHNESS_BADGE.NEVER_ATTEMPTED.className}`}
+                >
+                  {ROUTE_FRESHNESS_BADGE.NEVER_ATTEMPTED.label}
+                </span>
+              </div>
+            ) : (
+              <div
+                data-testid="route-freshness-list"
+                className="divide-y divide-[var(--color-hairline-soft)] text-xs"
+              >
+                {healthView.routeFreshness.map((route) => {
+                  const badge = ROUTE_FRESHNESS_BADGE[route.status];
+                  return (
+                    <div
+                      key={route.route_id}
+                      data-testid={`route-freshness-${route.route_id}`}
+                      className="py-2.5 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-[var(--color-ink)]">{route.route_id}</span>
+                        <span className="text-[11px] text-[var(--color-muted)] tabular-nums">
+                          {route.age_minutes !== null
+                            ? `${route.age_minutes} phút trước`
+                            : "Chưa có lượt thành công"}
+                        </span>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </section>
 
