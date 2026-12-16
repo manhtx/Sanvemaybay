@@ -5,23 +5,20 @@ import { getDeals, getObservedFares } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
 import { getDestinationVisual, getDestinationWebpPath } from "../data/destinations";
 import { rankCheapDestinations } from "../domain/cheapDestinations";
+import {
+  buildOriginMonthCheapestMatrix,
+  buildRollingMonthOptions,
+} from "../domain/exploreWindows";
 import { trackProductEvent } from "../lib/analytics";
 
 const ORIGIN_OPTIONS = [
   { code: "HAN", label: "Hà Nội (HAN)" },
   { code: "SGN", label: "TP. Hồ Chí Minh (SGN)" },
   { code: "DAD", label: "Đà Nẵng (DAD)" },
+  { code: "HPH", label: "Hải Phòng (HPH)" },
   { code: "CXR", label: "Nha Trang (CXR)" },
   { code: "PQC", label: "Phú Quốc (PQC)" },
   { code: "ALL", label: "Mọi sân bay xuất phát" },
-];
-
-const MONTH_OPTIONS = [
-  { value: "ALL", label: "90 ngày tới (mọi tháng)" },
-  { value: "2026-12", label: "Tháng 12/2026" },
-  { value: "2027-01", label: "Tháng 01/2027 (Trước Tết)" },
-  { value: "2027-02", label: "Tháng 02/2027 (Tết Đinh Mùi)" },
-  { value: "2027-03", label: "Tháng 03/2027" },
 ];
 
 const BUDGET_OPTIONS = [
@@ -76,6 +73,8 @@ export function ExplorePage() {
     });
   }, [originCode, departMonth, maxBudget, include20kg]);
 
+  const monthOptions = useMemo(() => buildRollingMonthOptions(), []);
+
   const ranked = useMemo(
     () =>
       rankCheapDestinations(fares, {
@@ -86,6 +85,17 @@ export function ExplorePage() {
         query,
       }),
     [fares, originCode, departMonth, maxBudget, include20kg, query],
+  );
+
+  const matrix = useMemo(
+    () =>
+      buildOriginMonthCheapestMatrix(fares, {
+        origins: ORIGIN_OPTIONS,
+        months: monthOptions,
+        include20kgBaggage: include20kg,
+        maxBudgetVnd: maxBudget > 0 ? maxBudget : null,
+      }),
+    [fares, monthOptions, include20kg, maxBudget],
   );
 
   return (
@@ -139,7 +149,7 @@ export function ExplorePage() {
                 onChange={(e) => setDepartMonth(e.target.value)}
                 className="w-full min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm font-semibold"
               >
-                {MONTH_OPTIONS.map((m) => (
+                {monthOptions.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}
                   </option>
@@ -197,6 +207,91 @@ export function ExplorePage() {
             </span>
           </div>
         </section>
+
+        {/* Per-month cheapest destination summary matrix across origins */}
+        {!loading && matrix.months.length > 0 && (
+          <section
+            data-testid="explore-month-matrix"
+            className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 sm:p-6 space-y-3"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-[var(--color-ink)]">
+                  Điểm đến rẻ nhất theo sân bay &amp; tháng
+                </h2>
+                <p className="text-xs text-[var(--color-muted)]">
+                  Chọn nhanh một ô để lọc theo sân bay xuất phát và tháng khởi hành tương ứng.
+                </p>
+              </div>
+              {include20kg && (
+                <span className="text-[11px] font-semibold text-[#0068b8]">
+                  Đã cộng 20kg ký gửi
+                </span>
+              )}
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--color-hairline)] text-[var(--color-muted)]">
+                    <th className="py-2 pr-3 font-semibold">Điểm đi</th>
+                    {matrix.months.map((m) => (
+                      <th key={m.value} className="py-2 px-3 font-semibold whitespace-nowrap">
+                        {m.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-hairline-soft)]">
+                  {matrix.rows.map((row) => (
+                    <tr key={row.originCode}>
+                      <td className="py-2.5 pr-3 font-semibold text-[var(--color-ink)] whitespace-nowrap">
+                        {row.originLabel}
+                      </td>
+                      {row.cells.map((cell) => {
+                        const isSelected =
+                          originCode === cell.originCode && departMonth === cell.month;
+                        if (!cell.cheapest) {
+                          return (
+                            <td
+                              key={`${cell.originCode}-${cell.month}`}
+                              className="py-2.5 px-3 text-[var(--color-muted)] whitespace-nowrap"
+                            >
+                              —
+                            </td>
+                          );
+                        }
+                        return (
+                          <td key={`${cell.originCode}-${cell.month}`} className="py-1.5 px-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOriginCode(cell.originCode);
+                                setDepartMonth(cell.month);
+                              }}
+                              className={`w-full text-left rounded-lg px-2.5 py-1.5 border transition-colors cursor-pointer ${
+                                isSelected
+                                  ? "border-[#0068b8] bg-[#0068b8]/5"
+                                  : "border-[var(--color-hairline-soft)] hover:border-[#0068b8]/60 hover:bg-stone-50"
+                              }`}
+                            >
+                              <div className="font-bold text-[var(--color-ink)] whitespace-nowrap">
+                                → {cell.cheapest.destinationCode}
+                              </div>
+                              <div className="text-[11px] font-semibold text-[#0068b8] tabular-nums whitespace-nowrap">
+                                {formatVND(cell.cheapest.lowestEffectivePrice)}
+                              </div>
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         {/* Ranked Destination Grid */}
         {loading ? (
