@@ -12,6 +12,7 @@ import {
 import { trackProductEvent } from "../lib/analytics";
 import { convertFromVnd, type SupportedCurrency } from "../domain/currency";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { isPartnerAffiliateDeal } from "../lib/bookingUrls";
 
 export interface SavedCardMeta {
   savedPrice: number;
@@ -96,6 +97,7 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
 
   const confBadge = getConfidenceBadgeInfo(deal.confidence);
   const showDiscount = isQualifiedDiscountForDisplay(deal);
+  const isPartnerAffiliate = isPartnerAffiliateDeal(deal);
   const discountVal = deal.discountPercent != null ? deal.discountPercent : deal.discount;
   const freshnessLabel =
     deal.expiresIn && deal.expiresIn.startsWith("Cập nhật")
@@ -362,6 +364,15 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
               className="text-[11px] text-[var(--color-muted)] tabular-nums"
             >
               ≈ {convertedReference.formatted} (tham chiếu · {convertedReference.rateAsOf.slice(0, 10)})
+            </div>
+          )}
+
+          {isPartnerAffiliate && (
+            <div
+              data-testid="deal-card-affiliate-disclosure"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950"
+            >
+              <span>Liên kết đối tác</span>
             </div>
           )}
 
