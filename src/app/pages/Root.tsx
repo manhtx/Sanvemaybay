@@ -52,6 +52,7 @@ function Footer() {
             <Link to="/deals" className="hover:text-[var(--color-primary)] transition-colors">Cơ hội</Link>
             <Link to="/route/HAN-SGN" className="hover:text-[var(--color-primary)] transition-colors">Lịch giá 90 ngày</Link>
             <Link to="/explore" className="hover:text-[var(--color-primary)] transition-colors">Đi đâu rẻ</Link>
+            <Link to="/calendar" className="hover:text-[var(--color-primary)] transition-colors">Lịch du lịch</Link>
             <Link to="/tet-2027" className="hover:text-[var(--color-primary)] transition-colors">Tết 2027</Link>
             <Link to="/search" className="hover:text-[var(--color-primary)] transition-colors">Tìm kiếm</Link>
             <Link to="/advisor" className="hover:text-[var(--color-primary)] transition-colors">Cố vấn hành trình</Link>

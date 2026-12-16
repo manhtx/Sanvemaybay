@@ -66,6 +66,12 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import("./pages/ExplorePage")).ExplorePage }),
       },
       {
+        path: "calendar",
+        lazy: async () => ({
+          Component: (await import("./pages/TravelCalendarPage")).TravelCalendarPage,
+        }),
+      },
+      {
         path: "search",
         lazy: async () => ({ Component: (await import("./pages/SearchPage")).SearchPage }),
       },
