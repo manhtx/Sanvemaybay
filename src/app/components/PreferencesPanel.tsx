@@ -1,0 +1,310 @@
+import { FormEvent, useEffect, useState } from "react";
+import {
+  getUserPreferences,
+  loadRemoteUserPreferences,
+  normalizePreferences,
+  saveRemoteUserPreferences,
+  saveUserPreferences,
+  type UserPreferences,
+} from "../lib/preferences";
+import { isSupabaseConfigured, supabase } from "../lib/supabase";
+
+export const HOME_AIRPORT_OPTIONS = [
+  { code: "HAN", label: "HAN — Hà Nội" },
+  { code: "SGN", label: "SGN — TP. Hồ Chí Minh" },
+  { code: "DAD", label: "DAD — Đà Nẵng" },
+  { code: "HPH", label: "HPH — Hải Phòng" },
+] as const;
+
+export const MAX_STOPS_OPTIONS = [
+  { value: 0, label: "Bay thẳng (0 điểm dừng)" },
+  { value: 1, label: "Tối đa 1 điểm dừng" },
+  { value: 2, label: "Tối đa 2 điểm dừng" },
+] as const;
+
+export const FAVORITE_REGION_OPTIONS = [
+  { id: "domestic", label: "Nội địa" },
+  { id: "asia", label: "Châu Á" },
+  { id: "europe", label: "Châu Âu" },
+  { id: "oceania", label: "Châu Đại Dương" },
+  { id: "americas", label: "Châu Mỹ" },
+  { id: "middle_east", label: "Trung Đông" },
+  { id: "africa", label: "Châu Phi" },
+] as const;
+
+export interface SavePreferencesDeps {
+  saveLocal?: typeof saveUserPreferences;
+  saveRemote?: typeof saveRemoteUserPreferences;
+  storage?: Storage;
+}
+
+export interface SavePreferencesResult {
+  preferences: UserPreferences;
+  remoteSaved: boolean;
+}
+
+/**
+ * Normalizes and persists user travel preferences locally and, when authenticated, remotely.
+ */
+export async function persistUserPreferences(
+  draft: Partial<UserPreferences>,
+  isAuthenticated: boolean,
+  deps: SavePreferencesDeps = {},
+): Promise<SavePreferencesResult> {
+  const saveLocal = deps.saveLocal ?? saveUserPreferences;
+  const saveRemote = deps.saveRemote ?? saveRemoteUserPreferences;
+
+  const saved = saveLocal(draft, deps.storage);
+  const normalized = normalizePreferences(saved);
+
+  if (!isAuthenticated) {
+    return { preferences: normalized, remoteSaved: false };
+  }
+
+  const remoteSaved = await saveRemote(normalized);
+  return { preferences: normalized, remoteSaved };
+}
+
+/**
+ * Toggles a region identifier in a favorite-regions selection list.
+ */
+export function toggleFavoriteRegion(current: string[], region: string): string[] {
+  if (current.includes(region)) {
+    return current.filter((item) => item !== region);
+  }
+  return [...current, region];
+}
+
+interface PreferencesPanelProps {
+  signedIn?: boolean;
+}
+
+export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
+  const initial = getUserPreferences();
+  const [homeAirport, setHomeAirport] = useState(initial.homeAirport);
+  const [budgetInput, setBudgetInput] = useState(String(initial.budget));
+  const [maxStops, setMaxStops] = useState(initial.maxStops);
+  const [favoriteRegions, setFavoriteRegions] = useState<string[]>(initial.favoriteRegions);
+  const [allowSelfTransfer, setAllowSelfTransfer] = useState(initial.allowSelfTransfer);
+  const [sessionAuthenticated, setSessionAuthenticated] = useState(Boolean(signedIn));
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    if (typeof signedIn === "boolean") {
+      setSessionAuthenticated(signedIn);
+    } else if (isSupabaseConfigured) {
+      void supabase.auth.getSession().then(({ data }) => {
+        setSessionAuthenticated(Boolean(data.session));
+      });
+    }
+  }, [signedIn]);
+
+  useEffect(() => {
+    if (!sessionAuthenticated) return;
+    let active = true;
+    void loadRemoteUserPreferences().then((remote) => {
+      if (!active || !remote) return;
+      const synced = saveUserPreferences(remote);
+      setHomeAirport(synced.homeAirport);
+      setBudgetInput(String(synced.budget));
+      setMaxStops(synced.maxStops);
+      setFavoriteRegions(synced.favoriteRegions);
+      setAllowSelfTransfer(synced.allowSelfTransfer);
+    });
+    return () => {
+      active = false;
+    };
+  }, [sessionAuthenticated]);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setStatus("");
+
+    const parsedBudget = Number(budgetInput);
+    const { preferences, remoteSaved } = await persistUserPreferences(
+      {
+        homeAirport,
+        budget: parsedBudget,
+        maxStops,
+        favoriteRegions,
+        allowSelfTransfer,
+      },
+      sessionAuthenticated,
+    );
+
+    setHomeAirport(preferences.homeAirport);
+    setBudgetInput(String(preferences.budget));
+    setMaxStops(preferences.maxStops);
+    setFavoriteRegions(preferences.favoriteRegions);
+    setAllowSelfTransfer(preferences.allowSelfTransfer);
+
+    if (sessionAuthenticated) {
+      setStatus(
+        remoteSaved
+          ? "Đã lưu tùy chọn trên thiết bị và đồng bộ lên tài khoản."
+          : "Đã lưu tùy chọn trên thiết bị (chưa thể đồng bộ lên máy chủ lúc này).",
+      );
+    } else {
+      setStatus("Đã lưu tùy chọn trên trình duyệt này.");
+    }
+
+    setSaving(false);
+  }
+
+  const airportOptions = HOME_AIRPORT_OPTIONS.some((opt) => opt.code === homeAirport)
+    ? HOME_AIRPORT_OPTIONS
+    : [...HOME_AIRPORT_OPTIONS, { code: homeAirport, label: homeAirport }];
+
+  return (
+    <section
+      className="mt-6 rounded-[14px] border border-[#dddddd] bg-[#f7f7f7] p-5"
+      aria-labelledby="preferences-heading"
+    >
+      <div className="mb-4">
+        <h2 id="preferences-heading" className="text-base font-bold text-[#222222]">
+          Tùy chọn tìm chuyến bay
+        </h2>
+        <p className="mt-1 text-xs text-[#6a6a6a]">
+          {sessionAuthenticated
+            ? "Thay đổi được lưu trên thiết bị và đồng bộ vào tài khoản của bạn."
+            : "Khách chưa đăng nhập vẫn có thể lưu tùy chọn cục bộ trên trình duyệt này."}
+        </p>
+      </div>
+
+      <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+        <div>
+          <label
+            htmlFor="pref-home-airport"
+            className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
+          >
+            Sân bay xuất phát mặc định
+          </label>
+          <select
+            id="pref-home-airport"
+            aria-label="Sân bay xuất phát mặc định"
+            value={homeAirport}
+            onChange={(event) => setHomeAirport(event.target.value)}
+            className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
+          >
+            {airportOptions.map((option) => (
+              <option key={option.code} value={option.code}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="pref-budget"
+            className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
+          >
+            Ngân sách tối đa (VND)
+          </label>
+          <input
+            id="pref-budget"
+            aria-label="Ngân sách tối đa (VND)"
+            type="number"
+            min={500000}
+            step={500000}
+            value={budgetInput}
+            onChange={(event) => setBudgetInput(event.target.value)}
+            className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
+          />
+          {Number.isFinite(Number(budgetInput)) && Number(budgetInput) > 0 && (
+            <p className="mt-1 text-xs text-[#6a6a6a]">
+              Trần ngân sách: {Number(budgetInput).toLocaleString("vi-VN")} đ
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label
+            htmlFor="pref-max-stops"
+            className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
+          >
+            Số điểm dừng tối đa
+          </label>
+          <select
+            id="pref-max-stops"
+            aria-label="Số điểm dừng tối đa"
+            value={maxStops}
+            onChange={(event) => setMaxStops(Number(event.target.value))}
+            className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
+          >
+            {MAX_STOPS_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <fieldset>
+          <legend className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-2">
+            Khu vực yêu thích
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {FAVORITE_REGION_OPTIONS.map((region) => {
+              const checked = favoriteRegions.includes(region.id);
+              return (
+                <label
+                  key={region.id}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition ${
+                    checked
+                      ? "border-[#0084e6] bg-[#0084e6]/10 text-[#0084e6]"
+                      : "border-[#dddddd] bg-white text-[#222222] hover:bg-[#ebebeb]"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => setFavoriteRegions((prev) => toggleFavoriteRegion(prev, region.id))}
+                    className="accent-[#0084e6]"
+                  />
+                  <span>{region.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div className="rounded-lg border border-[#dddddd] bg-white p-3">
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              id="pref-allow-self-transfer"
+              type="checkbox"
+              checked={allowSelfTransfer}
+              onChange={(event) => setAllowSelfTransfer(event.target.checked)}
+              className="mt-0.5 accent-[#0084e6]"
+            />
+            <span>
+              <span className="block text-xs font-bold text-[#222222]">
+                Cho phép tự nối chuyến (Self-transfer)
+              </span>
+              <span className="block text-xs text-[#6a6a6a] mt-0.5">
+                Chuyến bay vé rời có thể rẻ hơn nhưng bạn tự chịu trách nhiệm nếu trễ nối chuyến.
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="w-full rounded-lg bg-[#0084e6] hover:bg-[#006ec4] active:bg-[#005ba3] disabled:opacity-50 py-2.5 text-xs sm:text-sm font-bold text-white transition-colors cursor-pointer shadow-sm"
+        >
+          {saving ? "Đang lưu..." : "Lưu tùy chọn"}
+        </button>
+
+        {status && (
+          <p role="status" className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 p-2.5 rounded-lg">
+            {status}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}

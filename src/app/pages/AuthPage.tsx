@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { PASSWORD_MAX_LENGTH, safeAuthError, SIGN_UP_PASSWORD_MIN_LENGTH, validateAuthCredentials } from "../domain/authPolicy";
 import { DataRightsPanel } from "../components/DataRightsPanel";
+import { PreferencesPanel } from "../components/PreferencesPanel";
 
 type AuthMode = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
 
@@ -317,6 +318,8 @@ export function AuthPage() {
             </div>
           </form>
         )}
+
+        <PreferencesPanel signedIn={signedIn} />
 
         <Link
           to="/deals"
