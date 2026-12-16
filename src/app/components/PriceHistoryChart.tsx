@@ -11,6 +11,7 @@ import {
 import { PricePoint } from "../data/deals";
 import { buildPriceAnalytics } from "../domain/priceAnalytics";
 import { forecastPrice } from "../domain/priceForecast";
+import { evaluatePriceForecastBenchmark } from "../domain/priceForecastBenchmark";
 import { filterPriceHistoryByDays, PRICE_HISTORY_WINDOWS, PriceHistoryWindow } from "../domain/priceHistoryWindows";
 import { useMemo, useState } from "react";
 
@@ -45,6 +46,7 @@ export function PriceHistoryChart({ data, currentPrice, normalPrice }: PriceHist
   const visibleData = useMemo(() => filterPriceHistoryByDays(data, windowDays), [data, windowDays]);
   const analytics = buildPriceAnalytics(visibleData, currentPrice);
   const forecast = forecastPrice(visibleData);
+  const benchmark = useMemo(() => evaluatePriceForecastBenchmark(visibleData), [visibleData]);
   const hasSufficientData = visibleData.length >= 5;
 
   return (
@@ -158,7 +160,7 @@ export function PriceHistoryChart({ data, currentPrice, normalPrice }: PriceHist
         </div>
       )}
 
-      <div className="mt-4 pt-4 border-t border-stone-100" aria-label="Dự báo xu hướng giá">
+      <div className="mt-4 pt-4 border-t border-stone-100 space-y-3" aria-label="Dự báo xu hướng giá">
         {forecast ? (
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
@@ -172,6 +174,46 @@ export function PriceHistoryChart({ data, currentPrice, normalPrice }: PriceHist
         ) : (
           <p className="text-stone-500 text-xs">Chưa đủ 14 quan sát hợp lệ để xác định xu hướng biến động.</p>
         )}
+
+        <div className="rounded-lg bg-stone-50 border border-stone-200/80 p-3" aria-label="Kiểm chứng đối sánh baseline">
+          {benchmark.status === "evaluated" && benchmark.model && benchmark.baseline && benchmark.comparison ? (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-stone-700 text-xs font-semibold">
+                  Đối sánh walk-forward ({benchmark.evaluationCount} bước)
+                </span>
+                <span
+                  className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${
+                    benchmark.comparison.outperformsBaseline
+                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      : "bg-amber-50 text-amber-800 border border-amber-200"
+                  }`}
+                >
+                  {benchmark.comparison.outperformsBaseline
+                    ? "Vượt baseline persistence"
+                    : "Chưa vượt baseline persistence"}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-stone-600 font-mono tabular-nums">
+                <span>
+                  Độ chính xác hướng: {(benchmark.model.directionalAccuracy * 100).toFixed(0)}% vs baseline{" "}
+                  {(benchmark.baseline.directionalAccuracy * 100).toFixed(0)}%
+                </span>
+                <span>
+                  MAE: {formatMillion(benchmark.model.mae)}₫ vs baseline {formatMillion(benchmark.baseline.mae)}₫
+                </span>
+              </div>
+              <p className="text-stone-500 text-[11px]">{benchmark.limitation}</p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              <p className="text-stone-700 text-xs font-medium">
+                Chưa đủ mẫu kiểm chứng đối sánh ({benchmark.sampleCount}/{benchmark.minRequiredSamples} quan sát hợp lệ)
+              </p>
+              <p className="text-stone-500 text-[11px]">{benchmark.limitation}</p>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
