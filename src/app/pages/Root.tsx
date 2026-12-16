@@ -54,6 +54,7 @@ function Footer() {
             <Link to="/explore" className="hover:text-[var(--color-primary)] transition-colors">Đi đâu rẻ</Link>
             <Link to="/tet-2027" className="hover:text-[var(--color-primary)] transition-colors">Tết 2027</Link>
             <Link to="/search" className="hover:text-[var(--color-primary)] transition-colors">Tìm kiếm</Link>
+            <Link to="/advisor" className="hover:text-[var(--color-primary)] transition-colors">Cố vấn hành trình</Link>
             <Link to="/watch" className="hover:text-[var(--color-primary)] transition-colors">Theo dõi</Link>
             <Link to="/saved" className="hover:text-[var(--color-primary)] transition-colors">Đã lưu</Link>
             <Link to="/metrics" className="hover:text-[var(--color-primary)] transition-colors">Số đo chuyển đổi</Link>

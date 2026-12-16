@@ -1,60 +1,229 @@
 import { Deal } from "../data/deals";
+import {
+  calculateTripBudget,
+  DESTINATION_COST_REFERENCES,
+  getDestinationCostReference,
+  type TripBudgetAssumptionsInput,
+  type TripBudgetCategory,
+  type TripBudgetResult,
+} from "./tripBudget";
+
+export const DEFAULT_MAX_FRESHNESS_MINUTES = 48 * 60;
+
+export interface TripAdvisorInput {
+  origin: string;
+  budget: number;
+  days: number;
+  travelers?: number;
+  maxFreshnessMinutes?: number;
+  assumptions?: TripBudgetAssumptionsInput;
+  /** Opt in to itemized destination-reference budgeting via calculateTripBudget. */
+  useDestinationReferences?: boolean;
+}
 
 export interface TripAdvice {
   deal: Deal;
+  observedFlightTotalVnd: number;
+  assumedDestinationTotalVnd: number;
   estimatedTripBudget: number;
   budgetRemaining: number;
   fitScore: number;
   reason: string;
+  isPartialEstimate: boolean;
+  hasUnknownAssumptions: boolean;
+  unknownCategories: TripBudgetCategory[];
+  hasDestinationReference: boolean;
+  tripBudget: TripBudgetResult;
+  epistemicDisclaimerVi: string;
 }
 
-export function buildTripAdvice(deals: Deal[], input: {
-  origin: string;
-  budget: number;
-  days: number;
-}): TripAdvice[] {
+function isDealFreshAndValid(deal: Deal, maxFreshnessMinutes: number): boolean {
+  if (!deal || typeof deal !== "object") return false;
+  if (!deal.id || !deal.fromCode?.trim() || !deal.toCode?.trim()) return false;
+  if (!Number.isFinite(deal.realTotal) || deal.realTotal <= 0) return false;
+  if (!Number.isFinite(deal.price) || deal.price <= 0) return false;
+  if (deal.currency && deal.currency.trim().toUpperCase() !== "VND") return false;
+  if (deal.linkKind === "stale" || deal.linkKind === "historical") return false;
+  if (
+    typeof deal.freshnessMinutes === "number" &&
+    (!Number.isFinite(deal.freshnessMinutes) ||
+      deal.freshnessMinutes < 0 ||
+      deal.freshnessMinutes > maxFreshnessMinutes)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+const LEGACY_UNKNOWN_CATEGORIES: TripBudgetCategory[] = [];
+const LEGACY_DISCLAIMER_VI =
+  "Giá vé máy bay là dữ liệu quan sát; chi phí sinh hoạt theo ngày là mức ước tính tham khảo.";
+const VND_FORMATTER = new Intl.NumberFormat("vi-VN");
+
+function buildLegacyTripBudget(
+  destinationCode: string,
+  isDomestic: boolean,
+  nights: number,
+  days: number,
+  observedFlightTotalVnd: number,
+  assumedDestinationTotalVnd: number,
+  estimatedTotalTripBudgetVnd: number,
+): TripBudgetResult {
+  const reference = getDestinationCostReference(destinationCode, isDomestic);
+  return {
+    destinationCode: reference.destinationCode,
+    nights,
+    days,
+    travelers: 1,
+    reference,
+    observedFlightTotalVnd,
+    lodgingTotalVnd: null,
+    dailyLivingTotalVnd: assumedDestinationTotalVnd,
+    visaEntryTotalVnd: null,
+    insuranceTotalVnd: null,
+    destinationKnownSubtotalVnd: assumedDestinationTotalVnd,
+    contingencyPercent: 0,
+    contingencyBufferVnd: 0,
+    estimatedDestinationTotalVnd: assumedDestinationTotalVnd,
+    estimatedTotalTripBudgetVnd,
+    hasUnknownFlightFare: false,
+    hasUnknownAssumptions: false,
+    unknownCategories: LEGACY_UNKNOWN_CATEGORIES,
+    isPartialEstimate: false,
+    items: [],
+    epistemicDisclaimerVi: LEGACY_DISCLAIMER_VI,
+  };
+}
+
+export function buildTripAdvice(deals: readonly Deal[], input: TripAdvisorInput): TripAdvice[] {
   const budget = input.budget;
   const days = input.days;
-  if (!Number.isFinite(budget) || budget <= 0 || !Number.isInteger(days) || days < 1) return [];
+  if (!Number.isFinite(budget) || budget <= 0 || !Number.isInteger(days) || days < 1) {
+    return [];
+  }
 
-  const origin = input.origin;
-  const len = deals.length;
+  const origin = (input.origin || "").trim().toUpperCase();
+  if (!origin) return [];
+
+  const useEpistemicBudget = Boolean(
+    input.useDestinationReferences ||
+      input.travelers !== undefined ||
+      input.assumptions !== undefined,
+  );
+  const travelers =
+    input.travelers !== undefined && Number.isFinite(input.travelers) && input.travelers >= 1
+      ? Math.min(20, Math.round(input.travelers))
+      : 1;
+  const nights = Math.max(1, days - 1);
+  const maxFreshnessMinutes =
+    typeof input.maxFreshnessMinutes === "number" &&
+    Number.isFinite(input.maxFreshnessMinutes) &&
+    input.maxFreshnessMinutes >= 0
+      ? input.maxFreshnessMinutes
+      : DEFAULT_MAX_FRESHNESS_MINUTES;
+
   const results: TripAdvice[] = [];
-  const domesticDayCost = days * 700_000;
-  const intlDayCost = days * 1_200_000;
 
-  for (let i = 0; i < len; i++) {
-    const d = deals[i];
-    if (d.fromCode !== origin) continue;
-    const isDomestic = d.tripType === "domestic";
-    const estimatedTripBudget = d.realTotal + (isDomestic ? domesticDayCost : intlDayCost);
+  for (let i = 0; i < deals.length; i++) {
+    const deal = deals[i];
+    if (!isDealFreshAndValid(deal, maxFreshnessMinutes)) continue;
+    if (deal.fromCode.trim().toUpperCase() !== origin) continue;
+
+    const destinationCode = deal.toCode.trim().toUpperCase();
+    const isDomestic = deal.tripType === "domestic";
+    const hasDestinationReference = Boolean(DESTINATION_COST_REFERENCES[destinationCode]);
+
+    if (!useEpistemicBudget) {
+      const dailyCost = isDomestic ? 700_000 : 1_200_000;
+      const observedFlightTotalVnd = deal.realTotal;
+      const assumedDestinationTotalVnd = days * dailyCost;
+      const estimatedTripBudget = observedFlightTotalVnd + assumedDestinationTotalVnd;
+      const budgetRemaining = budget - estimatedTripBudget;
+      if (budgetRemaining < 0) continue;
+
+      const baseScore = Number(deal.dealScore ?? deal.aiInsight?.savingScore) || 0;
+      const budgetPenalty = Math.min(10, Math.max(0, (estimatedTripBudget / budget) * 10));
+      const fitScore = Math.max(0, Math.min(100, Math.round(baseScore - budgetPenalty)));
+      const dailyRateLabel = isDomestic ? "700.000 VND/ngày" : "1.200.000 VND/ngày";
+      const reason =
+        `${deal.to} phù hợp vì giá vé tốt (${observedFlightTotalVnd} VND) ` +
+        `và tổng chi phí ước tính (gồm ${dailyRateLabel} sinh hoạt) vẫn nằm trong ngân sách.`;
+
+      results.push({
+        deal,
+        observedFlightTotalVnd,
+        assumedDestinationTotalVnd,
+        estimatedTripBudget,
+        budgetRemaining,
+        fitScore,
+        reason,
+        isPartialEstimate: false,
+        hasUnknownAssumptions: false,
+        unknownCategories: LEGACY_UNKNOWN_CATEGORIES,
+        hasDestinationReference,
+        tripBudget: buildLegacyTripBudget(
+          destinationCode,
+          isDomestic,
+          nights,
+          days,
+          observedFlightTotalVnd,
+          assumedDestinationTotalVnd,
+          estimatedTripBudget,
+        ),
+        epistemicDisclaimerVi: LEGACY_DISCLAIMER_VI,
+      });
+      continue;
+    }
+
+    const tripBudget = calculateTripBudget({
+      flightFareVnd: deal.realTotal,
+      destinationCode,
+      isDomestic,
+      nights,
+      travelers,
+      assumptions: input.assumptions,
+    });
+
+    if (
+      tripBudget.observedFlightTotalVnd === null ||
+      tripBudget.estimatedDestinationTotalVnd === null ||
+      tripBudget.estimatedTotalTripBudgetVnd === null
+    ) {
+      continue;
+    }
+
+    const estimatedTripBudget = tripBudget.estimatedTotalTripBudgetVnd;
     const budgetRemaining = budget - estimatedTripBudget;
     if (budgetRemaining < 0) continue;
 
-    const baseScore = Number(d.dealScore ?? d.aiInsight?.savingScore) || 0;
+    const baseScore = Number(deal.dealScore ?? deal.aiInsight?.savingScore) || 0;
     const budgetPenalty = Math.min(10, Math.max(0, (estimatedTripBudget / budget) * 10));
     const fitScore = Math.max(0, Math.min(100, Math.round(baseScore - budgetPenalty)));
 
+    const partialNote = tripBudget.isPartialEstimate
+      ? " (ước tính một phần: có khoản mục chưa rõ, không ép về 0 đ)"
+      : "";
+    const reason =
+      `${deal.to} phù hợp vì giá vé quan sát (${VND_FORMATTER.format(tripBudget.observedFlightTotalVnd)} đ) ` +
+      `và chi phí giả định tại ${tripBudget.reference.labelVi} (${nights} đêm) nằm trong ngân sách${partialNote}.`;
+
     results.push({
-      deal: d,
+      deal,
+      observedFlightTotalVnd: tripBudget.observedFlightTotalVnd,
+      assumedDestinationTotalVnd: tripBudget.estimatedDestinationTotalVnd,
       estimatedTripBudget,
       budgetRemaining,
       fitScore,
-      reason: `${d.to} phù hợp vì giá vé và tổng chi phí đã biết nằm trong ngân sách; chi phí tại điểm đến được ước tính ${isDomestic ? "700.000" : "1.200.000"} VND/ngày từ rule hiện tại.`,
+      reason,
+      isPartialEstimate: tripBudget.isPartialEstimate,
+      hasUnknownAssumptions: tripBudget.hasUnknownAssumptions,
+      unknownCategories: tripBudget.unknownCategories,
+      hasDestinationReference,
+      tripBudget,
+      epistemicDisclaimerVi: tripBudget.epistemicDisclaimerVi,
     });
   }
 
-  const resLen = results.length;
-  if (resLen === 2) {
-    const a = results[0];
-    const b = results[1];
-    if (b.fitScore > a.fitScore || (b.fitScore === a.fitScore && a.estimatedTripBudget > b.estimatedTripBudget)) {
-      results[0] = b;
-      results[1] = a;
-    }
-  } else if (resLen > 2) {
-    results.sort((a, b) => b.fitScore - a.fitScore || a.estimatedTripBudget - b.estimatedTripBudget);
-  }
-
+  results.sort((a, b) => b.fitScore - a.fitScore || a.estimatedTripBudget - b.estimatedTripBudget);
   return results;
 }

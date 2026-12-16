@@ -87,7 +87,9 @@ export const router = createBrowserRouter([
       },
       {
         path: "advisor",
-        Component: () => <Navigate to="/search" replace />,
+        lazy: async () => ({
+          Component: (await import("./pages/TripAdvisorPage")).TripAdvisorPage,
+        }),
       },
       {
         path: "privacy",

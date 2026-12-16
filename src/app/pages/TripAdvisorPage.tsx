@@ -1,49 +1,295 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Compass, MapPin, Wallet, CalendarDays } from "lucide-react";
+import { AlertTriangle, CalendarDays, Compass, Info, MapPin, Users, Wallet } from "lucide-react";
 import { getDeals } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
 import { buildTripAdvice, TripAdvice } from "../domain/tripAdvisor";
+import type { TripBudgetEpistemic } from "../domain/tripBudget";
 import { getUserPreferences } from "../lib/preferences";
+
+function getEpistemicBadge(epistemic: TripBudgetEpistemic): { label: string; className: string } {
+  switch (epistemic) {
+    case "OBSERVED_FLIGHT":
+      return {
+        label: "Dữ liệu vé quan sát",
+        className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      };
+    case "ASSUMED_REFERENCE":
+      return {
+        label: "Giả định tham chiếu",
+        className: "bg-sky-50 text-sky-700 border-sky-200",
+      };
+    case "USER_ADJUSTED":
+      return {
+        label: "Người dùng chỉnh",
+        className: "bg-violet-50 text-violet-700 border-violet-200",
+      };
+    case "UNKNOWN":
+      return {
+        label: "Chưa rõ",
+        className: "bg-amber-50 text-amber-800 border-amber-200",
+      };
+  }
+}
 
 export function TripAdvisorPage() {
   const [deals, setDeals] = useState<Deal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [origin, setOrigin] = useState(() => getUserPreferences().homeAirport);
   const [budget, setBudget] = useState(() => getUserPreferences().budget);
   const [days, setDays] = useState(4);
-  const [submitted, setSubmitted] = useState(false);
-  const advice: TripAdvice[] = useMemo(() => submitted ? buildTripAdvice(deals, { origin, budget, days }) : [], [deals, origin, budget, days, submitted]);
+  const [travelers, setTravelers] = useState(1);
+  const [submitted, setSubmitted] = useState(true);
 
-  useEffect(() => { getDeals().then(setDeals); }, []);
+  const advice: TripAdvice[] = useMemo(
+    () =>
+      submitted
+        ? buildTripAdvice(deals, {
+            origin,
+            budget,
+            days,
+            travelers,
+            useDestinationReferences: true,
+          })
+        : [],
+    [deals, origin, budget, days, travelers, submitted],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+    getDeals()
+      .then((rows) => {
+        if (!cancelled) {
+          setDeals(rows);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadError("Không thể tải dữ liệu deal hiện tại. Vui lòng thử lại sau.");
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-200 pt-28 pb-20 px-4">
+    <main className="min-h-screen bg-stone-50 text-stone-900 pt-10 pb-20 px-4">
       <div className="max-w-5xl mx-auto">
-        <div className="text-center mb-10">
-          <Compass className="mx-auto mb-4 h-12 w-12 text-pink-400" />
-          <h1 className="text-4xl font-black text-white">Cố Vấn Hành Trình</h1>
-          <p className="text-slate-400 mt-3 text-sm">Gợi ý hành trình dựa trên mức giá quan sát thực tế và chi phí minh bạch — hỗ trợ bạn lên kế hoạch chuyến bay tối ưu.</p>
+        <div className="text-center mb-8">
+          <Compass className="mx-auto mb-3 h-11 w-11 text-[var(--color-primary)]" />
+          <h1 className="text-3xl sm:text-4xl font-black text-stone-900 tracking-tight">
+            Cố Vấn Hành Trình
+          </h1>
+          <p className="text-stone-600 mt-2 text-sm max-w-2xl mx-auto">
+            Tách bạch giá vé máy bay quan sát thực tế và giả định chi phí tại điểm đến theo từng hạng mục, giúp bạn đối chiếu ngân sách minh bạch.
+          </p>
         </div>
-        <form onSubmit={(event) => { event.preventDefault(); setSubmitted(true); }} className="mb-8 grid grid-cols-1 gap-4 rounded-2xl border border-white/10 bg-[#171719] p-5 md:grid-cols-3">
-          <label className="text-sm text-slate-300"><MapPin className="inline w-4 h-4 mr-2 text-sky-400" />Điểm khởi hành
-            <input aria-label="Điểm khởi hành" value={origin} onChange={(event) => setOrigin(event.target.value.toUpperCase())} className="mt-2 w-full bg-slate-800 rounded-xl px-4 py-3 text-white" />
+
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSubmitted(true);
+          }}
+          className="mb-8 grid grid-cols-1 gap-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <label className="text-xs font-semibold text-stone-700">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="w-4 h-4 text-sky-600" />
+              Điểm khởi hành
+            </span>
+            <input
+              aria-label="Điểm khởi hành"
+              value={origin}
+              onChange={(event) => setOrigin(event.target.value.toUpperCase())}
+              className="mt-1.5 w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
+            />
           </label>
-          <label className="text-sm text-slate-300"><Wallet className="inline w-4 h-4 mr-2 text-emerald-400" />Ngân sách (VND)
-            <input aria-label="Ngân sách" type="number" min={1} value={budget} onChange={(event) => setBudget(Number(event.target.value))} className="mt-2 w-full bg-slate-800 rounded-xl px-4 py-3 text-white" />
+
+          <label className="text-xs font-semibold text-stone-700">
+            <span className="inline-flex items-center gap-1.5">
+              <Wallet className="w-4 h-4 text-emerald-600" />
+              Ngân sách (VND)
+            </span>
+            <input
+              aria-label="Ngân sách"
+              type="number"
+              min={1}
+              value={budget}
+              onChange={(event) => setBudget(Number(event.target.value))}
+              className="mt-1.5 w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
+            />
           </label>
-          <label className="text-sm text-slate-300"><CalendarDays className="inline w-4 h-4 mr-2 text-violet-400" />Số ngày
-            <input aria-label="Số ngày" type="number" min={1} max={30} value={days} onChange={(event) => setDays(Number(event.target.value))} className="mt-2 w-full bg-slate-800 rounded-xl px-4 py-3 text-white" />
+
+          <label className="text-xs font-semibold text-stone-700">
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays className="w-4 h-4 text-violet-600" />
+              Số ngày
+            </span>
+            <input
+              aria-label="Số ngày"
+              type="number"
+              min={1}
+              max={30}
+              value={days}
+              onChange={(event) => setDays(Number(event.target.value))}
+              className="mt-1.5 w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
+            />
           </label>
-          <button type="submit" className="md:col-span-3 rounded-xl bg-gradient-to-r from-orange-500 via-pink-500 to-violet-600 py-3 font-bold text-white transition-opacity hover:opacity-90">Tìm hành trình phù hợp</button>
+
+          <label className="text-xs font-semibold text-stone-700">
+            <span className="inline-flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-amber-600" />
+              Số khách
+            </span>
+            <input
+              aria-label="Số khách"
+              type="number"
+              min={1}
+              max={20}
+              value={travelers}
+              onChange={(event) => setTravelers(Number(event.target.value))}
+              className="mt-1.5 w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
+            />
+          </label>
+
+          <button
+            type="submit"
+            className="sm:col-span-2 lg:col-span-4 rounded-xl bg-[var(--color-primary)] py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
+          >
+            Tìm hành trình phù hợp
+          </button>
         </form>
-        {submitted && !advice.length && <p className="text-center text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-2xl p-6">Chưa có deal phù hợp từ {origin} trong ngân sách này. Hãy thử nguồn dữ liệu hoặc ngân sách khác.</p>}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {advice.map((item) => <article key={item.deal.id} className="rounded-2xl border border-white/10 bg-[#171719] p-5">
-            <div className="flex justify-between gap-3"><h2 className="text-white text-xl font-bold">{item.deal.fromCode} → {item.deal.to}</h2><span className="text-emerald-400 font-black">{item.fitScore}/100</span></div>
-            <p className="text-slate-400 text-sm mt-3">{item.reason}</p>
-            <div className="flex justify-between mt-5 text-sm"><span>Ước tính tổng</span><strong className="text-emerald-400">{formatVND(item.estimatedTripBudget)}</strong></div>
-            <Link to={`/deals/${item.deal.id}`} className="mt-4 block rounded-xl bg-white/[0.07] py-2 text-center text-pink-300 transition hover:bg-white/[0.12]">Xem deal và bằng chứng</Link>
-          </article>)}
+
+        {loading && (
+          <p className="text-center text-sm text-stone-500 py-8">Đang tải dữ liệu hành trình…</p>
+        )}
+
+        {!loading && loadError && (
+          <p className="text-center text-sm text-red-700 bg-red-50 border border-red-200 rounded-2xl p-6">
+            {loadError}
+          </p>
+        )}
+
+        {!loading && !loadError && submitted && advice.length === 0 && (
+          <p className="text-center text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl p-6">
+            Chưa có deal còn hiệu lực từ {origin || "điểm khởi hành này"} nằm trong ngân sách {formatVND(budget)}. Hãy thử tăng ngân sách hoặc chọn sân bay khác.
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {advice.map((item) => (
+            <article
+              key={item.deal.id}
+              className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-stone-900 text-xl font-bold">
+                      {item.deal.fromCode} → {item.deal.to} ({item.deal.toCode})
+                    </h2>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      {item.deal.airline} · {item.tripBudget.nights} đêm ({item.tripBudget.days} ngày) · {item.tripBudget.travelers} khách
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-extrabold text-emerald-700">
+                    {item.fitScore}/100
+                  </span>
+                </div>
+
+                {item.isPartialEstimate && (
+                  <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                    <span>
+                      Ước tính một phần: một số hạng mục tại điểm đến chưa có dữ liệu tham chiếu nên được giữ ở trạng thái &ldquo;Chưa rõ&rdquo; (không ép về 0 đ).
+                    </span>
+                  </div>
+                )}
+
+                <p className="text-stone-600 text-xs mt-3 leading-relaxed">{item.reason}</p>
+
+                <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-stone-50 border border-stone-200 p-3 text-xs">
+                  <div>
+                    <span className="block text-stone-500">Vé quan sát</span>
+                    <strong className="text-emerald-700 font-bold">
+                      {formatVND(item.observedFlightTotalVnd)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="block text-stone-500">Chi phí điểm đến</span>
+                    <strong className="text-sky-700 font-bold">
+                      {formatVND(item.assumedDestinationTotalVnd)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="block text-stone-500">Tổng ước tính</span>
+                    <strong className="text-stone-900 font-extrabold">
+                      {formatVND(item.estimatedTripBudget)}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500 mb-2">
+                    Chi tiết từng hạng mục
+                  </h3>
+                  <ul className="divide-y divide-stone-100 border border-stone-200 rounded-xl overflow-hidden">
+                    {item.tripBudget.items.map((lineItem) => {
+                      const badge = getEpistemicBadge(lineItem.epistemic);
+                      return (
+                        <li
+                          key={lineItem.category}
+                          className="flex items-center justify-between gap-3 px-3 py-2 text-xs bg-white"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-stone-800">{lineItem.labelVi}</span>
+                              <span
+                                className={`inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${badge.className}`}
+                              >
+                                {badge.label}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-stone-500 truncate">{lineItem.detailVi}</p>
+                          </div>
+                          <span className="shrink-0 font-bold text-stone-900">
+                            {lineItem.amountVnd !== null ? formatVND(lineItem.amountVnd) : "Chưa rõ"}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+
+                <div className="mt-3 flex items-start gap-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2.5 text-[11px] text-stone-600 leading-relaxed">
+                  <Info className="h-3.5 w-3.5 shrink-0 text-stone-400 mt-0.5" />
+                  <div>
+                    <p>{item.tripBudget.reference.assumptionNoteVi}</p>
+                    <p className="mt-1 text-stone-500">{item.epistemicDisclaimerVi}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between gap-3">
+                <div className="text-xs text-stone-600">
+                  Còn lại:{" "}
+                  <strong className="text-emerald-700">{formatVND(item.budgetRemaining)}</strong>
+                </div>
+                <Link
+                  to={`/deals/${item.deal.id}`}
+                  className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-stone-700"
+                >
+                  Xem deal và bằng chứng
+                </Link>
+              </div>
+            </article>
+          ))}
         </div>
       </div>
     </main>
