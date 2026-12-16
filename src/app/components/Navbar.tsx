@@ -1,19 +1,56 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { Menu, X, Plane, Bell, Globe } from "lucide-react";
+import {
+  LOCALE_CHANGE_EVENT,
+  getDictionary,
+  getNextLocale,
+  normalizeLocale,
+  persistLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
 
-const navLinks = [
-  { label: "Tìm chuyến bay", href: "/search" },
-  { label: "Lịch giá 90 ngày", href: "/route/HAN-SGN" },
-  { label: "Đi đâu rẻ", href: "/explore" },
-  { label: "Tết 2027", href: "/tet-2027" },
-  { label: "Cơ hội vé rẻ", href: "/deals" },
-  { label: "Cảnh báo giá", href: "/watch" },
-];
+export interface NavbarProps {
+  locale?: Locale;
+  onLocaleChange?: (next: Locale) => void;
+}
 
-export function Navbar() {
+export function Navbar({ locale: controlledLocale, onLocaleChange }: NavbarProps) {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const dict = getDictionary(activeLocale);
+
+  useEffect(() => {
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      const next = normalizeLocale(detail?.locale ?? readStoredLocale());
+      setInternalLocale(next);
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+
+  const handleToggleLocale = () => {
+    const next = getNextLocale(activeLocale);
+    persistLocale(next);
+    if (!controlledLocale) {
+      setInternalLocale(next);
+    }
+    onLocaleChange?.(next);
+  };
+
+  const navLinks = [
+    { label: dict.nav.findFlights, href: "/search" },
+    { label: dict.nav.calendar90d, href: "/route/HAN-SGN" },
+    { label: dict.nav.exploreCheap, href: "/explore" },
+    { label: dict.nav.tet2027, href: "/tet-2027" },
+    { label: dict.nav.deals, href: "/deals" },
+    { label: dict.nav.watchAlerts, href: "/watch" },
+  ];
+
   const isActive = (href: string) => {
     if (href === "/deals") return location.pathname === "/deals" || location.pathname.startsWith("/deals/");
     if (href.startsWith("/route/")) return location.pathname.startsWith("/route/");
@@ -25,7 +62,7 @@ export function Navbar() {
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12 h-20 flex items-center justify-between gap-4">
 
         {/* Brand: Airbnb-style clean mark with Sky Blue identity */}
-        <Link to="/" className="flex items-center gap-2 group shrink-0 min-h-[44px]" aria-label="Farely — Trang chủ">
+        <Link to="/" className="flex items-center gap-2 group shrink-0 min-h-[44px]" aria-label={dict.nav.brandAriaLabel}>
           <div className="w-9 h-9 rounded-full bg-[var(--color-primary)] flex items-center justify-center text-white shadow-xs transition-transform group-hover:scale-105">
             <Plane className="w-5 h-5 -rotate-45" />
           </div>
@@ -63,23 +100,41 @@ export function Navbar() {
             className="hidden sm:flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-soft)] transition-colors"
           >
             <Bell className="w-4 h-4 text-[var(--color-primary)]" />
-            <span>Tạo cảnh báo</span>
+            <span>{dict.nav.createAlert}</span>
           </Link>
 
           <Link
             to="/explore"
-            aria-label="Khám phá điểm đến"
+            aria-label={dict.nav.exploreAriaLabel}
             className="min-w-[44px] min-h-[44px] items-center justify-center rounded-full text-[var(--color-ink)] hover:bg-[var(--color-surface-soft)] transition-colors hidden sm:flex"
-            title="Khám phá điểm đến"
+            title={dict.nav.exploreAriaLabel}
           >
             <Globe className="w-4 h-4 text-[var(--color-muted)]" />
           </Link>
+
+          <button
+            type="button"
+            data-testid="locale-toggle"
+            data-locale={activeLocale}
+            onClick={handleToggleLocale}
+            aria-label={dict.nav.languageToggleAriaLabel}
+            aria-pressed={activeLocale === "en"}
+            className="flex items-center gap-1 px-2.5 py-1.5 min-h-[44px] rounded-full border border-[var(--color-hairline)] bg-white text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-soft)] transition-colors"
+          >
+            <span className={activeLocale === "vi" ? "text-[var(--color-primary)]" : "text-[var(--color-muted)]"}>
+              {dict.nav.languageLabelVi}
+            </span>
+            <span className="text-[var(--color-muted)]">/</span>
+            <span className={activeLocale === "en" ? "text-[var(--color-primary)]" : "text-[var(--color-muted)]"}>
+              {dict.nav.languageLabelEn}
+            </span>
+          </button>
 
           {/* Airbnb Pill User Menu Button */}
           <Link
             to="/auth"
             className="flex items-center gap-2 px-3 py-1.5 min-h-[44px] rounded-full border border-[var(--color-hairline)] hover:shadow-md transition-shadow bg-white text-[var(--color-ink)]"
-            aria-label="Tài khoản cá nhân"
+            aria-label={dict.nav.accountAriaLabel}
           >
             <Menu className="w-4 h-4 text-[var(--color-ink)]" />
             <div className="w-6 h-6 rounded-full bg-[#525252] text-white flex items-center justify-center text-[10px] font-bold">
@@ -90,7 +145,7 @@ export function Navbar() {
           {/* Mobile hamburger toggle */}
           <button
             type="button"
-            aria-label={mobileOpen ? "Đóng menu" : "Mở menu"}
+            aria-label={mobileOpen ? dict.nav.closeMenu : dict.nav.openMenu}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((open) => !open)}
             className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[var(--color-ink)] hover:bg-[var(--color-surface-soft)] lg:hidden transition-colors"
@@ -123,7 +178,7 @@ export function Navbar() {
               onClick={() => setMobileOpen(false)}
               className="block px-4 py-3 rounded-xl text-sm font-semibold text-[var(--color-primary)] hover:bg-[var(--color-surface-soft)]"
             >
-              Đăng nhập / Đăng ký
+              {dict.nav.authAction}
             </Link>
           </div>
         </div>
