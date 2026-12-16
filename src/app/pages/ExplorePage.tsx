@@ -20,6 +20,11 @@ import {
   REGIONAL_ORIGIN_HUBS,
   resolveHubCurrency,
 } from "../domain/regionalHubs";
+import {
+  convertVndToGlobalHubCurrency,
+  getGlobalHubByCode,
+  GLOBAL_HUBS,
+} from "../domain/globalHubs";
 import { trackProductEvent } from "../lib/analytics";
 
 const VISA_BADGE_CLASS_BY_TONE: Record<VisaBadgeTone, string> = {
@@ -48,16 +53,27 @@ const BUDGET_OPTIONS = [
   { value: 10_000_000, label: "Dưới 10.000.000₫" },
 ];
 
-export function ExplorePage() {
-  const [fares, setFares] = useState<Deal[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [originCode, setOriginCode] = useState("HAN");
+export interface ExplorePageProps {
+  initialOriginCode?: string;
+  initialFares?: Deal[];
+}
+
+export function ExplorePage({
+  initialOriginCode = "HAN",
+  initialFares,
+}: ExplorePageProps = {}) {
+  const [fares, setFares] = useState<Deal[]>(initialFares ?? []);
+  const [loading, setLoading] = useState(initialFares === undefined);
+  const [originCode, setOriginCode] = useState(initialOriginCode);
   const [departMonth, setDepartMonth] = useState("ALL");
   const [maxBudget, setMaxBudget] = useState<number>(0);
   const [include20kg, setInclude20kg] = useState(false);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
+    if (initialFares !== undefined) {
+      return;
+    }
     let cancelled = false;
     async function load() {
       setLoading(true);
@@ -79,7 +95,7 @@ export function ExplorePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialFares]);
 
   useEffect(() => {
     void trackProductEvent({
@@ -106,6 +122,10 @@ export function ExplorePage() {
     () => getRegionalHubByCode(originCode),
     [originCode],
   );
+  const selectedGlobalHub = useMemo(
+    () => getGlobalHubByCode(originCode),
+    [originCode],
+  );
   const activeHubCurrency = useMemo(
     () => resolveHubCurrency(originCode),
     [originCode],
@@ -127,6 +147,13 @@ export function ExplorePage() {
     () => joinRankedDestinationsWithContext(ranked, { nights: 3 }),
     [ranked],
   );
+
+  const selectedGlobalHubReference = useMemo(() => {
+    if (!selectedGlobalHub) return null;
+    const sampleAmountVnd =
+      ranked.length > 0 ? ranked[0].lowestEffectivePrice : 10_000_000;
+    return convertVndToGlobalHubCurrency(sampleAmountVnd, selectedGlobalHub.code);
+  }, [selectedGlobalHub, ranked]);
 
   const matrix = useMemo(
     () =>
@@ -183,6 +210,13 @@ export function ExplorePage() {
                   {regionalOriginOptions.map((o) => (
                     <option key={o.code} value={o.code}>
                       {o.label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Hub đường dài toàn cầu">
+                  {GLOBAL_HUBS.map((hub) => (
+                    <option key={hub.code} value={hub.code}>
+                      {hub.name} ({hub.code}) · {hub.currency}
                     </option>
                   ))}
                 </optgroup>
@@ -274,6 +308,65 @@ export function ExplorePage() {
               </span>
             )}
           </div>
+
+          <div
+            data-testid="explore-global-hubs"
+            className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--color-hairline-soft)]"
+          >
+            <span className="text-xs font-semibold text-[var(--color-muted)]">
+              Hub đường dài toàn cầu:
+            </span>
+            {GLOBAL_HUBS.map((hub) => {
+              const isActive = originCode === hub.code;
+              return (
+                <button
+                  key={hub.code}
+                  type="button"
+                  onClick={() => setOriginCode(isActive ? "HAN" : hub.code)}
+                  aria-pressed={isActive}
+                  className={`px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
+                    isActive
+                      ? "border-[#0068b8] bg-[#0068b8] text-white"
+                      : "border-[var(--color-hairline)] bg-white text-[var(--color-ink)] hover:border-[#0068b8]/60"
+                  }`}
+                >
+                  {hub.name} ({hub.code}) · {hub.currency}
+                </button>
+              );
+            })}
+            {selectedGlobalHub && (
+              <span
+                data-testid="explore-active-global-hub-currency"
+                className="ml-auto text-xs font-semibold text-[#0068b8]"
+              >
+                Tiền tệ tham chiếu: {selectedGlobalHub.currency}
+              </span>
+            )}
+          </div>
+
+          {selectedGlobalHubReference && (
+            <div
+              data-testid="explore-global-hub-disclaimer"
+              className="rounded-xl border border-[#0068b8]/25 bg-white px-3.5 py-2.5 text-xs space-y-1"
+            >
+              <div className="font-semibold text-[var(--color-ink)] tabular-nums">
+                Quy đổi tham chiếu {selectedGlobalHubReference.hubName} ({selectedGlobalHubReference.hubCode}) ·{" "}
+                {selectedGlobalHubReference.currency}:{" "}
+                <span className="text-[#0068b8]">
+                  {formatVND(selectedGlobalHubReference.sourceAmountVnd)} ≈{" "}
+                  {selectedGlobalHubReference.formatted}
+                </span>
+              </div>
+              <div className="text-[11px] text-[var(--color-muted)] tabular-nums">
+                Tỷ giá cố định: 1 {selectedGlobalHubReference.currency} ={" "}
+                {selectedGlobalHubReference.rateVndPerUnit.toLocaleString("vi-VN")}₫ · Cập nhật:{" "}
+                <span>{selectedGlobalHubReference.rateAsOf}</span>
+              </div>
+              <p className="text-[11px] text-[var(--color-muted)]">
+                {selectedGlobalHubReference.disclaimer}
+              </p>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--color-ink)] cursor-pointer select-none">
@@ -430,6 +523,12 @@ export function ExplorePage() {
               );
               const webp = getDestinationWebpPath(item.destinationCode);
               const visaBadgeClass = VISA_BADGE_CLASS_BY_TONE[context.visa.tone];
+              const globalHubConversion = selectedGlobalHub
+                ? convertVndToGlobalHubCurrency(
+                    item.lowestEffectivePrice,
+                    selectedGlobalHub.code,
+                  )
+                : null;
               return (
                 <article
                   key={`${item.originCode}-${item.destinationCode}`}
@@ -540,10 +639,20 @@ export function ExplorePage() {
                         <div className="text-xl font-bold text-[var(--color-ink)] tabular-nums">
                           {formatVND(item.lowestEffectivePrice)}
                         </div>
-                        {activeHubCurrency !== "VND" && (
-                          <div className="text-[11px] font-medium text-[#0068b8] tabular-nums">
-                            {formatCurrencyDisplay(item.lowestEffectivePrice, activeHubCurrency).referenceText}
+                        {globalHubConversion ? (
+                          <div
+                            data-testid="explore-global-hub-conversion"
+                            className="text-[11px] font-medium text-[#0068b8] tabular-nums"
+                          >
+                            ≈ {globalHubConversion.formatted} (tham chiếu ·{" "}
+                            {globalHubConversion.rateAsOf.slice(0, 10)})
                           </div>
+                        ) : (
+                          activeHubCurrency !== "VND" && (
+                            <div className="text-[11px] font-medium text-[#0068b8] tabular-nums">
+                              {formatCurrencyDisplay(item.lowestEffectivePrice, activeHubCurrency).referenceText}
+                            </div>
+                          )
                         )}
                         {include20kg && item.baggage20kgAddedVnd > 0 && (
                           <div className="text-[11px] text-[var(--color-muted)]">
