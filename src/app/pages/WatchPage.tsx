@@ -9,7 +9,8 @@ import {
   ExternalLink,
 } from "lucide-react";
 
-import { formatVND } from "../data/deals";
+import { getObservedFares } from "../data/api";
+import { Deal, formatVND } from "../data/deals";
 import {
   deleteWatch,
   getWatches,
@@ -17,6 +18,10 @@ import {
   resumeWatch,
 } from "../data/watchApi";
 import { formatWatchStatusLabel, WatchIntent } from "../domain/watch";
+import {
+  evaluateWatchesAgainstDeals,
+  WatchEvaluationStatus,
+} from "../domain/watchEvaluationView";
 import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
 
@@ -36,16 +41,46 @@ function formatLastChecked(dateString?: string | null): { text: string; isDegrad
   return { text, isDegraded };
 }
 
+function getTargetEvaluationBadge(status: WatchEvaluationStatus): {
+  label: string;
+  className: string;
+} {
+  switch (status) {
+    case "target_met":
+      return {
+        label: "ĐẠT MỤC TIÊU",
+        className: "bg-emerald-100 text-emerald-800 border-emerald-300",
+      };
+    case "above_target":
+      return {
+        label: "CAO HƠN MỤC TIÊU",
+        className: "bg-amber-50 text-amber-800 border-amber-200",
+      };
+    case "no_recent_data":
+      return {
+        label: "CHƯA CÓ DỮ LIỆU MỚI",
+        className: "bg-stone-100 text-stone-600 border-stone-200",
+      };
+  }
+}
+
 export function WatchPage() {
   const [watches, setWatches] = useState<WatchIntent[]>([]);
+  const [observedFares, setObservedFares] = useState<Deal[]>([]);
   const [loading, setLoading] = useState(true);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   async function loadData() {
     setLoading(true);
     try {
-      const list = await getWatches();
+      const [list, observedRes] = await Promise.all([
+        getWatches(),
+        getObservedFares({ page: 1, pageSize: 120, sort: "price_asc" }).catch(() => ({
+          fares: [] as Deal[],
+        })),
+      ]);
       setWatches(list);
+      setObservedFares(observedRes.fares);
     } finally {
       setLoading(false);
     }
@@ -122,41 +157,57 @@ export function WatchPage() {
           </div>
         ) : (
           <div className="space-y-3">
-            {watches.map((watch) => {
-              const meta = formatWatchStatusLabel(watch.status);
-              const checkInfo = formatLastChecked(watch.lastCheckedAt);
-              const isDegraded = checkInfo.isDegraded || watch.status === "degraded";
+            {(() => {
+              const evaluations = evaluateWatchesAgainstDeals(watches, observedFares);
+              return watches.map((watch) => {
+                const meta = formatWatchStatusLabel(watch.status);
+                const checkInfo = formatLastChecked(watch.lastCheckedAt);
+                const isDegraded = checkInfo.isDegraded || watch.status === "degraded";
+                const evaluation = evaluations.get(watch.id);
+                const evalStatus: WatchEvaluationStatus = evaluation?.status ?? "no_recent_data";
+                const evalBadge = getTargetEvaluationBadge(evalStatus);
+                const lowestFare = evaluation?.lowestObservedPriceVnd ?? watch.latestPrice ?? null;
+                const priceDeltaVnd = evaluation?.priceDeltaVnd ?? null;
+                const bestDeal = evaluation?.bestDeal ?? null;
 
-              return (
-                <div
-                  key={watch.id}
-                  className={`p-4 rounded-xl border transition-colors bg-white shadow-sm ${
-                    isDegraded
-                      ? "border-amber-300 bg-amber-50/50"
-                      : "border-stone-200 hover:border-stone-300"
-                  }`}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    {/* Route & Intent Header */}
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-base font-bold text-stone-900">
-                          {watch.originCode} <span className="text-blue-600 font-light">→</span> {watch.destinationCode}
-                        </span>
-                        <span className="text-xs text-stone-500">
-                          ({watch.originName || watch.originCode} - {watch.destinationName || watch.destinationCode})
-                        </span>
+                return (
+                  <div
+                    key={watch.id}
+                    className={`p-4 rounded-xl border transition-colors bg-white shadow-sm ${
+                      isDegraded
+                        ? "border-amber-300 bg-amber-50/50"
+                        : evalStatus === "target_met"
+                        ? "border-emerald-300 hover:border-emerald-400"
+                        : "border-stone-200 hover:border-stone-300"
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      {/* Route & Intent Header */}
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-base font-bold text-stone-900">
+                            {watch.originCode} <span className="text-blue-600 font-light">→</span> {watch.destinationCode}
+                          </span>
+                          <span className="text-xs text-stone-500">
+                            ({watch.originName || watch.originCode} - {watch.destinationName || watch.destinationCode})
+                          </span>
 
-                        <span
-                          className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${
-                            isDegraded
-                              ? "bg-amber-100 text-amber-800 border-amber-300"
-                              : "bg-stone-100 text-stone-700 border-stone-200"
-                          }`}
-                        >
-                          {isDegraded ? "MONITORING DEGRADED" : meta.label}
-                        </span>
-                      </div>
+                          <span
+                            className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${
+                              isDegraded
+                                ? "bg-amber-100 text-amber-800 border-amber-300"
+                                : "bg-stone-100 text-stone-700 border-stone-200"
+                            }`}
+                          >
+                            {isDegraded ? "MONITORING DEGRADED" : meta.label}
+                          </span>
+
+                          <span
+                            className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${evalBadge.className}`}
+                          >
+                            {evalBadge.label}
+                          </span>
+                        </div>
 
                       <div className="text-xs text-stone-600 flex flex-wrap items-center gap-3">
                         <span>
@@ -192,14 +243,29 @@ export function WatchPage() {
                         )}
                       </button>
 
-                      <Link
-                        to={`/deals?destination=${watch.destinationCode}`}
-                        title="Xem các cơ hội hiện có"
-                        className="px-2.5 py-1 rounded-lg border border-stone-300 text-stone-700 hover:text-stone-900 hover:bg-stone-50 transition text-xs flex items-center gap-1"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        <span>Xem vé</span>
-                      </Link>
+                      {bestDeal ? (
+                        <Link
+                          to={`/deals/${bestDeal.id}`}
+                          title="Xem chi tiết vé khớp nhất"
+                          className={`px-2.5 py-1 rounded-lg transition text-xs flex items-center gap-1 font-semibold ${
+                            evalStatus === "target_met"
+                              ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                              : "border border-stone-300 text-stone-700 hover:text-stone-900 hover:bg-stone-50"
+                          }`}
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Xem vé khớp</span>
+                        </Link>
+                      ) : (
+                        <Link
+                          to={`/deals?destination=${watch.destinationCode}`}
+                          title="Xem các cơ hội hiện có"
+                          className="px-2.5 py-1 rounded-lg border border-stone-300 text-stone-700 hover:text-stone-900 hover:bg-stone-50 transition text-xs flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Xem vé</span>
+                        </Link>
+                      )}
 
                       <button
                         type="button"
@@ -226,11 +292,24 @@ export function WatchPage() {
 
                     <div>
                       <span className="text-[10px] uppercase font-bold text-stone-500 tracking-wider">
-                        Giá ghi nhận gần nhất
+                        Giá thấp nhất ghi nhận
                       </span>
                       <p className="font-mono font-bold text-stone-900 mt-0.5">
-                        {watch.latestPrice ? formatVND(watch.latestPrice) : "Đang chờ quét"}
+                        {lowestFare != null ? formatVND(lowestFare) : "Đang chờ quét"}
                       </p>
+                      {priceDeltaVnd != null && (
+                        <p
+                          className={`text-[11px] font-mono mt-0.5 ${
+                            priceDeltaVnd <= 0 ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"
+                          }`}
+                        >
+                          {priceDeltaVnd < 0
+                            ? `Rẻ hơn mục tiêu ${formatVND(Math.abs(priceDeltaVnd))}`
+                            : priceDeltaVnd === 0
+                            ? "Đúng bằng mục tiêu (0₫)"
+                            : `Cao hơn mục tiêu +${formatVND(priceDeltaVnd)}`}
+                        </p>
+                      )}
                     </div>
 
                     <div>
@@ -256,8 +335,9 @@ export function WatchPage() {
                     </div>
                   </div>
                 </div>
-              );
-            })}
+                );
+              });
+            })()}
           </div>
         )}
 
