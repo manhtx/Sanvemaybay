@@ -12,6 +12,8 @@ import {
   Zap,
   ArrowRight,
   Bell,
+  Tag,
+  ExternalLink,
 } from "lucide-react";
 
 import { Deal } from "../data/deals";
@@ -19,9 +21,66 @@ import { getObservedFares, getDeals, getTrackedRoutes } from "../data/api";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
+import {
+  isSourceCitedPromotion,
+  PROMOTION_CATALOG,
+  type SourceCitedPromotion,
+} from "../domain/promotionCatalog";
+import { matchPromotions, type Promotion } from "../domain/promotionMatching";
 import { rankPersonalizedFeed } from "../domain/travelFeed";
 import { DealCard, isQualifiedDiscountForDisplay } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
+
+export interface SourceCitedMatchedPromotion {
+  promotion: SourceCitedPromotion;
+  estimatedSaving: number;
+}
+
+export interface HomeDealPromotionEntry {
+  deal: Deal;
+  matchedPromotions: SourceCitedMatchedPromotion[];
+  bestPromotion: SourceCitedMatchedPromotion | null;
+}
+
+export interface HomePageProps {
+  initialDeals?: Deal[];
+  promotions?: Promotion[];
+  now?: Date;
+}
+
+/**
+ * Matches active, source-cited promotions for a single deal without mutating
+ * Deal Score or any observed fare fields.
+ */
+export function matchSourceCitedPromotionsForDeal(
+  deal: Deal,
+  promotions: Promotion[] = PROMOTION_CATALOG,
+  now: Date = new Date(),
+): SourceCitedMatchedPromotion[] {
+  return matchPromotions(deal, promotions, now).filter(
+    (match): match is SourceCitedMatchedPromotion => isSourceCitedPromotion(match.promotion),
+  );
+}
+
+/**
+ * Attaches eligible source-cited promotions to already-ranked HomePage deals
+ * while keeping deal order and Deal Score strictly independent of promotions.
+ */
+export function enrichHomeDealsWithPromotions(
+  deals: readonly Deal[],
+  promotions: Promotion[] = PROMOTION_CATALOG,
+  now: Date = new Date(),
+): HomeDealPromotionEntry[] {
+  return deals.map((deal) => {
+    const matchedPromotions = matchSourceCitedPromotionsForDeal(deal, promotions, now);
+    return {
+      deal,
+      matchedPromotions,
+      bestPromotion: matchedPromotions[0] ?? null,
+    };
+  });
+}
 
 const categories = [
   { id: "all", label: "Tất cả tuyến", icon: Sparkles },
@@ -32,11 +91,17 @@ const categories = [
   { id: "deep-discount", label: "Giảm ≥ 30%", icon: Zap },
 ];
 
-export function HomePage() {
+export function HomePage({
+  initialDeals,
+  promotions = PROMOTION_CATALOG,
+  now,
+}: HomePageProps = {}) {
   const navigate = useNavigate();
   const preferredCurrency = getPreferredCurrency(getUserPreferences());
-  const [deals, setDeals] = useState<Deal[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [deals, setDeals] = useState<Deal[]>(() =>
+    initialDeals ? rankPersonalizedFeed(initialDeals, getUserPreferences()) : [],
+  );
+  const [isLoading, setIsLoading] = useState(() => initialDeals === undefined);
   const [feedStatus, setFeedStatus] = useState<string>("healthy");
   const [feedAgeMinutes, setFeedAgeMinutes] = useState<number | undefined>(undefined);
   const [activeCategory, setActiveCategory] = useState("all");
@@ -67,6 +132,9 @@ export function HomePage() {
   }, []);
 
   useEffect(() => {
+    if (initialDeals !== undefined) {
+      return;
+    }
     async function loadDeals() {
       const preferences = getUserPreferences();
       try {
@@ -87,7 +155,7 @@ export function HomePage() {
       }
     }
     void loadDeals();
-  }, []);
+  }, [initialDeals]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,6 +187,11 @@ export function HomePage() {
       return true;
     });
   }, [deals, activeCategory]);
+
+  const enrichedDeals = useMemo(
+    () => enrichHomeDealsWithPromotions(filteredDeals, promotions, now),
+    [filteredDeals, promotions, now],
+  );
 
   const qualifiedCount = useMemo(
     () => filteredDeals.filter((d) => isQualifiedDiscountForDisplay(d)).length,
@@ -346,18 +419,81 @@ export function HomePage() {
                 </div>
               ))}
             </div>
-          ) : filteredDeals.length > 0 ? (
+          ) : enrichedDeals.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {filteredDeals.map((deal) => (
-                <DealCard
-                  key={deal.id}
-                  deal={deal}
-                  onWatch={(d) => {
-                    setSelectedWatchDeal(d);
-                    setWatchOpen(true);
-                  }}
-                />
-              ))}
+              {enrichedDeals.map(({ deal, matchedPromotions, bestPromotion }) => {
+                const savingDisplay = bestPromotion
+                  ? formatCurrencyDisplay(bestPromotion.estimatedSaving, preferredCurrency)
+                  : null;
+                const minFareDisplay =
+                  bestPromotion && bestPromotion.promotion.minimumFare > 0
+                    ? formatCurrencyDisplay(bestPromotion.promotion.minimumFare, preferredCurrency)
+                    : null;
+                return (
+                  <div key={deal.id} className="flex flex-col gap-2">
+                    <DealCard
+                      deal={deal}
+                      onWatch={(d) => {
+                        setSelectedWatchDeal(d);
+                        setWatchOpen(true);
+                      }}
+                    />
+                    {bestPromotion && savingDisplay && (
+                      <div
+                        data-testid={`home-deal-promo-badge-${deal.id}`}
+                        className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-950 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2 font-semibold text-sky-900">
+                          <span className="inline-flex items-center gap-1 truncate">
+                            <Tag className="w-3 h-3 text-sky-700 shrink-0" />
+                            <span className="truncate">
+                              {bestPromotion.promotion.provider}
+                              {bestPromotion.promotion.code ? ` · ${bestPromotion.promotion.code}` : ""}
+                            </span>
+                          </span>
+                          <span className="shrink-0 tabular-nums font-bold text-sky-800">
+                            -{savingDisplay.vndFormatted}
+                            {savingDisplay.referenceText && (
+                              <span className="ml-1 font-normal text-[10px] text-sky-800">
+                                ({savingDisplay.referenceText})
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-sky-800">
+                          <span>
+                            Hiệu lực đến{" "}
+                            {new Date(bestPromotion.promotion.validUntil).toLocaleDateString("vi-VN")}
+                          </span>
+                          <span>
+                            ·{" "}
+                            {minFareDisplay
+                              ? `Giá vé tối thiểu ${minFareDisplay.vndFormatted}${minFareDisplay.referenceText ? ` (${minFareDisplay.referenceText})` : ""}`
+                              : "Không yêu cầu giá tối thiểu"}
+                          </span>
+                          {matchedPromotions.length > 1 && (
+                            <span>· +{matchedPromotions.length - 1} ưu đãi khác</span>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-sky-900 leading-snug">
+                          {bestPromotion.promotion.conditions[0]}
+                        </p>
+                        <div>
+                          <a
+                            href={bestPromotion.promotion.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-800 hover:underline"
+                          >
+                            <span>Nguồn: {bestPromotion.promotion.sourceLabel}</span>
+                            <ExternalLink className="w-2.5 h-2.5" />
+                          </a>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div className="text-center py-14 px-4 border border-dashed border-[var(--color-hairline)] rounded-2xl bg-[var(--color-surface-soft)] space-y-3">
