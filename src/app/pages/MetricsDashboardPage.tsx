@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowRight, BarChart3, Clock, Gauge, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, Clock, Download, Gauge, RefreshCw, ShieldCheck } from "lucide-react";
 import { ProductEvent, readLocalProductEvents } from "../lib/analytics";
 import { ObservedFaresCacheEntry, readObservedFaresCache } from "../lib/feedCache";
 import { computeFunnelMetrics } from "../domain/funnelMetrics";
@@ -8,6 +8,12 @@ import { computeDecisionMetrics } from "../domain/decisionMetrics";
 import { computeWebVitalsSummary, WebVitalStatus } from "../domain/webVitalsSummary";
 import { buildProductionHealthView } from "../domain/productionHealthView";
 import { CapabilityName, HealthStatus, RouteFreshnessInfo } from "../domain/productionHealth";
+import {
+  buildB2BIntelligenceReport,
+  formatB2BIntelligenceCsv,
+  formatB2BIntelligenceJson,
+  NON_OTA_INDICATIVE_DISCLAIMER,
+} from "../domain/b2bIntelligenceExport";
 
 const WEB_VITAL_STATUS_BADGE: Record<WebVitalStatus, { label: string; className: string }> = {
   pass: {
@@ -98,7 +104,45 @@ export function MetricsDashboardPage() {
     () => buildProductionHealthView({ observedCache, events }),
     [observedCache, events],
   );
+  const b2bReport = useMemo(
+    () =>
+      buildB2BIntelligenceReport(observedCache?.fares ?? [], {
+        nowIso:
+          observedCache?.latestObservedAt ??
+          (observedCache?.savedAt ? new Date(observedCache.savedAt).toISOString() : undefined),
+      }),
+    [observedCache],
+  );
   const maxStepCount = Math.max(1, ...summary.steps.map((s) => s.count));
+
+  function triggerDownload(filename: string, content: string, mimeType: string) {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function handleExportB2BJson() {
+    triggerDownload(
+      "farely-b2b-route-intelligence.json",
+      formatB2BIntelligenceJson(b2bReport),
+      "application/json;charset=utf-8",
+    );
+  }
+
+  function handleExportB2BCsv() {
+    triggerDownload(
+      "farely-b2b-route-intelligence.csv",
+      formatB2BIntelligenceCsv(b2bReport),
+      "text/csv;charset=utf-8",
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[var(--canvas-bg)] text-[var(--color-ink)] pt-24 pb-20 px-4 sm:px-8 lg:px-12">
@@ -400,6 +444,61 @@ export function MetricsDashboardPage() {
               </div>
             )}
           </div>
+        </section>
+
+        {/* B2B Route Intelligence Export (PII-Free) */}
+        <section
+          aria-label="Xuất dữ liệu B2B Route Intelligence"
+          data-testid="b2b-intelligence-export-section"
+          className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[var(--color-ink)] flex items-center gap-2">
+                <Download className="w-4 h-4 text-[#0068b8]" />
+                <span>Xuất dữ liệu B2B Route Intelligence (Phi PII)</span>
+              </h2>
+              <p className="text-xs text-[var(--color-muted)] mt-1">
+                Tổng hợp theo tuyến bay từ các quan sát giá hiện có:{" "}
+                <strong className="text-[var(--color-ink)] tabular-nums">
+                  {b2bReport.totalRoutes}
+                </strong>{" "}
+                tuyến bay ·{" "}
+                <strong className="text-[var(--color-ink)] tabular-nums">
+                  {b2bReport.totalDealsConsidered}
+                </strong>{" "}
+                mẫu giá hợp lệ (VND, không PII, không hoa hồng).
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="b2b-export-json-btn"
+                onClick={handleExportB2BJson}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[var(--color-hairline)] bg-white hover:bg-stone-50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#0068b8]" />
+                <span>Tải JSON</span>
+              </button>
+              <button
+                type="button"
+                data-testid="b2b-export-csv-btn"
+                onClick={handleExportB2BCsv}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0068b8] hover:bg-[#005596] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Tải CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <p
+            data-testid="b2b-export-disclaimer"
+            className="text-[11px] text-[var(--color-muted)] bg-[var(--color-surface-soft)] rounded-xl p-3 leading-relaxed"
+          >
+            {NON_OTA_INDICATIVE_DISCLAIMER}
+          </p>
         </section>
 
         {/* Top Routes & Recent Events */}
