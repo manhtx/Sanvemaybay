@@ -16,7 +16,7 @@ import {
   dealsToRouteOptions,
   type SelfTransferRiskLevel,
 } from "../domain/searchSelfTransfer";
-import { uniqueOrigins } from "../data/origins";
+import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
 import {
   getPreferredCurrency,
   getUserPreferences,
@@ -27,12 +27,6 @@ import {
 import { DealCard } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
-
-const defaultDepartureCities = [
-  { code: "HAN", name: "Hà Nội (HAN)" },
-  { code: "SGN", name: "TP. Hồ Chí Minh (SGN)" },
-  { code: "DAD", name: "Đà Nẵng (DAD)" },
-];
 
 const destinationEntities = [
   { code: "", label: "Tất cả điểm đến" },
@@ -60,7 +54,7 @@ export function SearchPage() {
   const urlDepart = searchParams.get("departDate") || searchParams.get("departureFrom");
   const urlReturn = searchParams.get("returnDate") || searchParams.get("departureTo");
 
-  const [departureCities, setDepartureCities] = useState(defaultDepartureCities);
+  const [departureCities, setDepartureCities] = useState<OriginOption[]>(() => mergeOriginOptions());
   const [preferredCurrency, setPreferredCurrency] = useState(() =>
     getPreferredCurrency(getUserPreferences()),
   );
@@ -81,6 +75,7 @@ export function SearchPage() {
   const [selectedWatchDeal, setSelectedWatchDeal] = useState<Deal | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     void checkDirectFlightSearchAvailability().then((available) => {
       setDirectSearchAvailable(available);
     });
@@ -91,12 +86,15 @@ export function SearchPage() {
       .catch(() => {
         setObservedPool([]);
       });
-    getTrackedRoutes().then((routes) => {
-      const origins = uniqueOrigins(routes);
-      if (origins.length) {
-        setDepartureCities(origins.map((o) => ({ code: o.code, name: `${o.name} (${o.code})` })));
-      }
-    });
+    getTrackedRoutes()
+      .then((routes) => {
+        if (!cancelled) {
+          setDepartureCities(mergeOriginOptions(routes));
+        }
+      })
+      .catch(() => {
+        // Keep default origin hubs when tracked routes fail to load
+      });
     loadRemoteUserPreferences().then((remote) => {
       if (!remote) return;
       if (remote.preferredCurrency) setPreferredCurrency(getPreferredCurrency(remote));
@@ -108,6 +106,9 @@ export function SearchPage() {
       if (!urlReturn && remote.departureTo) setDepartureTo(remote.departureTo);
       saveUserPreferences(remote);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [urlFrom, urlDepart, urlReturn]);
 
   useEffect(() => {
@@ -263,7 +264,7 @@ export function SearchPage() {
               >
                 {departureCities.map((city) => (
                   <option key={city.code} value={city.code}>
-                    {city.name}
+                    {formatOriginLabel(city)}
                   </option>
                 ))}
               </select>

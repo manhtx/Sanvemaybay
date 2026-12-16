@@ -24,6 +24,7 @@ import {
 } from "../domain/watchEvaluationView";
 import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
+import { getUserPreferences } from "../lib/preferences";
 import { MINIMUM_USER_AGE, PRIVACY_POLICY_PATH, TERMS_OF_SERVICE_PATH, validateExplicitConsent } from "../domain/consentPolicy";
 
 function formatLastChecked(dateString?: string | null): { text: string; isDegraded: boolean } {
@@ -391,7 +392,7 @@ export function WatchPage() {
           isOpen={isCreateOpen}
           onClose={() => setIsCreateOpen(false)}
           onSuccess={() => loadData()}
-          initialOrigin="HAN"
+          initialOrigin={getUserPreferences().homeAirport || "HAN"}
           initialDestination="BKK"
           sourceContext="watch_page"
         />
