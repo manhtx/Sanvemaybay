@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router";
 import {
   Plane,
@@ -14,6 +14,9 @@ import {
   CheckCircle2,
   Luggage,
   Sparkles,
+  Calculator,
+  RotateCcw,
+  Info,
 } from "lucide-react";
 import { getDealById, getPriceHistory, getObservedFares, getFareObservations, formatFreshnessAgeVi } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
@@ -34,6 +37,38 @@ import { buildComparableCohort } from "../domain/opportunityCohort";
 import { createTravelIntent, selectRouteBest, type RouteOffer } from "../../domain/farely";
 import { matchPromotions } from "../domain/promotionMatching";
 import { PROMOTION_CATALOG, isSourceCitedPromotion } from "../domain/promotionCatalog";
+import {
+  calculateTripBudget,
+  inferTripNights,
+  type TripBudgetAssumptionsInput,
+  type TripBudgetEpistemic,
+} from "../domain/tripBudget";
+
+function getBudgetEpistemicBadge(epistemic: TripBudgetEpistemic): { label: string; className: string } {
+  switch (epistemic) {
+    case "OBSERVED_FLIGHT":
+      return {
+        label: "Quan sát thực tế",
+        className: "bg-sky-50 text-[#0068b8] border-sky-200",
+      };
+    case "USER_ADJUSTED":
+      return {
+        label: "Bạn tự chỉnh",
+        className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      };
+    case "UNKNOWN":
+      return {
+        label: "Chưa rõ",
+        className: "bg-amber-50 text-amber-800 border-amber-200",
+      };
+    case "ASSUMED_REFERENCE":
+    default:
+      return {
+        label: "Giả định tham chiếu",
+        className: "bg-stone-100 text-stone-700 border-stone-200",
+      };
+  }
+}
 
 const PriceHistoryChart = React.lazy(async () => ({
   default: (await import("../components/PriceHistoryChart")).PriceHistoryChart,
@@ -54,6 +89,22 @@ export function DealDetailPage() {
     stops: number;
   } | null>(null);
   const [vnComparableFare, setVnComparableFare] = useState<number | null>(null);
+  const [budgetNights, setBudgetNights] = useState<number>(3);
+  const [budgetTravelers, setBudgetTravelers] = useState<number>(1);
+  const [budgetAssumptions, setBudgetAssumptions] = useState<TripBudgetAssumptionsInput>({});
+
+  const tripBudget = useMemo(() => {
+    if (!deal) return null;
+    const isDomestic = deal.tripType === "domestic" || (deal.region === "domestic" && deal.country === "Việt Nam");
+    return calculateTripBudget({
+      flightFareVnd: deal.price,
+      destinationCode: deal.toCode,
+      isDomestic,
+      nights: budgetNights,
+      travelers: budgetTravelers,
+      assumptions: budgetAssumptions,
+    });
+  }, [deal, budgetNights, budgetTravelers, budgetAssumptions]);
 
   useEffect(() => {
     async function loadDeal() {
@@ -61,6 +112,8 @@ export function DealDetailPage() {
       const data = await getDealById(id);
       if (data) {
         setDeal(data);
+        setBudgetNights(inferTripNights(data.departDate, data.returnDate, 3));
+        setBudgetAssumptions({});
         const viewMeta = {
           opportunity_id: data.id,
           route: `${data.fromCode}-${data.toCode}`,
@@ -518,6 +571,299 @@ export function DealDetailPage() {
             <div className="py-6 border-b border-[#ebebeb]">
               <HiddenCostAnalyzer deal={deal} vietnamAirlinesComparableFare={vnComparableFare} />
             </div>
+
+            {/* Interactive N-Night Total Trip Budget Estimator */}
+            {tripBudget && (
+              <div className="py-6 border-b border-[#ebebeb]" data-testid="trip-budget-estimator">
+                <div className="bg-white border border-stone-200 rounded-xl p-5 shadow-xs space-y-5">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 bg-sky-50 text-[#0068b8] rounded-lg flex items-center justify-center shrink-0">
+                        <Calculator className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-stone-900 font-bold text-sm">
+                          Dự toán tổng ngân sách chuyến đi ({tripBudget.nights} đêm · {tripBudget.days} ngày)
+                        </h3>
+                        <p className="text-stone-500 text-xs">
+                          Tách bạch giá vé máy bay quan sát và giả định chi phí tại {tripBudget.reference.labelVi}
+                        </p>
+                      </div>
+                    </div>
+
+                    {Object.keys(budgetAssumptions).length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setBudgetAssumptions({})}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Khôi phục tham chiếu</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Observed Flight Fact Banner (read-only) */}
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#0369a1]">Giá vé máy bay quan sát</span>
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-white text-[#0068b8] border-sky-200">
+                          Quan sát thực tế
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#0284c7] mt-0.5">
+                        Dữ liệu vé của chặng {deal.fromCode} → {deal.toCode} ({tripBudget.travelers} khách), không bị thay đổi bởi giả định điểm đến.
+                      </p>
+                    </div>
+                    <div className="text-base font-bold text-[#0369a1] tabular-nums">
+                      {tripBudget.observedFlightTotalVnd !== null
+                        ? formatVND(tripBudget.observedFlightTotalVnd)
+                        : "Chưa rõ"}
+                    </div>
+                  </div>
+
+                  {/* Interactive Controls: Nights, Travelers, and Editable Destination Assumptions */}
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="rounded-xl border border-stone-200 p-3 bg-stone-50/60">
+                        <label htmlFor="budget-nights-input" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                          Số đêm lưu trú (N đêm)
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setBudgetNights((n) => Math.max(1, n - 1))}
+                            className="w-8 h-8 rounded-lg border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-100"
+                            aria-label="Giảm số đêm"
+                          >
+                            -
+                          </button>
+                          <input
+                            id="budget-nights-input"
+                            type="number"
+                            min={1}
+                            max={60}
+                            value={budgetNights}
+                            onChange={(e) => {
+                              const parsed = Number.parseInt(e.target.value, 10);
+                              if (Number.isFinite(parsed)) {
+                                setBudgetNights(Math.max(1, Math.min(60, parsed)));
+                              }
+                            }}
+                            className="w-full text-center rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-sm font-bold text-stone-900 tabular-nums"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setBudgetNights((n) => Math.min(60, n + 1))}
+                            className="w-8 h-8 rounded-lg border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-100"
+                            aria-label="Tăng số đêm"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-stone-200 p-3 bg-stone-50/60">
+                        <label htmlFor="budget-travelers-input" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                          Số hành khách
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setBudgetTravelers((t) => Math.max(1, t - 1))}
+                            className="w-8 h-8 rounded-lg border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-100"
+                            aria-label="Giảm số khách"
+                          >
+                            -
+                          </button>
+                          <input
+                            id="budget-travelers-input"
+                            type="number"
+                            min={1}
+                            max={20}
+                            value={budgetTravelers}
+                            onChange={(e) => {
+                              const parsed = Number.parseInt(e.target.value, 10);
+                              if (Number.isFinite(parsed)) {
+                                setBudgetTravelers(Math.max(1, Math.min(20, parsed)));
+                              }
+                            }}
+                            className="w-full text-center rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-sm font-bold text-stone-900 tabular-nums"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setBudgetTravelers((t) => Math.min(20, t + 1))}
+                            className="w-8 h-8 rounded-lg border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-100"
+                            aria-label="Tăng số khách"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {(
+                        [
+                          {
+                            key: "accommodationPerNightVnd",
+                            label: "Lưu trú / đêm (VND)",
+                            value:
+                              "accommodationPerNightVnd" in budgetAssumptions
+                                ? budgetAssumptions.accommodationPerNightVnd
+                                : tripBudget.reference.accommodationPerNightVnd,
+                          },
+                          {
+                            key: "dailyMealsAndTransportVnd",
+                            label: "Ăn uống & đi lại / ngày (VND)",
+                            value:
+                              "dailyMealsAndTransportVnd" in budgetAssumptions
+                                ? budgetAssumptions.dailyMealsAndTransportVnd
+                                : tripBudget.reference.dailyMealsAndTransportVnd,
+                          },
+                          {
+                            key: "visaOrEntryFeeVnd",
+                            label: "Visa / nhập cảnh / khách (VND)",
+                            value:
+                              "visaOrEntryFeeVnd" in budgetAssumptions
+                                ? budgetAssumptions.visaOrEntryFeeVnd
+                                : tripBudget.reference.visaOrEntryFeeVnd,
+                          },
+                          {
+                            key: "travelInsurancePerTripVnd",
+                            label: "Bảo hiểm / khách (VND)",
+                            value:
+                              "travelInsurancePerTripVnd" in budgetAssumptions
+                                ? budgetAssumptions.travelInsurancePerTripVnd
+                                : tripBudget.reference.travelInsurancePerTripVnd,
+                          },
+                        ] as const
+                      ).map((field) => (
+                        <div key={field.key} className="rounded-xl border border-stone-200 p-3 bg-white">
+                          <label
+                            htmlFor={`budget-${field.key}`}
+                            className="block text-[11px] font-semibold text-stone-600 mb-1"
+                          >
+                            {field.label}
+                          </label>
+                          <input
+                            id={`budget-${field.key}`}
+                            type="number"
+                            min={0}
+                            step={50000}
+                            value={field.value ?? ""}
+                            placeholder="Chưa rõ — tự nhập"
+                            onChange={(e) => {
+                              const raw = e.target.value.trim();
+                              if (raw === "") {
+                                setBudgetAssumptions((prev) => ({ ...prev, [field.key]: null }));
+                                return;
+                              }
+                              const parsed = Number(raw);
+                              if (Number.isFinite(parsed) && parsed >= 0) {
+                                setBudgetAssumptions((prev) => ({ ...prev, [field.key]: Math.round(parsed) }));
+                              }
+                            }}
+                            className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm font-semibold text-stone-900 tabular-nums placeholder:text-amber-700 placeholder:font-normal"
+                          />
+                        </div>
+                      ))}
+
+                      <div className="rounded-xl border border-stone-200 p-3 bg-white">
+                        <label
+                          htmlFor="budget-contingencyPercent"
+                          className="block text-[11px] font-semibold text-stone-600 mb-1"
+                        >
+                          Dự phòng phát sinh (%)
+                        </label>
+                        <input
+                          id="budget-contingencyPercent"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={tripBudget.contingencyPercent}
+                          onChange={(e) => {
+                            const parsed = Number(e.target.value);
+                            if (Number.isFinite(parsed) && parsed >= 0) {
+                              setBudgetAssumptions((prev) => ({
+                                ...prev,
+                                contingencyPercent: Math.min(100, parsed),
+                              }));
+                            }
+                          }}
+                          className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm font-semibold text-stone-900 tabular-nums"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Itemized Breakdown */}
+                  <div className="rounded-xl border border-stone-200 divide-y divide-stone-100 overflow-hidden">
+                    {tripBudget.items.map((item) => {
+                      const badge = getBudgetEpistemicBadge(item.epistemic);
+                      return (
+                        <div
+                          key={item.category}
+                          className={`px-4 py-3 flex items-center justify-between gap-3 text-sm ${
+                            item.isFlightFact ? "bg-sky-50/40" : "bg-white"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-stone-900">{item.labelVi}</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${badge.className}`}>
+                                {badge.label}
+                              </span>
+                            </div>
+                            <p className="text-xs text-stone-500 mt-0.5">{item.detailVi}</p>
+                          </div>
+                          <div className="font-bold text-stone-900 tabular-nums shrink-0">
+                            {item.amountVnd !== null ? formatVND(item.amountVnd) : (
+                              <span className="text-amber-700 font-semibold">Chưa rõ</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Totals Summary */}
+                  <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 space-y-2 text-sm">
+                    <div className="flex justify-between text-stone-700">
+                      <span>Vé máy bay quan sát</span>
+                      <span className="font-semibold tabular-nums">
+                        {tripBudget.observedFlightTotalVnd !== null ? formatVND(tripBudget.observedFlightTotalVnd) : "Chưa rõ"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-stone-700">
+                      <span>Chi phí giả định tại điểm đến ({tripBudget.nights} đêm)</span>
+                      <span className="font-semibold tabular-nums">
+                        {tripBudget.estimatedDestinationTotalVnd !== null ? formatVND(tripBudget.estimatedDestinationTotalVnd) : "Chưa rõ"}
+                      </span>
+                    </div>
+                    <div className="pt-2 border-t border-stone-200 flex justify-between items-baseline text-base font-bold text-stone-900">
+                      <span>Tổng ngân sách ước tính ({tripBudget.nights} đêm)</span>
+                      <span className="text-[#0068b8] tabular-nums">
+                        {tripBudget.estimatedTotalTripBudgetVnd !== null
+                          ? formatVND(tripBudget.estimatedTotalTripBudgetVnd)
+                          : "Chưa đủ dữ liệu"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Epistemic Note */}
+                  <div className="flex items-start gap-2 text-xs text-stone-600 leading-relaxed">
+                    <Info className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p>{tripBudget.reference.assumptionNoteVi}</p>
+                      <p className="mt-1 text-stone-500">{tripBudget.epistemicDisclaimerVi}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Price History Chart */}
             <div className="py-6 border-b border-[#ebebeb]">
