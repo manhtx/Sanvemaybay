@@ -6,8 +6,12 @@ export function TermsPage() {
       <article className="mx-auto max-w-3xl rounded-[14px] border border-[#dddddd] bg-white p-6 sm:p-10 shadow-sm">
         <p className="text-xs font-bold uppercase tracking-wider text-[#0084e6] font-mono">Điều khoản dịch vụ</p>
         <h1 className="mt-2 text-2xl sm:text-3xl font-bold text-[#222222]">Điều khoản sử dụng Farely</h1>
-        <p className="mt-2 text-xs text-[#6a6a6a]">Cập nhật ngày 05/10/2026</p>
+        <p className="mt-2 text-xs text-[#6a6a6a]">Cập nhật ngày 16/12/2026</p>
         <div className="mt-8 space-y-6 text-sm leading-relaxed text-[#3f3f3f]">
+          <section>
+            <h2 className="text-base font-bold text-[#222222]">Độ tuổi tối thiểu & năng lực hành vi</h2>
+            <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">Dịch vụ Farely chỉ dành cho người dùng từ 16 tuổi trở lên (16+) và có đầy đủ năng lực hành vi dân sự theo quy định pháp luật hiện hành (hoặc có sự đồng ý hợp lệ của người đại diện theo pháp luật nếu pháp luật địa phương yêu cầu). Khi tạo tài khoản hoặc đăng ký nhận cảnh báo giá, bạn xác nhận mình đáp ứng điều kiện độ tuổi tối thiểu này.</p>
+          </section>
           <section>
             <h2 className="text-base font-bold text-[#222222]">Phạm vi dịch vụ</h2>
             <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">Farely giúp khám phá, theo dõi và so sánh dữ liệu giá chuyến bay có nguồn gốc rõ ràng. Sản phẩm không phải là hãng hàng không, đại lý bán vé hay đơn vị thanh toán trực tiếp.</p>

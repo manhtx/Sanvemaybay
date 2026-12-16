@@ -24,6 +24,7 @@ import {
 } from "../domain/watchEvaluationView";
 import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
+import { MINIMUM_USER_AGE, PRIVACY_POLICY_PATH, TERMS_OF_SERVICE_PATH, validateExplicitConsent } from "../domain/consentPolicy";
 
 function formatLastChecked(dateString?: string | null): { text: string; isDegraded: boolean } {
   if (!dateString) {
@@ -69,6 +70,8 @@ export function WatchPage() {
   const [observedFares, setObservedFares] = useState<Deal[]>([]);
   const [loading, setLoading] = useState(true);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
 
   async function loadData() {
     setLoading(true);
@@ -107,6 +110,16 @@ export function WatchPage() {
     }
   }
 
+  function handleOpenCreateWatch() {
+    const err = validateExplicitConsent(consentAccepted, "watch");
+    if (err) {
+      setConsentError(err);
+      return;
+    }
+    setConsentError(null);
+    setIsCreateOpen(true);
+  }
+
   return (
     <main className="min-h-screen bg-[var(--canvas-bg)] text-stone-900 pt-24 pb-20 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto space-y-6">
@@ -125,13 +138,45 @@ export function WatchPage() {
           <div>
             <button
               type="button"
-              onClick={() => setIsCreateOpen(true)}
+              onClick={handleOpenCreateWatch}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0084e6] hover:bg-[#006ec4] text-xs font-semibold text-white transition shadow-xs cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Tạo theo dõi mới</span>
             </button>
           </div>
+        </div>
+
+        {/* Explicit consent control for watch creation */}
+        <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-xs space-y-2">
+          <label htmlFor="watch-consent" className="flex items-start gap-2.5 cursor-pointer text-xs sm:text-sm text-stone-700 leading-relaxed">
+            <input
+              id="watch-consent"
+              type="checkbox"
+              checked={consentAccepted}
+              onChange={(e) => {
+                setConsentAccepted(e.target.checked);
+                if (e.target.checked) setConsentError(null);
+              }}
+              className="mt-1 h-4 w-4 rounded border-stone-300 text-[#0084e6] focus:ring-[#0084e6] shrink-0"
+            />
+            <span>
+              Tôi xác nhận mình từ {MINIMUM_USER_AGE} tuổi trở lên, đồng ý để Farely xử lý thông tin theo dõi giá và chấp thuận{" "}
+              <Link to={PRIVACY_POLICY_PATH} className="text-[#0084e6] hover:underline font-medium">
+                Chính sách quyền riêng tư
+              </Link>{" "}
+              cùng{" "}
+              <Link to={TERMS_OF_SERVICE_PATH} className="text-[#0084e6] hover:underline font-medium">
+                Điều khoản sử dụng
+              </Link>
+              .
+            </span>
+          </label>
+          {consentError && (
+            <p role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              {consentError}
+            </p>
+          )}
         </div>
 
         {/* Monitoring Ledger List */}

@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { PASSWORD_MAX_LENGTH, safeAuthError, SIGN_UP_PASSWORD_MIN_LENGTH, validateAuthCredentials } from "../domain/authPolicy";
+import { MINIMUM_USER_AGE, PRIVACY_POLICY_PATH, TERMS_OF_SERVICE_PATH, validateExplicitConsent } from "../domain/consentPolicy";
 import { DataRightsPanel } from "../components/DataRightsPanel";
 import { PreferencesPanel } from "../components/PreferencesPanel";
 
@@ -12,6 +13,7 @@ export function AuthPage() {
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [mode, setMode] = useState<AuthMode>("sign-in");
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [signedIn, setSignedIn] = useState(false);
@@ -78,6 +80,14 @@ export function AuthPage() {
     if (validationError) {
       setError(validationError);
       return;
+    }
+
+    if (mode === "sign-up") {
+      const consentError = validateExplicitConsent(consentAccepted, "sign-up");
+      if (consentError) {
+        setError(consentError);
+        return;
+      }
     }
 
     const result = mode === "sign-in"
@@ -242,9 +252,33 @@ export function AuthPage() {
                 </div>
 
                 {mode === "sign-up" && (
-                  <p className="text-xs text-[#6a6a6a]">
-                    Mật khẩu yêu cầu ít nhất {SIGN_UP_PASSWORD_MIN_LENGTH} ký tự.
-                  </p>
+                  <>
+                    <p className="text-xs text-[#6a6a6a]">
+                      Mật khẩu yêu cầu ít nhất {SIGN_UP_PASSWORD_MIN_LENGTH} ký tự.
+                    </p>
+                    <div className="rounded-lg border border-[#dddddd] bg-[#f7f7f7] p-3">
+                      <label htmlFor="auth-signup-consent" className="flex items-start gap-2.5 cursor-pointer text-xs text-[#3f3f3f] leading-relaxed">
+                        <input
+                          id="auth-signup-consent"
+                          type="checkbox"
+                          checked={consentAccepted}
+                          onChange={(e) => setConsentAccepted(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-[#cccccc] text-[#0084e6] focus:ring-[#0084e6] shrink-0"
+                        />
+                        <span>
+                          Tôi xác nhận mình từ {MINIMUM_USER_AGE} tuổi trở lên, đã đọc và đồng ý với{" "}
+                          <Link to={PRIVACY_POLICY_PATH} className="text-[#0084e6] hover:underline font-medium">
+                            Chính sách quyền riêng tư
+                          </Link>{" "}
+                          và{" "}
+                          <Link to={TERMS_OF_SERVICE_PATH} className="text-[#0084e6] hover:underline font-medium">
+                            Điều khoản sử dụng
+                          </Link>
+                          .
+                        </span>
+                      </label>
+                    </div>
+                  </>
                 )}
               </>
             )}
@@ -279,6 +313,7 @@ export function AuthPage() {
                   type="button"
                   onClick={() => {
                     setMode("sign-up");
+                    setConsentAccepted(false);
                     setError("");
                     setMessage("");
                   }}
@@ -293,6 +328,7 @@ export function AuthPage() {
                   type="button"
                   onClick={() => {
                     setMode("sign-in");
+                    setConsentAccepted(false);
                     setError("");
                     setMessage("");
                   }}
@@ -307,6 +343,7 @@ export function AuthPage() {
                   type="button"
                   onClick={() => {
                     setMode("sign-in");
+                    setConsentAccepted(false);
                     setError("");
                     setMessage("");
                   }}

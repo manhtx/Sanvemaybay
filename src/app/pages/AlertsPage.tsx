@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bell, Send, Mail, Zap, CheckCircle, Globe, TrendingDown, Clock, Shield } from "lucide-react";
 import { toast, Toaster } from "sonner";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { formatVND } from "../data/deals";
 import { createAlerts, getTrackedRoutes, TrackedRoute } from "../data/api";
 import { getUserPreferences, loadRemoteUserPreferences, saveRemoteUserPreferences, saveUserPreferences } from "../lib/preferences";
 import { trackProductEvent } from "../lib/analytics";
 import { TurnstileWidget } from "../components/TurnstileWidget";
+import { MINIMUM_USER_AGE, PRIVACY_POLICY_PATH, TERMS_OF_SERVICE_PATH, validateExplicitConsent } from "../domain/consentPolicy";
 
 const discountLevels = [
   { value: 20, label: "Từ -20%" },
@@ -38,6 +39,7 @@ export function AlertsPage() {
   const [dateTo, setDateTo] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileReset, setTurnstileReset] = useState(0);
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "";
 
   useEffect(() => {
@@ -132,6 +134,11 @@ export function AlertsPage() {
     }
     if (!turnstileSiteKey || !turnstileToken) {
       toast.error("Vui lòng hoàn tất bước xác minh chống spam");
+      return;
+    }
+    const consentError = validateExplicitConsent(consentAccepted, "alert");
+    if (consentError) {
+      toast.error(consentError);
       return;
     }
 
@@ -445,6 +452,29 @@ export function AlertsPage() {
                   Dịch vụ xác minh chống spam chưa được cấu hình. Tạm thời chưa thể tạo cảnh báo.
                 </p>
               )}
+
+              <div className="rounded-[14px] border border-[#dddddd] bg-white p-4 shadow-sm">
+                <label htmlFor="alerts-consent" className="flex items-start gap-2.5 cursor-pointer text-xs sm:text-sm text-[#3f3f3f] leading-relaxed">
+                  <input
+                    id="alerts-consent"
+                    type="checkbox"
+                    checked={consentAccepted}
+                    onChange={(e) => setConsentAccepted(e.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-[#cccccc] text-[#0084e6] focus:ring-[#0084e6] shrink-0"
+                  />
+                  <span>
+                    Tôi xác nhận mình từ {MINIMUM_USER_AGE} tuổi trở lên, đồng ý nhận thông báo cảnh báo giá qua kênh đã chọn và chấp thuận{" "}
+                    <Link to={PRIVACY_POLICY_PATH} className="text-[#0084e6] hover:underline font-medium">
+                      Chính sách quyền riêng tư
+                    </Link>{" "}
+                    cùng{" "}
+                    <Link to={TERMS_OF_SERVICE_PATH} className="text-[#0084e6] hover:underline font-medium">
+                      Điều khoản sử dụng
+                    </Link>
+                    .
+                  </span>
+                </label>
+              </div>
 
               {/* Submit */}
               <button
