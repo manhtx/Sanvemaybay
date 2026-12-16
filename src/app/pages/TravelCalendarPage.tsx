@@ -12,13 +12,16 @@ import {
   Wallet,
 } from "lucide-react";
 import { getDeals, getObservedFares } from "../data/api";
-import { Deal, formatVND } from "../data/deals";
+import { Deal } from "../data/deals";
 import { formatOriginLabel } from "../data/origins";
+import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
   buildTravelCalendar,
   ConfidenceTier,
 } from "../domain/travelCalendar";
 import { trackProductEvent } from "../lib/analytics";
+import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 
 const BUDGET_OPTIONS = [
   { value: 0, label: "Không giới hạn ngân sách" },
@@ -61,6 +64,7 @@ export function TravelCalendarPage() {
   const [maxBudget, setMaxBudget] = useState<number>(0);
   const [include20kg, setInclude20kg] = useState(false);
   const [onlyConfident, setOnlyConfident] = useState(false);
+  const preferredCurrency = getPreferredCurrency(getUserPreferences());
 
   useEffect(() => {
     let cancelled = false;
@@ -129,6 +133,14 @@ export function TravelCalendarPage() {
                 ` · Đã lọc ${calendar.summary.staleExcludedCount} giá quá hạn`}
             </span>
           </div>
+          {preferredCurrency !== "VND" && (
+            <p
+              data-testid="travel-calendar-currency-disclaimer"
+              className="text-xs text-[var(--color-muted)] leading-relaxed"
+            >
+              {REFERENCE_RATE_DISCLAIMER}
+            </p>
+          )}
         </section>
 
         {/* Filters */}
@@ -258,9 +270,21 @@ export function TravelCalendarPage() {
                         </div>
 
                         <div className="space-y-1">
-                          <div className="text-2xl font-bold text-[var(--color-primary)]">
-                            {formatVND(win.lowestEffectivePrice)}
-                          </div>
+                          {(() => {
+                            const priceDisplay = formatCurrencyDisplay(win.lowestEffectivePrice, preferredCurrency);
+                            return (
+                              <>
+                                <div className="text-2xl font-bold text-[var(--color-primary)] tabular-nums">
+                                  {priceDisplay.vndFormatted}
+                                </div>
+                                {priceDisplay.referenceText && (
+                                  <div className="text-xs text-[var(--color-muted)] tabular-nums">
+                                    {priceDisplay.referenceText}
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
                           <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-muted)]">
                             <span>Điểm cơ hội: {win.dealStrengthScore}/100</span>
                             <span>{formatFreshness(win.freshnessHours)}</span>
@@ -324,9 +348,21 @@ export function TravelCalendarPage() {
                       {item.hasObservedFares && item.bestDeal && item.lowestEffectivePrice !== null ? (
                         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-100">
                           <div>
-                            <div className="text-lg font-bold text-[var(--color-primary)]">
-                              Từ {formatVND(item.lowestEffectivePrice)}
-                            </div>
+                            {(() => {
+                              const holidayDisplay = formatCurrencyDisplay(item.lowestEffectivePrice, preferredCurrency);
+                              return (
+                                <>
+                                  <div className="text-lg font-bold text-[var(--color-primary)] tabular-nums">
+                                    Từ {holidayDisplay.vndFormatted}
+                                  </div>
+                                  {holidayDisplay.referenceText && (
+                                    <div className="text-[11px] text-[var(--color-muted)] tabular-nums">
+                                      {holidayDisplay.referenceText}
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
                             <div className="text-xs text-[var(--color-muted)]">
                               {item.bestDeal.fromCode} → {item.bestDeal.to} ({item.bestDeal.toCode}) · {item.fareCount} giá quan sát
                             </div>
@@ -380,22 +416,38 @@ export function TravelCalendarPage() {
                         className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 space-y-4"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <h3 className="text-lg font-bold text-[var(--color-ink)]">
-                              {month.monthLabelVi}
-                            </h3>
-                            <p className="text-xs text-[var(--color-muted)]">
-                              {month.fareCount} quan sát · {month.destinationCount} điểm đến · Trung vị {formatVND(month.medianEffectivePrice)}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badge.className}`}>
-                              {badge.label} ({month.confidenceScore}/100)
-                            </span>
-                            <span className="text-base font-bold text-[var(--color-primary)]">
-                              Thấp nhất {formatVND(month.lowestEffectivePrice)}
-                            </span>
-                          </div>
+                          {(() => {
+                            const medianDisplay = formatCurrencyDisplay(month.medianEffectivePrice, preferredCurrency);
+                            const lowestDisplay = formatCurrencyDisplay(month.lowestEffectivePrice, preferredCurrency);
+                            return (
+                              <>
+                                <div>
+                                  <h3 className="text-lg font-bold text-[var(--color-ink)]">
+                                    {month.monthLabelVi}
+                                  </h3>
+                                  <p className="text-xs text-[var(--color-muted)] tabular-nums">
+                                    {month.fareCount} quan sát · {month.destinationCount} điểm đến · Trung vị {medianDisplay.vndFormatted}
+                                    {medianDisplay.referenceText && ` (${medianDisplay.referenceText})`}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badge.className}`}>
+                                    {badge.label} ({month.confidenceScore}/100)
+                                  </span>
+                                  <span className="text-right">
+                                    <span className="block text-base font-bold text-[var(--color-primary)] tabular-nums">
+                                      Thấp nhất {lowestDisplay.vndFormatted}
+                                    </span>
+                                    {lowestDisplay.referenceText && (
+                                      <span className="block text-[11px] text-[var(--color-muted)] tabular-nums">
+                                        {lowestDisplay.referenceText}
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
+                              </>
+                            );
+                          })()}
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -413,9 +465,21 @@ export function TravelCalendarPage() {
                                     {dest.hasDirectFlight ? "Có bay thẳng" : "Có nối chuyến"} · {dest.fareCount} mẫu
                                   </div>
                                 </div>
-                                <div className="text-sm font-bold text-[var(--color-primary)]">
-                                  {formatVND(dest.lowestEffectivePrice)}
-                                </div>
+                                {(() => {
+                                  const destDisplay = formatCurrencyDisplay(dest.lowestEffectivePrice, preferredCurrency);
+                                  return (
+                                    <div className="text-right tabular-nums">
+                                      <div className="text-sm font-bold text-[var(--color-primary)]">
+                                        {destDisplay.vndFormatted}
+                                      </div>
+                                      {destDisplay.referenceText && (
+                                        <div className="text-[11px] text-[var(--color-muted)]">
+                                          {destDisplay.referenceText}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </div>
 
                               <div className="flex items-center gap-2">

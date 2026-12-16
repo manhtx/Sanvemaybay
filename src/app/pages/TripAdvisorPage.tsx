@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { getDeals } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
+import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
   estimateHotelIntelligence,
   NON_LIVE_HOTEL_DISCLOSURE_VI,
@@ -24,7 +26,7 @@ import {
 } from "../domain/hotelIntelligence";
 import { buildTripAdvice, TripAdvice } from "../domain/tripAdvisor";
 import type { TripBudgetEpistemic } from "../domain/tripBudget";
-import { getUserPreferences } from "../lib/preferences";
+import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 import {
   listSavedTripPlans,
   removeSavedTripPlan,
@@ -63,6 +65,8 @@ export function TripAdvisorPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [origin, setOrigin] = useState(() => getUserPreferences().homeAirport);
   const [budget, setBudget] = useState(() => getUserPreferences().budget);
+  const preferredCurrency = getPreferredCurrency(getUserPreferences());
+  const budgetDisplay = formatCurrencyDisplay(budget, preferredCurrency);
   const [days, setDays] = useState(4);
   const [travelers, setTravelers] = useState(1);
   const [seasonOverride, setSeasonOverride] = useState<"auto" | HotelSeason>("auto");
@@ -188,6 +192,11 @@ export function TripAdvisorPage() {
               onChange={(event) => setBudget(Number(event.target.value))}
               className="mt-1.5 w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
             />
+            {budgetDisplay.referenceText && (
+              <span className="mt-1 block text-[11px] font-normal text-stone-500 tabular-nums">
+                {budgetDisplay.referenceText}
+              </span>
+            )}
           </label>
 
           <label className="text-xs font-semibold text-stone-700">
@@ -289,7 +298,9 @@ export function TripAdvisorPage() {
             </p>
           ) : (
             <ul className="divide-y divide-stone-100">
-              {savedPlans.map((plan) => (
+              {savedPlans.map((plan) => {
+                const planBudgetDisplay = formatCurrencyDisplay(plan.budget, preferredCurrency);
+                return (
                 <li
                   key={plan.id}
                   className="py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
@@ -297,7 +308,12 @@ export function TripAdvisorPage() {
                   <div className="text-xs text-stone-700">
                     <span className="font-bold text-stone-900">{plan.origin}</span>
                     {" · "}
-                    <span className="font-semibold text-emerald-700">{formatVND(plan.budget)}</span>
+                    <span className="font-semibold text-emerald-700">{planBudgetDisplay.vndFormatted}</span>
+                    {planBudgetDisplay.referenceText && (
+                      <span className="ml-1 text-[11px] text-stone-500 tabular-nums">
+                        ({planBudgetDisplay.referenceText})
+                      </span>
+                    )}
                     {" · "}
                     <span>{plan.days} ngày</span>
                     {" · "}
@@ -324,7 +340,8 @@ export function TripAdvisorPage() {
                     </button>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </section>
@@ -347,7 +364,14 @@ export function TripAdvisorPage() {
 
         <div className="mb-6 flex items-start gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
           <Info className="h-4 w-4 shrink-0 text-sky-700 mt-0.5" />
-          <p>{NON_LIVE_HOTEL_DISCLOSURE_VI}</p>
+          <div className="space-y-1">
+            <p>{NON_LIVE_HOTEL_DISCLOSURE_VI}</p>
+            {preferredCurrency !== "VND" && (
+              <p data-testid="trip-advisor-currency-disclaimer" className="text-sky-800">
+                {REFERENCE_RATE_DISCLAIMER}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -394,24 +418,48 @@ export function TripAdvisorPage() {
                 <p className="text-stone-600 text-xs mt-3 leading-relaxed">{item.reason}</p>
 
                 <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-stone-50 border border-stone-200 p-3 text-xs">
-                  <div>
-                    <span className="block text-stone-500">Vé quan sát</span>
-                    <strong className="text-emerald-700 font-bold">
-                      {formatVND(item.observedFlightTotalVnd)}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="block text-stone-500">Chi phí điểm đến</span>
-                    <strong className="text-sky-700 font-bold">
-                      {formatVND(item.assumedDestinationTotalVnd)}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="block text-stone-500">Tổng ước tính</span>
-                    <strong className="text-stone-900 font-extrabold">
-                      {formatVND(item.estimatedTripBudget)}
-                    </strong>
-                  </div>
+                  {(() => {
+                    const flightDisplay = formatCurrencyDisplay(item.observedFlightTotalVnd, preferredCurrency);
+                    const destDisplay = formatCurrencyDisplay(item.assumedDestinationTotalVnd, preferredCurrency);
+                    const totalDisplay = formatCurrencyDisplay(item.estimatedTripBudget, preferredCurrency);
+                    return (
+                      <>
+                        <div>
+                          <span className="block text-stone-500">Vé quan sát</span>
+                          <strong className="text-emerald-700 font-bold tabular-nums">
+                            {flightDisplay.vndFormatted}
+                          </strong>
+                          {flightDisplay.referenceText && (
+                            <span className="block text-[11px] text-stone-500 tabular-nums">
+                              {flightDisplay.referenceText}
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="block text-stone-500">Chi phí điểm đến</span>
+                          <strong className="text-sky-700 font-bold tabular-nums">
+                            {destDisplay.vndFormatted}
+                          </strong>
+                          {destDisplay.referenceText && (
+                            <span className="block text-[11px] text-stone-500 tabular-nums">
+                              {destDisplay.referenceText}
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="block text-stone-500">Tổng ước tính</span>
+                          <strong className="text-stone-900 font-extrabold tabular-nums">
+                            {totalDisplay.vndFormatted}
+                          </strong>
+                          {totalDisplay.referenceText && (
+                            <span className="block text-[11px] text-stone-500 tabular-nums">
+                              {totalDisplay.referenceText}
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div className="mt-4">
@@ -437,8 +485,24 @@ export function TripAdvisorPage() {
                             </div>
                             <p className="text-[11px] text-stone-500 truncate">{lineItem.detailVi}</p>
                           </div>
-                          <span className="shrink-0 font-bold text-stone-900">
-                            {lineItem.amountVnd !== null ? formatVND(lineItem.amountVnd) : "Chưa rõ"}
+                          <span className="shrink-0 text-right font-bold text-stone-900 tabular-nums">
+                            {lineItem.amountVnd !== null ? (
+                              (() => {
+                                const lineDisplay = formatCurrencyDisplay(lineItem.amountVnd, preferredCurrency);
+                                return (
+                                  <>
+                                    <span>{lineDisplay.vndFormatted}</span>
+                                    {lineDisplay.referenceText && (
+                                      <span className="block text-[10px] font-normal text-stone-500">
+                                        {lineDisplay.referenceText}
+                                      </span>
+                                    )}
+                                  </>
+                                );
+                              })()
+                            ) : (
+                              "Chưa rõ"
+                            )}
                           </span>
                         </li>
                       );
@@ -463,23 +527,41 @@ export function TripAdvisorPage() {
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
-                    {hotelIntel.tiers.map((tier) => (
+                    {hotelIntel.tiers.map((tier) => {
+                      const nightlyDisplay = formatCurrencyDisplay(tier.adjustedNightlyVnd, preferredCurrency);
+                      const stayAmount =
+                        tier.tier === "overnight_transit"
+                          ? tier.singleTransitNightVnd
+                          : tier.totalForNightsVnd;
+                      const stayDisplay = formatCurrencyDisplay(stayAmount, preferredCurrency);
+                      return (
                       <div
                         key={tier.tier}
                         className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs"
                       >
                         <div className="font-semibold text-stone-800">{tier.labelVi}</div>
-                        <div className="mt-0.5 font-bold text-stone-900">
-                          {formatVND(tier.adjustedNightlyVnd)}
+                        <div className="mt-0.5 font-bold text-stone-900 tabular-nums">
+                          {nightlyDisplay.vndFormatted}
                           <span className="font-normal text-stone-500">/đêm/phòng</span>
+                          {nightlyDisplay.referenceText && (
+                            <span className="block text-[10px] font-normal text-stone-500">
+                              {nightlyDisplay.referenceText}
+                            </span>
+                          )}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-stone-600">
+                        <div className="mt-0.5 text-[11px] text-stone-600 tabular-nums">
                           {tier.tier === "overnight_transit"
-                            ? `1 đêm quá cảnh: ${formatVND(tier.singleTransitNightVnd)}`
-                            : `Tổng ${hotelIntel.nights} đêm: ${formatVND(tier.totalForNightsVnd)}`}
+                            ? `1 đêm quá cảnh: ${stayDisplay.vndFormatted}`
+                            : `Tổng ${hotelIntel.nights} đêm: ${stayDisplay.vndFormatted}`}
+                          {stayDisplay.referenceText && (
+                            <span className="block text-[10px] text-stone-500">
+                              {stayDisplay.referenceText}
+                            </span>
+                          )}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <div
@@ -508,10 +590,20 @@ export function TripAdvisorPage() {
               </div>
 
               <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between gap-3">
-                <div className="text-xs text-stone-600">
-                  Còn lại:{" "}
-                  <strong className="text-emerald-700">{formatVND(item.budgetRemaining)}</strong>
-                </div>
+                {(() => {
+                  const remainingDisplay = formatCurrencyDisplay(item.budgetRemaining, preferredCurrency);
+                  return (
+                    <div className="text-xs text-stone-600 tabular-nums">
+                      Còn lại:{" "}
+                      <strong className="text-emerald-700">{remainingDisplay.vndFormatted}</strong>
+                      {remainingDisplay.referenceText && (
+                        <span className="ml-1 text-[11px] text-stone-500">
+                          ({remainingDisplay.referenceText})
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                 <Link
                   to={`/deals/${item.deal.id}`}
                   className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-stone-700"

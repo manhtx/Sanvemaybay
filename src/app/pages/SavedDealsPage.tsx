@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Bookmark, Compass, Trash2 } from "lucide-react";
-import { Deal, formatVND } from "../data/deals";
+import { Deal } from "../data/deals";
 import { getObservedFares } from "../data/api";
+import { REFERENCE_RATE_DISCLAIMER, type SupportedCurrency } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
+import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 import {
   syncSavedWithRemote,
   mutateBookmarkOptimistic,
@@ -32,11 +35,13 @@ function formatSavedPlanDate(savedAt: string): string {
 export interface SavedTripPlansSectionProps {
   plans: SavedTripPlan[];
   onDeletePlan: (id: string) => void;
+  preferredCurrency?: SupportedCurrency;
 }
 
 export function SavedTripPlansSection({
   plans,
   onDeletePlan,
+  preferredCurrency = getPreferredCurrency(getUserPreferences()),
 }: SavedTripPlansSectionProps) {
   return (
     <section
@@ -82,7 +87,9 @@ export function SavedTripPlansSection({
         </div>
       ) : (
         <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {plans.map((plan) => (
+          {plans.map((plan) => {
+            const budgetDisplay = formatCurrencyDisplay(plan.budget, preferredCurrency);
+            return (
             <li
               key={plan.id}
               data-testid={`saved-trip-plan-${plan.id}`}
@@ -98,7 +105,12 @@ export function SavedTripPlansSection({
                   </span>
                 </div>
                 <p className="text-sm font-bold tabular-nums text-[var(--color-primary)]">
-                  Ngân sách: {formatVND(plan.budget)}
+                  Ngân sách: {budgetDisplay.vndFormatted}
+                  {budgetDisplay.referenceText && (
+                    <span className="block text-[11px] font-normal text-[var(--color-muted)]">
+                      {budgetDisplay.referenceText}
+                    </span>
+                  )}
                 </p>
                 <p className="text-xs text-[var(--color-muted)]">
                   {plan.days} ngày · {plan.travelers} khách
@@ -126,7 +138,8 @@ export function SavedTripPlansSection({
                 </button>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>
@@ -138,6 +151,7 @@ export function SavedDealsPage() {
   const [savedPlans, setSavedPlans] = useState<SavedTripPlan[]>(() => listSavedTripPlans());
   const [loading, setLoading] = useState(true);
   const [selectedWatchDeal, setSelectedWatchDeal] = useState<Deal | null>(null);
+  const preferredCurrency = getPreferredCurrency(getUserPreferences());
 
   async function loadSavedData() {
     setLoading(true);
@@ -313,6 +327,7 @@ export function SavedDealsPage() {
                 <DealCard
                   key={item.opportunityId}
                   deal={item.deal}
+                  preferredCurrency={preferredCurrency}
                   onWatch={(d) => setSelectedWatchDeal(d)}
                   savedMeta={{
                     ...item.savedMeta,
@@ -340,7 +355,17 @@ export function SavedDealsPage() {
         <SavedTripPlansSection
           plans={savedPlans}
           onDeletePlan={handleDeleteTripPlan}
+          preferredCurrency={preferredCurrency}
         />
+
+        {preferredCurrency !== "VND" && (items.length > 0 || savedPlans.length > 0) && (
+          <p
+            data-testid="saved-deals-currency-disclaimer"
+            className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+          >
+            {REFERENCE_RATE_DISCLAIMER}
+          </p>
+        )}
       </div>
 
       {selectedWatchDeal && (
