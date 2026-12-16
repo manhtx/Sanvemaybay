@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Bookmark } from "lucide-react";
-import { Deal } from "../data/deals";
+import { Bookmark, Compass, Trash2 } from "lucide-react";
+import { Deal, formatVND } from "../data/deals";
 import { getObservedFares } from "../data/api";
 import {
   syncSavedWithRemote,
   mutateBookmarkOptimistic,
   SavedOpportunityRecord,
 } from "../lib/bookmarks";
+import {
+  listSavedTripPlans,
+  removeSavedTripPlan,
+  type SavedTripPlan,
+} from "../lib/savedTripPlans";
 import { DealCard, SavedCardMeta } from "../components/DealCard";
 import { SavedComparisonPanel } from "../components/SavedComparisonPanel";
 import { WatchModal } from "../components/WatchModal";
@@ -18,8 +23,119 @@ interface SavedCardEntry {
   savedMeta: Omit<SavedCardMeta, "onRemove">;
 }
 
+function formatSavedPlanDate(savedAt: string): string {
+  const parsed = Date.parse(savedAt);
+  if (Number.isNaN(parsed)) return savedAt;
+  return new Date(parsed).toLocaleDateString("vi-VN");
+}
+
+export interface SavedTripPlansSectionProps {
+  plans: SavedTripPlan[];
+  onDeletePlan: (id: string) => void;
+}
+
+export function SavedTripPlansSection({
+  plans,
+  onDeletePlan,
+}: SavedTripPlansSectionProps) {
+  return (
+    <section
+      aria-label="Kế hoạch hành trình đã lưu"
+      data-testid="saved-trip-plans-section"
+      className="rounded-[var(--radius-md)] border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-5 sm:p-6 space-y-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--color-hairline-soft)]">
+        <div>
+          <h2 className="text-lg font-bold text-[var(--color-ink)] inline-flex items-center gap-2">
+            <Compass className="w-5 h-5 text-[var(--color-primary)]" />
+            Kế hoạch hành trình đã lưu
+          </h2>
+          <p className="text-xs text-[var(--color-muted)] mt-1">
+            Xem lại các cấu hình ngân sách đã lưu từ Cố vấn hành trình hoặc quay lại để tinh chỉnh thêm.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-semibold tabular-nums text-[var(--color-muted)]">
+            {plans.length} kế hoạch
+          </span>
+          <Link
+            to="/advisor"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[36px] rounded-full border border-[var(--color-hairline)] bg-[var(--color-canvas)] hover:bg-[var(--color-surface-soft)] text-xs font-semibold text-[var(--color-ink)] transition"
+          >
+            <Compass className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+            Mở Cố vấn
+          </Link>
+        </div>
+      </div>
+
+      {plans.length === 0 ? (
+        <div className="py-6 text-center space-y-3">
+          <p className="text-sm text-[var(--color-muted)]">
+            Chưa có kế hoạch ngân sách nào được lưu từ Cố vấn hành trình.
+          </p>
+          <Link
+            to="/advisor"
+            className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] text-white font-semibold text-xs transition shadow-xs"
+          >
+            Lập kế hoạch trên Cố vấn
+          </Link>
+        </div>
+      ) : (
+        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {plans.map((plan) => (
+            <li
+              key={plan.id}
+              data-testid={`saved-trip-plan-${plan.id}`}
+              className="rounded-[var(--radius-md)] border border-[var(--color-hairline-soft)] bg-[var(--color-canvas)] p-4 flex flex-col justify-between gap-3"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                    {plan.name ?? `Khởi hành từ ${plan.origin}`}
+                  </h3>
+                  <span className="shrink-0 rounded-full border border-[var(--color-hairline)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted)]">
+                    {plan.origin}
+                  </span>
+                </div>
+                <p className="text-sm font-bold tabular-nums text-[var(--color-primary)]">
+                  Ngân sách: {formatVND(plan.budget)}
+                </p>
+                <p className="text-xs text-[var(--color-muted)]">
+                  {plan.days} ngày · {plan.travelers} khách
+                </p>
+                <p className="text-[11px] text-[var(--color-muted)]">
+                  Lưu ngày {formatSavedPlanDate(plan.savedAt)}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--color-hairline-soft)]">
+                <Link
+                  to="/advisor"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:underline"
+                >
+                  Tiếp tục trên Cố vấn
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => onDeletePlan(plan.id)}
+                  aria-label={`Xóa kế hoạch ${plan.name ?? plan.origin}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Xóa
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function SavedDealsPage() {
   const [items, setItems] = useState<SavedCardEntry[]>([]);
+  const [savedPlans, setSavedPlans] = useState<SavedTripPlan[]>(() => listSavedTripPlans());
   const [loading, setLoading] = useState(true);
   const [selectedWatchDeal, setSelectedWatchDeal] = useState<Deal | null>(null);
 
@@ -162,6 +278,10 @@ export function SavedDealsPage() {
     }
   };
 
+  const handleDeleteTripPlan = (planId: string) => {
+    setSavedPlans(removeSavedTripPlan(planId));
+  };
+
   return (
     <main className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-ink)] pt-8 pb-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
@@ -216,6 +336,11 @@ export function SavedDealsPage() {
             </Link>
           </div>
         )}
+
+        <SavedTripPlansSection
+          plans={savedPlans}
+          onDeletePlan={handleDeleteTripPlan}
+        />
       </div>
 
       {selectedWatchDeal && (
