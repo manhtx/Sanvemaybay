@@ -58,7 +58,7 @@ import {
   type HotelSeason,
   type TransitHotelStatus,
 } from "../domain/hotelIntelligence";
-import { convertFromVnd, type SupportedCurrency } from "../domain/currency";
+import { convertFromVnd, REFERENCE_RATE_DISCLAIMER, type SupportedCurrency } from "../domain/currency";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 
 function getVisaStatusBadge(status: VisaEntryStatus): { label: string; className: string } {
@@ -1445,6 +1445,15 @@ export function DealDetailPage({ initialDeal = null }: DealDetailPageProps) {
             Nguyên tắc Farely: Giá vé máy bay biến động theo từng đợt mở bán của hãng hàng không. Bấm &quot;Kiểm tra giá hiện tại&quot; để xác minh tình trạng chỗ và giá thực tế trực tiếp với đơn vị bán trước khi tiến hành thanh toán.
           </div>
         </section>
+
+        {preferredCurrency !== "VND" && (
+          <p
+            data-testid="deal-detail-currency-disclaimer"
+            className="mt-6 text-[11px] text-[#6a6a6a] leading-relaxed"
+          >
+            {REFERENCE_RATE_DISCLAIMER}
+          </p>
+        )}
 
       </div>
 

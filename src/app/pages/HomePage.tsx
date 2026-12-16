@@ -17,7 +17,8 @@ import {
 import { Deal } from "../data/deals";
 import { getObservedFares, getDeals, getTrackedRoutes } from "../data/api";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
-import { getUserPreferences } from "../lib/preferences";
+import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { rankPersonalizedFeed } from "../domain/travelFeed";
 import { DealCard, isQualifiedDiscountForDisplay } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
@@ -33,6 +34,7 @@ const categories = [
 
 export function HomePage() {
   const navigate = useNavigate();
+  const preferredCurrency = getPreferredCurrency(getUserPreferences());
   const [deals, setDeals] = useState<Deal[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [feedStatus, setFeedStatus] = useState<string>("healthy");
@@ -379,6 +381,15 @@ export function HomePage() {
                 </button>
               </div>
             </div>
+          )}
+
+          {preferredCurrency !== "VND" && (
+            <p
+              data-testid="home-currency-disclaimer"
+              className="mt-6 text-[11px] text-[var(--color-muted)] leading-relaxed"
+            >
+              {REFERENCE_RATE_DISCLAIMER}
+            </p>
           )}
         </div>
       </section>
