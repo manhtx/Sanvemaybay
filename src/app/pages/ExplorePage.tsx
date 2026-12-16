@@ -9,10 +9,17 @@ import {
   joinRankedDestinationsWithContext,
   VisaBadgeTone,
 } from "../domain/exploreDestinationContext";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
   buildOriginMonthCheapestMatrix,
   buildRollingMonthOptions,
 } from "../domain/exploreWindows";
+import {
+  buildExploreOriginOptions,
+  getRegionalHubByCode,
+  REGIONAL_ORIGIN_HUBS,
+  resolveHubCurrency,
+} from "../domain/regionalHubs";
 import { trackProductEvent } from "../lib/analytics";
 
 const VISA_BADGE_CLASS_BY_TONE: Record<VisaBadgeTone, string> = {
@@ -86,6 +93,23 @@ export function ExplorePage() {
   }, [originCode, departMonth, maxBudget, include20kg]);
 
   const monthOptions = useMemo(() => buildRollingMonthOptions(), []);
+  const allOriginOptions = useMemo(() => buildExploreOriginOptions(ORIGIN_OPTIONS), []);
+  const domesticOriginOptions = useMemo(
+    () => allOriginOptions.filter((opt) => !opt.isRegional),
+    [allOriginOptions],
+  );
+  const regionalOriginOptions = useMemo(
+    () => allOriginOptions.filter((opt) => opt.isRegional),
+    [allOriginOptions],
+  );
+  const selectedRegionalHub = useMemo(
+    () => getRegionalHubByCode(originCode),
+    [originCode],
+  );
+  const activeHubCurrency = useMemo(
+    () => resolveHubCurrency(originCode),
+    [originCode],
+  );
 
   const ranked = useMemo(
     () =>
@@ -148,11 +172,20 @@ export function ExplorePage() {
                 onChange={(e) => setOriginCode(e.target.value)}
                 className="w-full min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm font-semibold"
               >
-                {ORIGIN_OPTIONS.map((o) => (
-                  <option key={o.code} value={o.code}>
-                    {o.label}
-                  </option>
-                ))}
+                <optgroup label="Việt Nam">
+                  {domesticOriginOptions.map((o) => (
+                    <option key={o.code} value={o.code}>
+                      {o.label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Châu Á - Thái Bình Dương (Hub khu vực)">
+                  {regionalOriginOptions.map((o) => (
+                    <option key={o.code} value={o.code}>
+                      {o.label}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
 
@@ -205,6 +238,41 @@ export function ExplorePage() {
                 className="w-full min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm"
               />
             </div>
+          </div>
+
+          <div
+            data-testid="explore-regional-hubs"
+            className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--color-hairline-soft)]"
+          >
+            <span className="text-xs font-semibold text-[var(--color-muted)]">
+              Hub khu vực Châu Á - Thái Bình Dương:
+            </span>
+            {REGIONAL_ORIGIN_HUBS.map((hub) => {
+              const isActive = originCode === hub.code;
+              return (
+                <button
+                  key={hub.code}
+                  type="button"
+                  onClick={() => setOriginCode(isActive ? "HAN" : hub.code)}
+                  aria-pressed={isActive}
+                  className={`px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
+                    isActive
+                      ? "border-[#0068b8] bg-[#0068b8] text-white"
+                      : "border-[var(--color-hairline)] bg-white text-[var(--color-ink)] hover:border-[#0068b8]/60"
+                  }`}
+                >
+                  {hub.name} ({hub.code}) · {hub.currency}
+                </button>
+              );
+            })}
+            {selectedRegionalHub && (
+              <span
+                data-testid="explore-active-hub-currency"
+                className="ml-auto text-xs font-semibold text-[#0068b8]"
+              >
+                Tiền tệ tham chiếu: {activeHubCurrency}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -472,6 +540,11 @@ export function ExplorePage() {
                         <div className="text-xl font-bold text-[var(--color-ink)] tabular-nums">
                           {formatVND(item.lowestEffectivePrice)}
                         </div>
+                        {activeHubCurrency !== "VND" && (
+                          <div className="text-[11px] font-medium text-[#0068b8] tabular-nums">
+                            {formatCurrencyDisplay(item.lowestEffectivePrice, activeHubCurrency).referenceText}
+                          </div>
+                        )}
                         {include20kg && item.baggage20kgAddedVnd > 0 && (
                           <div className="text-[11px] text-[var(--color-muted)]">
                             (Vé gốc {formatVND(item.lowestBasePrice)} + 20kg {formatVND(item.baggage20kgAddedVnd)})
