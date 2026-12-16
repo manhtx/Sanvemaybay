@@ -1,13 +1,19 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router";
-import { Bell, Filter, LoaderCircle, Search } from "lucide-react";
+import { AlertTriangle, Bell, Clock, Filter, LoaderCircle, Search, ShieldAlert } from "lucide-react";
 import { formatVND, Deal } from "../data/deals";
 import {
   checkDirectFlightSearchAvailability,
+  getDeals,
   getTrackedRoutes,
   searchDealsWithStatus,
   SearchStatus,
 } from "../data/api";
+import {
+  buildSelfTransferItineraries,
+  dealsToRouteOptions,
+  type SelfTransferRiskLevel,
+} from "../domain/searchSelfTransfer";
 import { uniqueOrigins } from "../data/origins";
 import {
   getUserPreferences,
@@ -60,6 +66,8 @@ export function SearchPage() {
   const [departureFrom, setDepartureFrom] = useState(() => urlDepart || getUserPreferences().departureFrom || "");
   const [departureTo, setDepartureTo] = useState(() => urlReturn || getUserPreferences().departureTo || "");
   const [results, setResults] = useState<Deal[]>([]);
+  const [observedPool, setObservedPool] = useState<Deal[]>([]);
+  const [confirmedSelfTransferIds, setConfirmedSelfTransferIds] = useState<Record<string, boolean>>({});
   const [searchStatus, setSearchStatus] = useState<SearchStatus>("healthy");
   const [directSearchAvailable, setDirectSearchAvailable] = useState<boolean>(false);
   const [isScanning, setIsScanning] = useState(false);
@@ -70,6 +78,13 @@ export function SearchPage() {
     void checkDirectFlightSearchAvailability().then((available) => {
       setDirectSearchAvailable(available);
     });
+    void getDeals()
+      .then((pool) => {
+        setObservedPool(pool);
+      })
+      .catch(() => {
+        setObservedPool([]);
+      });
     getTrackedRoutes().then((routes) => {
       const origins = uniqueOrigins(routes);
       if (origins.length) {
@@ -139,6 +154,52 @@ export function SearchPage() {
     const found = destinationEntities.find((e) => e.code === destination);
     return found ? found.label : destination;
   }, [destination]);
+
+  const selfTransferItineraries = useMemo(() => {
+    if (maxStops === 0) return [];
+    const seenIds = new Set<string>();
+    const combinedDeals: Deal[] = [];
+    for (const deal of [...results, ...observedPool]) {
+      if (!seenIds.has(deal.id)) {
+        seenIds.add(deal.id);
+        combinedDeals.push(deal);
+      }
+    }
+    const normalizedDest = destination.trim().toUpperCase();
+    const destinationCode = /^[A-Z]{3}$/.test(normalizedDest) ? normalizedDest : undefined;
+    return buildSelfTransferItineraries(dealsToRouteOptions(combinedDeals), {
+      origin: fromCity,
+      destination: destinationCode,
+      maxBudget: budget,
+      minimumBufferMinutes: 120,
+    });
+  }, [results, observedPool, fromCity, destination, budget, maxStops]);
+
+  const riskBadgeStyle = (risk: SelfTransferRiskLevel): { label: string; className: string } => {
+    switch (risk) {
+      case "low":
+        return {
+          label: "Rủi ro thấp",
+          className: "bg-emerald-50 text-emerald-800 border-emerald-300",
+        };
+      case "medium":
+        return {
+          label: "Rủi ro trung bình",
+          className: "bg-amber-50 text-amber-900 border-amber-300",
+        };
+      case "high":
+        return {
+          label: "Rủi ro cao",
+          className: "bg-red-50 text-red-900 border-red-300",
+        };
+    }
+  };
+
+  const formatDurationLabel = (minutes: number): string => {
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+  };
 
   return (
     <main className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-ink)] pt-8 pb-20">
@@ -401,6 +462,127 @@ export function SearchPage() {
               />
             ))}
           </div>
+        )}
+
+        {/* Self-Transfer Route Combinations (>= 120-minute buffer with explicit risk disclosures) */}
+        {selfTransferItineraries.length > 0 && (
+          <section
+            data-testid="self-transfer-section"
+            className="rounded-[var(--radius-md)] border border-amber-300 bg-amber-50/40 p-4 sm:p-5 space-y-4"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 uppercase tracking-wider">
+                  <ShieldAlert className="w-4 h-4 text-amber-700" />
+                  <span>Gợi ý ghép chặng tự nối chuyến (Self-transfer ≥ 120 phút)</span>
+                </div>
+                <p className="text-xs text-[var(--color-muted)] mt-1">
+                  Các tổ hợp tách vé từ những chặng bay đã quan sát với thời gian nối chuyến tối thiểu 120 phút. Hãng bay không tự động bảo vệ chặng kế tiếp.
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-amber-900 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-full">
+                {selfTransferItineraries.length} tổ hợp
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {selfTransferItineraries.map((item) => {
+                const badge = riskBadgeStyle(item.riskLevel);
+                const isConfirmed = Boolean(confirmedSelfTransferIds[item.id]);
+                return (
+                  <article
+                    key={item.id}
+                    data-testid="self-transfer-card"
+                    className="rounded-xl border border-[var(--color-hairline)] bg-white p-4 space-y-3 shadow-xs"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-bold text-[var(--color-ink)]">
+                          {item.origin} → {item.hub} → {item.destination}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-[var(--color-muted)]">
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Nối chuyến {item.connectionMinutes} phút</span>
+                          </span>
+                          <span>·</span>
+                          <span>Tổng thời gian bay {formatDurationLabel(item.totalDurationMinutes)}</span>
+                        </div>
+                      </div>
+
+                      <div className="text-right">
+                        <div className="tabular-nums text-base font-bold text-[var(--color-ink)]">
+                          {formatVND(item.totalCost)}
+                        </div>
+                        <span
+                          data-testid="self-transfer-risk-badge"
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold mt-1 ${badge.className}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      <span
+                        data-testid="separate-ticket-warning"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-900"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>Tách vé (Self-transfer): {item.separateTicketWarning}</span>
+                      </span>
+
+                      {item.airportChange && (
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-red-50 border border-red-300 text-[11px] font-semibold text-red-900">
+                          Phải đổi sân bay
+                        </span>
+                      )}
+
+                      {item.requiresVisaTransit && (
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-red-50 border border-red-300 text-[11px] font-semibold text-red-900">
+                          Cần kiểm tra visa transit
+                        </span>
+                      )}
+                    </div>
+
+                    {item.riskReasons.length > 0 && (
+                      <ul className="list-disc list-inside text-xs text-[var(--color-muted)] space-y-0.5">
+                        {item.riskReasons.map((reason) => (
+                          <li key={reason}>{reason}</li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {item.requiresUserConfirmation && (
+                      <div
+                        data-testid="risk-confirmation-gate"
+                        className="pt-2 border-t border-[var(--color-hairline-soft)]"
+                      >
+                        <label className="inline-flex items-start gap-2 text-xs text-[var(--color-ink)] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            data-testid="confirm-self-transfer-checkbox"
+                            checked={isConfirmed}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setConfirmedSelfTransferIds((prev) => ({
+                                ...prev,
+                                [item.id]: checked,
+                              }));
+                            }}
+                            className="mt-0.5 rounded border-[var(--color-hairline)]"
+                          />
+                          <span>
+                            Tôi hiểu đây là hành trình tách vé tự nối chuyến và tự chịu trách nhiệm nếu trễ chặng kế tiếp.
+                          </span>
+                        </label>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
         )}
       </div>
 
