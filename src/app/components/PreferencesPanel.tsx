@@ -1,5 +1,13 @@
 import { FormEvent, useEffect, useState } from "react";
 import {
+  CURRENCY_OPTIONS,
+  REFERENCE_RATE_AS_OF,
+  convertFromVnd,
+  normalizeCurrency,
+  type SupportedCurrency,
+} from "../domain/currency";
+import {
+  getPreferredCurrency,
   getUserPreferences,
   loadRemoteUserPreferences,
   normalizePreferences,
@@ -8,6 +16,8 @@ import {
   type UserPreferences,
 } from "../lib/preferences";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
+
+export const PREFERRED_CURRENCY_OPTIONS = CURRENCY_OPTIONS;
 
 export const HOME_AIRPORT_OPTIONS = [
   { code: "HAN", label: "HAN — Hà Nội" },
@@ -86,6 +96,9 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
   const [maxStops, setMaxStops] = useState(initial.maxStops);
   const [favoriteRegions, setFavoriteRegions] = useState<string[]>(initial.favoriteRegions);
   const [allowSelfTransfer, setAllowSelfTransfer] = useState(initial.allowSelfTransfer);
+  const [preferredCurrency, setPreferredCurrency] = useState<SupportedCurrency>(() =>
+    getPreferredCurrency(initial),
+  );
   const [sessionAuthenticated, setSessionAuthenticated] = useState(Boolean(signedIn));
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
@@ -105,12 +118,16 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
     let active = true;
     void loadRemoteUserPreferences().then((remote) => {
       if (!active || !remote) return;
-      const synced = saveUserPreferences(remote);
+      const synced = saveUserPreferences({
+        ...remote,
+        preferredCurrency: remote.preferredCurrency ?? getPreferredCurrency(getUserPreferences()),
+      });
       setHomeAirport(synced.homeAirport);
       setBudgetInput(String(synced.budget));
       setMaxStops(synced.maxStops);
       setFavoriteRegions(synced.favoriteRegions);
       setAllowSelfTransfer(synced.allowSelfTransfer);
+      setPreferredCurrency(getPreferredCurrency(synced));
     });
     return () => {
       active = false;
@@ -130,6 +147,7 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
         maxStops,
         favoriteRegions,
         allowSelfTransfer,
+        preferredCurrency,
       },
       sessionAuthenticated,
     );
@@ -139,6 +157,7 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
     setMaxStops(preferences.maxStops);
     setFavoriteRegions(preferences.favoriteRegions);
     setAllowSelfTransfer(preferences.allowSelfTransfer);
+    setPreferredCurrency(getPreferredCurrency(preferences));
 
     if (sessionAuthenticated) {
       setStatus(
@@ -216,8 +235,39 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
           {Number.isFinite(Number(budgetInput)) && Number(budgetInput) > 0 && (
             <p className="mt-1 text-xs text-[#6a6a6a]">
               Trần ngân sách: {Number(budgetInput).toLocaleString("vi-VN")} đ
+              {preferredCurrency !== "VND" && (
+                <span>
+                  {" "}
+                  (≈ {convertFromVnd(Number(budgetInput), preferredCurrency).formatted} tham chiếu)
+                </span>
+              )}
             </p>
           )}
+        </div>
+
+        <div>
+          <label
+            htmlFor="pref-currency"
+            className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
+          >
+            Đơn vị tiền tệ tham chiếu
+          </label>
+          <select
+            id="pref-currency"
+            aria-label="Đơn vị tiền tệ tham chiếu"
+            value={preferredCurrency}
+            onChange={(event) => setPreferredCurrency(normalizeCurrency(event.target.value))}
+            className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
+          >
+            {PREFERRED_CURRENCY_OPTIONS.map((option) => (
+              <option key={option.code} value={option.code}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-[#6a6a6a]">
+            Giá gốc luôn tính theo VND; ngoại tệ hiển thị theo tỷ giá tham chiếu cố định ({REFERENCE_RATE_AS_OF.slice(0, 10)}).
+          </p>
         </div>
 
         <div>

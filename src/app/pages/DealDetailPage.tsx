@@ -51,6 +51,8 @@ import {
   type ConnectionType,
   type VisaEntryStatus,
 } from "../domain/visaRequirements";
+import { convertFromVnd, type SupportedCurrency } from "../domain/currency";
+import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 
 function getVisaStatusBadge(status: VisaEntryStatus): { label: string; className: string } {
   switch (status) {
@@ -128,6 +130,16 @@ export function DealDetailPage() {
   const [budgetTravelers, setBudgetTravelers] = useState<number>(1);
   const [budgetAssumptions, setBudgetAssumptions] = useState<TripBudgetAssumptionsInput>({});
   const [connectionTypeOverride, setConnectionTypeOverride] = useState<ConnectionType | null>(null);
+  const [preferredCurrency] = useState<SupportedCurrency>(() =>
+    getPreferredCurrency(getUserPreferences()),
+  );
+
+  const convertedDealPrice = useMemo(() => {
+    if (!deal || preferredCurrency === "VND" || !Number.isFinite(deal.price) || deal.price <= 0) {
+      return null;
+    }
+    return convertFromVnd(deal.price, preferredCurrency);
+  }, [deal, preferredCurrency]);
 
   const tripBudget = useMemo(() => {
     if (!deal) return null;
@@ -1083,18 +1095,28 @@ export function DealDetailPage() {
             <div className="rounded-[14px] border border-[#dddddd] shadow-[0_6px_20px_rgba(0,0,0,0.08)] p-6 bg-white space-y-6">
 
               {/* Card Header: Price per person */}
-              <div className="flex items-baseline justify-between border-b border-[#ebebeb] pb-4">
-                <div>
-                  <span className="text-2xl font-bold text-[#222222] tabular-nums">
-                    {formatVND(deal.price)}
-                  </span>
-                  <span className="text-sm text-[#6a6a6a]"> / khách</span>
+              <div className="border-b border-[#ebebeb] pb-4">
+                <div className="flex items-baseline justify-between">
+                  <div>
+                    <span className="text-2xl font-bold text-[#222222] tabular-nums">
+                      {formatVND(deal.price)}
+                    </span>
+                    <span className="text-sm text-[#6a6a6a]"> / khách</span>
+                  </div>
+                  {cohort.isDiscounted && (
+                    <span className="text-xs font-bold text-[#0084e6] flex items-center gap-1">
+                      <TrendingDown className="w-3.5 h-3.5" />
+                      <span>Giảm {cohort.deltaPercent}%</span>
+                    </span>
+                  )}
                 </div>
-                {cohort.isDiscounted && (
-                  <span className="text-xs font-bold text-[#0084e6] flex items-center gap-1">
-                    <TrendingDown className="w-3.5 h-3.5" />
-                    <span>Giảm {cohort.deltaPercent}%</span>
-                  </span>
+                {convertedDealPrice && (
+                  <p
+                    data-testid="deal-detail-reference-currency"
+                    className="mt-1.5 text-xs text-[#6a6a6a] tabular-nums leading-relaxed"
+                  >
+                    ≈ {convertedDealPrice.formatted} · {convertedDealPrice.disclaimer}
+                  </p>
                 )}
               </div>
 
@@ -1161,7 +1183,14 @@ export function DealDetailPage() {
                 )}
                 <div className="pt-3 border-t border-[#ebebeb] flex justify-between font-bold text-base">
                   <span>Tổng thanh toán</span>
-                  <span>{formatVND(deal.price)}</span>
+                  <span className="text-right tabular-nums">
+                    <span>{formatVND(deal.price)}</span>
+                    {convertedDealPrice && (
+                      <span className="block text-xs font-normal text-[#6a6a6a]">
+                        ≈ {convertedDealPrice.formatted} (tham chiếu)
+                      </span>
+                    )}
+                  </span>
                 </div>
               </div>
 
@@ -1203,6 +1232,11 @@ export function DealDetailPage() {
             {formatVND(deal.price)}
             <span className="text-xs font-normal text-[#6a6a6a]"> / khách</span>
           </div>
+          {convertedDealPrice && (
+            <div className="text-[11px] text-[#6a6a6a] tabular-nums">
+              ≈ {convertedDealPrice.formatted} (tham chiếu)
+            </div>
+          )}
           <div className="text-[11px] text-[#0084e6] font-medium">
             {cohort.isDiscounted ? `Tiết kiệm ${cohort.deltaPercent}%` : "Giá quan sát"}
           </div>

@@ -10,6 +10,8 @@ import {
   mutateBookmarkOptimistic,
 } from "../lib/bookmarks";
 import { trackProductEvent } from "../lib/analytics";
+import { convertFromVnd, type SupportedCurrency } from "../domain/currency";
+import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 
 export interface SavedCardMeta {
   savedPrice: number;
@@ -24,6 +26,7 @@ export interface DealCardProps {
   deal: Deal;
   onWatch?: (deal: Deal) => void;
   savedMeta?: SavedCardMeta;
+  preferredCurrency?: SupportedCurrency;
 }
 
 function formatShortDateVi(dateStr?: string) {
@@ -71,12 +74,18 @@ export function isQualifiedDiscountForDisplay(deal: Deal): boolean {
   return confidence >= 0.5;
 }
 
-export function DealCard({ deal, onWatch, savedMeta }: DealCardProps) {
+export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCardProps) {
   const targetId = deal.opportunityId || deal.id;
   const [bookmarked, setBookmarked] = useState(
     () => isBookmarkedDeal(targetId) || isBookmarkedDeal(deal.id),
   );
   const [imgFailed, setImgFailed] = useState(false);
+
+  const effectiveCurrency = preferredCurrency ?? getPreferredCurrency(getUserPreferences());
+  const convertedReference =
+    effectiveCurrency !== "VND" && Number.isFinite(deal.price) && deal.price > 0
+      ? convertFromVnd(deal.price, effectiveCurrency)
+      : null;
 
   const cardTarget = `/deals/${deal.id}`;
   const visual = getDestinationVisual(deal.toCode, deal.to, deal.country);
@@ -345,6 +354,16 @@ export function DealCard({ deal, onWatch, savedMeta }: DealCardProps) {
               </span>
             )}
           </div>
+
+          {convertedReference && (
+            <div
+              data-testid="deal-card-reference-currency"
+              title={convertedReference.disclaimer}
+              className="text-[11px] text-[var(--color-muted)] tabular-nums"
+            >
+              ≈ {convertedReference.formatted} (tham chiếu · {convertedReference.rateAsOf.slice(0, 10)})
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-muted)]">
             <span className="inline-flex items-center gap-1 truncate">

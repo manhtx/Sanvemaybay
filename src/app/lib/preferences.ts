@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from "./supabase";
+import { DEFAULT_CURRENCY, isSupportedCurrency, type SupportedCurrency } from "../domain/currency";
 
 export interface UserPreferences {
   homeAirport: string;
@@ -11,6 +12,7 @@ export interface UserPreferences {
   allowSelfTransfer: boolean;
   departureFrom?: string;
   departureTo?: string;
+  preferredCurrency?: SupportedCurrency;
 }
 
 export const defaultPreferences: UserPreferences = {
@@ -78,6 +80,11 @@ export function normalizePreferences(value: unknown): UserPreferences {
     }
   }
 
+  const rawCurrency = typeof input.preferredCurrency === "string"
+    ? input.preferredCurrency.trim().toUpperCase()
+    : undefined;
+  const preferredCurrency = isSupportedCurrency(rawCurrency) ? rawCurrency : undefined;
+
   return {
     homeAirport,
     budget,
@@ -89,7 +96,14 @@ export function normalizePreferences(value: unknown): UserPreferences {
     allowSelfTransfer: input.allowSelfTransfer === true,
     departureFrom,
     departureTo,
+    ...(preferredCurrency ? { preferredCurrency } : {}),
   };
+}
+
+export function getPreferredCurrency(preferences?: Partial<UserPreferences>): SupportedCurrency {
+  return isSupportedCurrency(preferences?.preferredCurrency)
+    ? preferences.preferredCurrency
+    : DEFAULT_CURRENCY;
 }
 
 export function getUserPreferences(storage: Storage | undefined = typeof window === "undefined" ? undefined : window.localStorage): UserPreferences {
