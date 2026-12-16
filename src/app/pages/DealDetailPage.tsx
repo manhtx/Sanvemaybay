@@ -17,6 +17,8 @@ import {
   Calculator,
   RotateCcw,
   Info,
+  AlertTriangle,
+  Globe,
 } from "lucide-react";
 import { getDealById, getPriceHistory, getObservedFares, getFareObservations, formatFreshnessAgeVi } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
@@ -43,6 +45,39 @@ import {
   type TripBudgetAssumptionsInput,
   type TripBudgetEpistemic,
 } from "../domain/tripBudget";
+import {
+  evaluateVisaRequirements,
+  inferDealConnectionType,
+  type ConnectionType,
+  type VisaEntryStatus,
+} from "../domain/visaRequirements";
+
+function getVisaStatusBadge(status: VisaEntryStatus): { label: string; className: string } {
+  switch (status) {
+    case "DOMESTIC":
+    case "VISA_EXEMPT":
+      return {
+        label: status === "DOMESTIC" ? "Nội địa" : "Miễn thị thực",
+        className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      };
+    case "EVISA_OR_CONDITIONAL":
+      return {
+        label: "E-visa / Có điều kiện",
+        className: "bg-sky-50 text-[#0068b8] border-sky-200",
+      };
+    case "VISA_REQUIRED":
+      return {
+        label: "Cần xin visa",
+        className: "bg-amber-50 text-amber-800 border-amber-200",
+      };
+    case "UNKNOWN":
+    default:
+      return {
+        label: "Chưa rõ",
+        className: "bg-stone-100 text-stone-700 border-stone-200",
+      };
+  }
+}
 
 function getBudgetEpistemicBadge(epistemic: TripBudgetEpistemic): { label: string; className: string } {
   switch (epistemic) {
@@ -92,6 +127,7 @@ export function DealDetailPage() {
   const [budgetNights, setBudgetNights] = useState<number>(3);
   const [budgetTravelers, setBudgetTravelers] = useState<number>(1);
   const [budgetAssumptions, setBudgetAssumptions] = useState<TripBudgetAssumptionsInput>({});
+  const [connectionTypeOverride, setConnectionTypeOverride] = useState<ConnectionType | null>(null);
 
   const tripBudget = useMemo(() => {
     if (!deal) return null;
@@ -106,6 +142,26 @@ export function DealDetailPage() {
     });
   }, [deal, budgetNights, budgetTravelers, budgetAssumptions]);
 
+  const visaGuidance = useMemo(() => {
+    if (!deal) return null;
+    const isDomestic = deal.tripType === "domestic" || (deal.region === "domestic" && deal.country === "Việt Nam");
+    const inferredConnection = inferDealConnectionType({
+      stops: deal.stops,
+      tags: deal.aiInsight?.tags,
+      riskDetails: deal.aiInsight?.riskDetails,
+    });
+    const connectionType = connectionTypeOverride ?? inferredConnection;
+    return evaluateVisaRequirements({
+      destinationCode: deal.toCode,
+      country: deal.country,
+      isDomestic,
+      stops: deal.stops,
+      stopCity: deal.stopCity,
+      connectionType,
+      observedFareVnd: deal.price,
+    });
+  }, [deal, connectionTypeOverride]);
+
   useEffect(() => {
     async function loadDeal() {
       if (!id) return;
@@ -114,6 +170,7 @@ export function DealDetailPage() {
         setDeal(data);
         setBudgetNights(inferTripNights(data.departDate, data.returnDate, 3));
         setBudgetAssumptions({});
+        setConnectionTypeOverride(null);
         const viewMeta = {
           opportunity_id: data.id,
           route: `${data.fromCode}-${data.toCode}`,
@@ -860,6 +917,139 @@ export function DealDetailPage() {
                       <p>{tripBudget.reference.assumptionNoteVi}</p>
                       <p className="mt-1 text-stone-500">{tripBudget.epistemicDisclaimerVi}</p>
                     </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Vietnamese-Passport Visa & Transit-Visa Intelligence */}
+            {visaGuidance && (
+              <div className="py-6 border-b border-[#ebebeb]" data-testid="visa-requirements-section">
+                <div className="bg-white border border-stone-200 rounded-xl p-5 shadow-xs space-y-4">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 bg-sky-50 text-[#0068b8] rounded-lg flex items-center justify-center shrink-0">
+                        <Globe className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-stone-900 font-bold text-sm">
+                          Quy định visa &amp; nối chuyến (Hộ chiếu Việt Nam)
+                        </h3>
+                        <p className="text-stone-500 text-xs">
+                          Điểm đến: {visaGuidance.countryNameVi} ({visaGuidance.destinationCode})
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                          getVisaStatusBadge(visaGuidance.entryStatus).className
+                        }`}
+                      >
+                        {visaGuidance.entryStatusLabelVi}
+                      </span>
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border tabular-nums ${
+                          visaGuidance.isUnknownFee
+                            ? "bg-amber-50 text-amber-800 border-amber-200"
+                            : "bg-stone-100 text-stone-700 border-stone-200"
+                        }`}
+                      >
+                        {visaGuidance.referenceFeeVnd !== null
+                          ? `${visaGuidance.feeEpistemicLabelVi}: ${formatVND(visaGuidance.referenceFeeVnd)}`
+                          : `${visaGuidance.feeEpistemicLabelVi} lệ phí`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-stone-700 space-y-1.5 leading-relaxed">
+                    <p className="font-medium text-stone-900">{visaGuidance.summaryVi}</p>
+                    {visaGuidance.entryNotesVi.length > 0 && (
+                      <ul className="list-disc list-inside text-stone-600 space-y-1">
+                        {visaGuidance.entryNotesVi.map((note, idx) => (
+                          <li key={`visa-note-${idx}`}>{note}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Connection Type Selector for Transit-Visa Check */}
+                  <div className="pt-2 border-t border-stone-100 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-stone-700">
+                        Kiểm tra rủi ro visa quá cảnh theo hình thức nối chuyến:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { id: "DIRECT", label: "Bay thẳng" },
+                            { id: "PROTECTED_LAYOVER", label: "Nối chuyến cùng vé" },
+                            { id: "SELF_TRANSFER", label: "Tự nối chuyến" },
+                            { id: "SEPARATE_TICKET", label: "Tách vé" },
+                          ] as const
+                        ).map((opt) => {
+                          const active = visaGuidance.transit.connectionType === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setConnectionTypeOverride(opt.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                active
+                                  ? "bg-[#0068b8] text-white border-[#0068b8]"
+                                  : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {visaGuidance.transit.hasTransitWarning && (
+                      <div
+                        data-testid="transit-visa-warning"
+                        className={`rounded-xl border p-3.5 space-y-2 text-xs ${
+                          visaGuidance.transit.riskLevel === "high"
+                            ? "bg-rose-50 border-rose-200 text-rose-900"
+                            : "bg-amber-50 border-amber-200 text-amber-900"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 font-bold">
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                          <span>
+                            {visaGuidance.transit.isSelfTransferOrSeparateTicket
+                              ? "Cảnh báo visa quá cảnh cho hành trình tự nối chuyến / tách vé"
+                              : "Lưu ý visa quá cảnh cho chặng dừng"}
+                            {visaGuidance.transit.transitHubLabel
+                              ? ` · ${visaGuidance.transit.transitHubLabel}`
+                              : ""}
+                          </span>
+                        </div>
+                        <ul className="list-disc list-inside space-y-1">
+                          {visaGuidance.transit.warningsVi.map((warning, idx) => (
+                            <li key={`transit-warn-${idx}`}>{warning}</li>
+                          ))}
+                        </ul>
+                        {visaGuidance.transit.checklistVi.length > 0 && (
+                          <div className="pt-1 border-t border-current/15">
+                            <p className="font-semibold mb-1">Cần kiểm tra trước khi đặt:</p>
+                            <ul className="list-disc list-inside space-y-0.5 opacity-90">
+                              {visaGuidance.transit.checklistVi.map((item, idx) => (
+                                <li key={`transit-check-${idx}`}>{item}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-start gap-2 text-[11px] text-stone-500 leading-relaxed">
+                    <Info className="w-3.5 h-3.5 text-stone-400 shrink-0 mt-0.5" />
+                    <p>{visaGuidance.epistemicDisclaimerVi}</p>
                   </div>
                 </div>
               </div>
