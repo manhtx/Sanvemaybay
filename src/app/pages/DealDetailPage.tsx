@@ -21,6 +21,7 @@ import {
   Globe,
   Building2,
   Moon,
+  Tag,
 } from "lucide-react";
 import { getDealById, getPriceHistory, getObservedFares, getFareObservations, formatFreshnessAgeVi } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
@@ -41,6 +42,13 @@ import { buildComparableCohort } from "../domain/opportunityCohort";
 import { createTravelIntent, selectRouteBest, type RouteOffer } from "../../domain/farely";
 import { matchPromotions } from "../domain/promotionMatching";
 import { PROMOTION_CATALOG, isSourceCitedPromotion } from "../domain/promotionCatalog";
+import { evaluateTrueCost } from "../domain/costEpistemic";
+import {
+  evaluateUserPromotion,
+  parseUserPromotionDraft,
+  type UserPromotionDraft,
+  type UserPromotionInput,
+} from "../domain/userPromotionInput";
 import {
   calculateTripBudget,
   inferTripNights,
@@ -141,9 +149,34 @@ const PriceHistoryChart = React.lazy(async () => ({
 
 export interface DealDetailPageProps {
   initialDeal?: Deal | null;
+  initialUserPromotion?: Partial<UserPromotionInput>;
 }
 
-export function DealDetailPage({ initialDeal = null }: DealDetailPageProps) {
+function createInitialUserPromoDraft(
+  initial?: Partial<UserPromotionInput>,
+): UserPromotionDraft {
+  return {
+    label: initial?.label ?? "",
+    kind: initial?.kind === "percent" ? "percent" : "fixed",
+    amountText:
+      typeof initial?.amount === "number" && Number.isFinite(initial.amount)
+        ? String(initial.amount)
+        : "",
+    maxDiscountText:
+      typeof initial?.maxDiscount === "number" && Number.isFinite(initial.maxDiscount)
+        ? String(initial.maxDiscount)
+        : "",
+    minimumFareText:
+      typeof initial?.minimumFare === "number" && Number.isFinite(initial.minimumFare)
+        ? String(initial.minimumFare)
+        : "",
+  };
+}
+
+export function DealDetailPage({
+  initialDeal = null,
+  initialUserPromotion,
+}: DealDetailPageProps) {
   const { id } = useParams();
   const [deal, setDeal] = useState<Deal | null>(initialDeal);
   const [loading, setLoading] = useState(!initialDeal);
@@ -165,6 +198,9 @@ export function DealDetailPage({ initialDeal = null }: DealDetailPageProps) {
   const [budgetAssumptions, setBudgetAssumptions] = useState<TripBudgetAssumptionsInput>({});
   const [hotelSeasonOverride, setHotelSeasonOverride] = useState<HotelSeason | undefined>(undefined);
   const [connectionTypeOverride, setConnectionTypeOverride] = useState<ConnectionType | null>(null);
+  const [userPromoDraft, setUserPromoDraft] = useState<UserPromotionDraft>(() =>
+    createInitialUserPromoDraft(initialUserPromotion),
+  );
   const [preferredCurrency] = useState<SupportedCurrency>(() =>
     getPreferredCurrency(getUserPreferences()),
   );
@@ -224,6 +260,25 @@ export function DealDetailPage({ initialDeal = null }: DealDetailPageProps) {
       stopCity: deal.stopCity,
     });
   }, [deal, budgetNights, budgetTravelers, hotelSeasonOverride]);
+
+  const userPromotionEvaluation = useMemo(() => {
+    if (!deal) return null;
+    const isInternational =
+      deal.tripType === "international" ||
+      (deal.region !== "domestic" && deal.country !== "Việt Nam");
+    const baseTrueCost = evaluateTrueCost({
+      basePrice: deal.advertisedTotal,
+      airlineCode: deal.airlineCode,
+      airline: deal.airline,
+      isInternational,
+      region: deal.region,
+      providedHiddenCosts: deal.hiddenCosts,
+    });
+    const parsedInput = parseUserPromotionDraft(userPromoDraft);
+    return evaluateUserPromotion(deal, parsedInput, {
+      baseTrueCostVnd: baseTrueCost.estimatedTotal,
+    });
+  }, [deal, userPromoDraft]);
 
   useEffect(() => {
     async function loadDeal() {
@@ -691,6 +746,209 @@ export function DealDetailPage({ initialDeal = null }: DealDetailPageProps) {
             {/* True Cost Analyzer (Hidden fees & Baggage breakdown) */}
             <div className="py-6 border-b border-[#ebebeb]">
               <HiddenCostAnalyzer deal={deal} vietnamAirlinesComparableFare={vnComparableFare} />
+
+              {userPromotionEvaluation && (
+                <div
+                  data-testid="user-promotion-section"
+                  className="mt-4 bg-white border border-stone-200 rounded-xl p-5 shadow-xs space-y-4"
+                >
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 bg-sky-50 text-[#0068b8] rounded-lg flex items-center justify-center shrink-0">
+                        <Tag className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-stone-900 font-bold text-sm">
+                            Áp dụng ưu đãi thẻ ngân hàng / mã giảm giá của bạn
+                          </h3>
+                          <span
+                            data-testid="user-promo-epistemic-badge"
+                            className="inline-flex items-center px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-700"
+                          >
+                            {userPromotionEvaluation.epistemic} · Bạn tự nhập
+                          </span>
+                        </div>
+                        <p className="text-stone-500 text-xs">
+                          Thử quy tắc giảm cố định (VND) hoặc giảm theo % có trần và giá vé tối thiểu mà không thay đổi giá vé quan sát.
+                        </p>
+                      </div>
+                    </div>
+
+                    {(userPromoDraft.label ||
+                      userPromoDraft.amountText ||
+                      userPromoDraft.maxDiscountText ||
+                      userPromoDraft.minimumFareText) && (
+                      <button
+                        type="button"
+                        data-testid="user-promo-reset-btn"
+                        onClick={() => setUserPromoDraft(createInitialUserPromoDraft())}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Xóa ưu đãi</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-semibold text-stone-600">
+                        Tên thẻ / mã hãng
+                      </span>
+                      <input
+                        type="text"
+                        data-testid="user-promo-label-input"
+                        value={userPromoDraft.label}
+                        onChange={(e) =>
+                          setUserPromoDraft((prev) => ({ ...prev, label: e.target.value }))
+                        }
+                        placeholder="VD: Thẻ VIB / Voucher"
+                        className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#0068b8]/30 focus:border-[#0068b8]"
+                      />
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-semibold text-stone-600">
+                        Hình thức giảm
+                      </span>
+                      <select
+                        data-testid="user-promo-kind-select"
+                        value={userPromoDraft.kind}
+                        onChange={(e) =>
+                          setUserPromoDraft((prev) => ({
+                            ...prev,
+                            kind: e.target.value === "percent" ? "percent" : "fixed",
+                          }))
+                        }
+                        className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs text-stone-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#0068b8]/30 focus:border-[#0068b8]"
+                      >
+                        <option value="fixed">Giảm cố định (VND)</option>
+                        <option value="percent">Giảm theo % (có trần)</option>
+                      </select>
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-semibold text-stone-600">
+                        {userPromoDraft.kind === "percent" ? "Mức giảm (%)" : "Số tiền giảm (VND)"}
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={userPromoDraft.kind === "percent" ? "1" : "10000"}
+                        data-testid="user-promo-amount-input"
+                        value={userPromoDraft.amountText}
+                        onChange={(e) =>
+                          setUserPromoDraft((prev) => ({ ...prev, amountText: e.target.value }))
+                        }
+                        placeholder={userPromoDraft.kind === "percent" ? "VD: 15" : "VD: 300000"}
+                        className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0068b8]/30 focus:border-[#0068b8]"
+                      />
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-semibold text-stone-600">
+                        Giảm tối đa (VND)
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="10000"
+                        data-testid="user-promo-cap-input"
+                        value={userPromoDraft.maxDiscountText}
+                        onChange={(e) =>
+                          setUserPromoDraft((prev) => ({
+                            ...prev,
+                            maxDiscountText: e.target.value,
+                          }))
+                        }
+                        placeholder="Không giới hạn"
+                        className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0068b8]/30 focus:border-[#0068b8]"
+                      />
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-semibold text-stone-600">
+                        Giá vé tối thiểu (VND)
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="50000"
+                        data-testid="user-promo-min-fare-input"
+                        value={userPromoDraft.minimumFareText}
+                        onChange={(e) =>
+                          setUserPromoDraft((prev) => ({
+                            ...prev,
+                            minimumFareText: e.target.value,
+                          }))
+                        }
+                        placeholder="0"
+                        className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0068b8]/30 focus:border-[#0068b8]"
+                      />
+                    </label>
+                  </div>
+
+                  {userPromotionEvaluation.hasInput && (
+                    <div
+                      data-testid="user-promo-status"
+                      className={`rounded-lg border px-3 py-2 text-xs ${
+                        userPromotionEvaluation.matched
+                          ? "border-emerald-200 bg-emerald-50/70 text-emerald-800"
+                          : "border-amber-200 bg-amber-50/70 text-amber-800"
+                      }`}
+                    >
+                      {userPromotionEvaluation.reasonVi}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 text-xs">
+                    <div>
+                      <span className="text-[11px] text-stone-500 block">
+                        Giá vé quan sát gốc (giữ nguyên)
+                      </span>
+                      <span
+                        data-testid="user-promo-observed-fare"
+                        className="font-semibold text-stone-900 tabular-nums"
+                      >
+                        {formatVND(userPromotionEvaluation.observedBaseFareVnd)}
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] text-stone-500 block">
+                        Giảm ước tính từ ưu đãi bạn nhập
+                      </span>
+                      <span
+                        data-testid="user-promo-saving"
+                        className="font-semibold text-[#0068b8] tabular-nums"
+                      >
+                        -{formatVND(userPromotionEvaluation.estimatedSavingVnd)}
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] text-stone-500 block">
+                        Tổng chi phí thật sau ưu đãi tự nhập
+                      </span>
+                      <span
+                        data-testid="user-promo-adjusted-true-cost"
+                        className="text-sm font-bold text-stone-900 tabular-nums"
+                      >
+                        {formatVND(userPromotionEvaluation.adjustedTrueCostVnd)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    data-testid="user-promo-disclosure"
+                    className="flex items-start gap-2 text-[11px] text-stone-500 leading-relaxed"
+                  >
+                    <Info className="w-3.5 h-3.5 text-stone-400 shrink-0 mt-0.5" />
+                    <p>{userPromotionEvaluation.disclosureVi}</p>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Interactive N-Night Total Trip Budget Estimator */}
