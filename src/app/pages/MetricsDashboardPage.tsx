@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowRight, BarChart3, Clock, Download, Gauge, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, ArrowRight, BadgeCheck, BarChart3, Clock, Download, Gauge, RefreshCw, ShieldCheck } from "lucide-react";
 import { ProductEvent, readLocalProductEvents } from "../lib/analytics";
 import { ObservedFaresCacheEntry, readObservedFaresCache } from "../lib/feedCache";
+import { formatVND } from "../data/deals";
 import { computeFunnelMetrics } from "../domain/funnelMetrics";
 import { computeDecisionMetrics } from "../domain/decisionMetrics";
+import { computeQualifiedSavingsSummary } from "../domain/qualifiedSavings";
 import { computeWebVitalsSummary, WebVitalStatus } from "../domain/webVitalsSummary";
 import { buildProductionHealthView } from "../domain/productionHealthView";
 import { CapabilityName, HealthStatus, RouteFreshnessInfo } from "../domain/productionHealth";
@@ -107,6 +109,15 @@ export function MetricsDashboardPage() {
   const b2bReport = useMemo(
     () =>
       buildB2BIntelligenceReport(observedCache?.fares ?? [], {
+        nowIso:
+          observedCache?.latestObservedAt ??
+          (observedCache?.savedAt ? new Date(observedCache.savedAt).toISOString() : undefined),
+      }),
+    [observedCache],
+  );
+  const qualifiedSavingsSummary = useMemo(
+    () =>
+      computeQualifiedSavingsSummary(observedCache?.fares ?? [], {
         nowIso:
           observedCache?.latestObservedAt ??
           (observedCache?.savedAt ? new Date(observedCache.savedAt).toISOString() : undefined),
@@ -271,6 +282,128 @@ export function MetricsDashboardPage() {
             <p className="text-xs text-[var(--color-muted)] leading-relaxed">
               Tổng số cặp sự kiện xem → bấm đặt/đối chiếu được ghép theo mã cơ hội ẩn danh.
             </p>
+          </div>
+        </section>
+
+        {/* Qualified Savings Opportunity (North Star Proxy) */}
+        <section
+          aria-label="Cơ hội tiết kiệm đạt chuẩn"
+          data-testid="qualified-savings-section"
+          className="space-y-3"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[var(--color-ink)] flex items-center gap-2">
+              <BadgeCheck className="w-4 h-4 text-[#0068b8]" />
+              <span>Cơ hội tiết kiệm đạt chuẩn (Qualified Savings Opportunity)</span>
+            </h2>
+            <span
+              data-testid="qualified-savings-rate-badge"
+              className="inline-flex items-center self-start sm:self-auto px-2.5 py-0.5 rounded-full border text-[11px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200 tabular-nums"
+            >
+              {qualifiedSavingsSummary.qualificationRatePercent !== null
+                ? `${qualifiedSavingsSummary.qualificationRatePercent}% đạt chuẩn (${qualifiedSavingsSummary.qualified.dealCount}/${qualifiedSavingsSummary.totalDealsEvaluated})`
+                : "Chưa có dữ liệu quan sát"}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div
+              data-testid="qualified-savings-count-card"
+              className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
+            >
+              <div className="text-xs font-bold text-[#0068b8]">
+                Deal đạt chuẩn (Live verified)
+              </div>
+              <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
+                {qualifiedSavingsSummary.qualified.dealCount}
+              </div>
+              <p className="text-xs text-[var(--color-muted)] leading-relaxed">
+                Chỉ tính nguồn <code>live_source</code> / <code>live_affiliate</code> còn hạn tươi, độ tin cậy ≥ 60% và baseline hợp lệ.
+              </p>
+            </div>
+
+            <div
+              data-testid="qualified-savings-total-card"
+              className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
+            >
+              <div className="text-xs font-bold text-[#0068b8]">
+                Tổng tiết kiệm đạt chuẩn (VND)
+              </div>
+              <div className="text-3xl font-extrabold text-emerald-700 tabular-nums mt-1">
+                {formatVND(qualifiedSavingsSummary.qualified.totalSavingsVnd)}
+              </div>
+              <p className="text-xs text-[var(--color-muted)] leading-relaxed">
+                Tổng mức tiết kiệm so với baseline của các deal đạt chuẩn (tách biệt hoàn toàn khỏi deal tham khảo).
+              </p>
+            </div>
+
+            <div
+              data-testid="qualified-savings-median-card"
+              className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
+            >
+              <div className="text-xs font-bold text-[#0068b8]">
+                Trung vị tiết kiệm / deal (VND)
+              </div>
+              <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
+                {qualifiedSavingsSummary.qualified.medianSavingsVnd !== null
+                  ? formatVND(qualifiedSavingsSummary.qualified.medianSavingsVnd)
+                  : "—"}
+              </div>
+              <p className="text-xs text-[var(--color-muted)] leading-relaxed">
+                Trung vị mức tiết kiệm VND trên mỗi cơ hội đạt chuẩn.
+              </p>
+            </div>
+          </div>
+
+          <div
+            data-testid="qualified-vs-indicative-separation"
+            className="rounded-2xl border border-[var(--color-hairline)] bg-white p-4 space-y-2.5 text-xs"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                  Đạt chuẩn: {qualifiedSavingsSummary.qualified.dealCount} deal ({formatVND(qualifiedSavingsSummary.qualified.totalSavingsVnd)})
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  data-testid="indicative-excluded-summary"
+                  className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold"
+                >
+                  Tham khảo / Loại trừ: {qualifiedSavingsSummary.indicativeOrExcluded.dealCount} deal ({formatVND(qualifiedSavingsSummary.indicativeOrExcluded.indicativeSavingsVnd)} không cộng vào tổng đạt chuẩn)
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 text-[11px] text-[var(--color-muted)] pt-1 border-t border-[var(--color-hairline-soft)]">
+              <span>
+                Indicative/Chưa xác thực:{" "}
+                <strong className="text-[var(--color-ink)] tabular-nums">
+                  {qualifiedSavingsSummary.indicativeOrExcluded.byReason.indicative_or_unverified}
+                </strong>
+              </span>
+              <span>·</span>
+              <span>
+                Quá hạn (Stale):{" "}
+                <strong className="text-[var(--color-ink)] tabular-nums">
+                  {qualifiedSavingsSummary.indicativeOrExcluded.byReason.stale}
+                </strong>
+              </span>
+              <span>·</span>
+              <span>
+                Baseline bất thường (Suspicious):{" "}
+                <strong className="text-[var(--color-ink)] tabular-nums">
+                  {qualifiedSavingsSummary.indicativeOrExcluded.byReason.suspicious}
+                </strong>
+              </span>
+              <span>·</span>
+              <span>
+                Độ tin cậy thấp:{" "}
+                <strong className="text-[var(--color-ink)] tabular-nums">
+                  {qualifiedSavingsSummary.indicativeOrExcluded.byReason.low_confidence}
+                </strong>
+              </span>
+            </div>
           </div>
         </section>
 
