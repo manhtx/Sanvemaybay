@@ -1,9 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowRight, BarChart3, Clock, RefreshCw } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, Clock, Gauge, RefreshCw } from "lucide-react";
 import { ProductEvent, readLocalProductEvents } from "../lib/analytics";
 import { computeFunnelMetrics } from "../domain/funnelMetrics";
 import { computeDecisionMetrics } from "../domain/decisionMetrics";
+import { computeWebVitalsSummary, WebVitalStatus } from "../domain/webVitalsSummary";
+
+const WEB_VITAL_STATUS_BADGE: Record<WebVitalStatus, { label: string; className: string }> = {
+  pass: {
+    label: "Đạt chuẩn",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  warn: {
+    label: "Vượt ngưỡng",
+    className: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  insufficient_data: {
+    label: "Chưa đủ dữ liệu",
+    className: "bg-stone-100 text-[var(--color-muted)] border-[var(--color-hairline)]",
+  },
+};
 
 export function MetricsDashboardPage() {
   const [events, setEvents] = useState<ProductEvent[]>(() => readLocalProductEvents());
@@ -18,6 +34,7 @@ export function MetricsDashboardPage() {
 
   const summary = useMemo(() => computeFunnelMetrics(events), [events]);
   const decisionSummary = useMemo(() => computeDecisionMetrics(events), [events]);
+  const webVitalsSummary = useMemo(() => computeWebVitalsSummary(events), [events]);
   const maxStepCount = Math.max(1, ...summary.steps.map((s) => s.count));
 
   return (
@@ -147,6 +164,67 @@ export function MetricsDashboardPage() {
             <p className="text-xs text-[var(--color-muted)] leading-relaxed">
               Tổng số cặp sự kiện xem → bấm đặt/đối chiếu được ghép theo mã cơ hội ẩn danh.
             </p>
+          </div>
+        </section>
+
+        {/* Core Web Vitals p75 Summary */}
+        <section
+          aria-label="Core Web Vitals p75"
+          data-testid="web-vitals-summary-section"
+          className="space-y-3"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[var(--color-ink)] flex items-center gap-2">
+              <Gauge className="w-4 h-4 text-[#0068b8]" />
+              <span>Hiệu năng thực tế (Core Web Vitals p75)</span>
+            </h2>
+            <span
+              data-testid="web-vitals-overall-status"
+              className={`inline-flex items-center self-start sm:self-auto px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${WEB_VITAL_STATUS_BADGE[webVitalsSummary.overallStatus].className}`}
+            >
+              {WEB_VITAL_STATUS_BADGE[webVitalsSummary.overallStatus].label} ({webVitalsSummary.totalSamples} mẫu)
+            </span>
+          </div>
+
+          <div
+            data-testid="web-vitals-grid"
+            className="grid grid-cols-1 sm:grid-cols-3 gap-4"
+          >
+            {webVitalsSummary.orderedMetrics.map((item) => {
+              const badge = WEB_VITAL_STATUS_BADGE[item.status];
+              const formattedP75 =
+                item.p75 !== null
+                  ? `${item.p75}${item.unit ? ` ${item.unit}` : ""}`
+                  : "—";
+              const formattedTarget = `≤ ${item.targetP75}${item.unit ? ` ${item.unit}` : ""}`;
+
+              return (
+                <div
+                  key={item.metric}
+                  data-testid={`web-vital-card-${item.metric.toLowerCase()}`}
+                  className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#0068b8]">
+                      {item.metric} p75
+                    </span>
+                    <span
+                      data-testid={`web-vital-status-${item.metric.toLowerCase()}`}
+                      className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.className}`}
+                    >
+                      {badge.label}
+                    </span>
+                  </div>
+                  <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
+                    {formattedP75}
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-[var(--color-muted)] pt-2 border-t border-[var(--color-hairline-soft)]">
+                    <span>Mục tiêu: {formattedTarget}</span>
+                    <span className="tabular-nums">{item.sampleCount} mẫu</span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
 
