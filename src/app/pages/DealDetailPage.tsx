@@ -19,6 +19,8 @@ import {
   Info,
   AlertTriangle,
   Globe,
+  Building2,
+  Moon,
 } from "lucide-react";
 import { getDealById, getPriceHistory, getObservedFares, getFareObservations, formatFreshnessAgeVi } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
@@ -51,6 +53,11 @@ import {
   type ConnectionType,
   type VisaEntryStatus,
 } from "../domain/visaRequirements";
+import {
+  estimateHotelIntelligence,
+  type HotelSeason,
+  type TransitHotelStatus,
+} from "../domain/hotelIntelligence";
 import { convertFromVnd, type SupportedCurrency } from "../domain/currency";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 
@@ -107,14 +114,39 @@ function getBudgetEpistemicBadge(epistemic: TripBudgetEpistemic): { label: strin
   }
 }
 
+function getTransitHotelBadge(status: TransitHotelStatus): { label: string; className: string } {
+  switch (status) {
+    case "RECOMMENDED":
+      return {
+        label: "Nên dự trù khách sạn quá cảnh",
+        className: "bg-amber-50 text-amber-800 border-amber-200",
+      };
+    case "CHECK_LAYOVER":
+      return {
+        label: "Kiểm tra giờ quá cảnh",
+        className: "bg-sky-50 text-[#0068b8] border-sky-200",
+      };
+    case "NOT_NEEDED":
+    default:
+      return {
+        label: "Không cần khách sạn quá cảnh",
+        className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      };
+  }
+}
+
 const PriceHistoryChart = React.lazy(async () => ({
   default: (await import("../components/PriceHistoryChart")).PriceHistoryChart,
 }));
 
-export function DealDetailPage() {
+export interface DealDetailPageProps {
+  initialDeal?: Deal | null;
+}
+
+export function DealDetailPage({ initialDeal = null }: DealDetailPageProps) {
   const { id } = useParams();
-  const [deal, setDeal] = useState<Deal | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [deal, setDeal] = useState<Deal | null>(initialDeal);
+  const [loading, setLoading] = useState(!initialDeal);
   const [bookmarked, setBookmarked] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
   const [priceHistory, setPriceHistory] = useState<Awaited<ReturnType<typeof getPriceHistory>>>([]);
@@ -126,9 +158,12 @@ export function DealDetailPage() {
     stops: number;
   } | null>(null);
   const [vnComparableFare, setVnComparableFare] = useState<number | null>(null);
-  const [budgetNights, setBudgetNights] = useState<number>(3);
+  const [budgetNights, setBudgetNights] = useState<number>(() =>
+    initialDeal ? inferTripNights(initialDeal.departDate, initialDeal.returnDate, 3) : 3,
+  );
   const [budgetTravelers, setBudgetTravelers] = useState<number>(1);
   const [budgetAssumptions, setBudgetAssumptions] = useState<TripBudgetAssumptionsInput>({});
+  const [hotelSeasonOverride, setHotelSeasonOverride] = useState<HotelSeason | undefined>(undefined);
   const [connectionTypeOverride, setConnectionTypeOverride] = useState<ConnectionType | null>(null);
   const [preferredCurrency] = useState<SupportedCurrency>(() =>
     getPreferredCurrency(getUserPreferences()),
@@ -174,6 +209,22 @@ export function DealDetailPage() {
     });
   }, [deal, connectionTypeOverride]);
 
+  const hotelIntelligence = useMemo(() => {
+    if (!deal) return null;
+    const isDomestic =
+      deal.tripType === "domestic" || (deal.region === "domestic" && deal.country === "Việt Nam");
+    return estimateHotelIntelligence({
+      destinationCode: deal.toCode,
+      isDomestic,
+      nights: budgetNights,
+      travelers: budgetTravelers,
+      season: hotelSeasonOverride,
+      departDate: deal.departDate,
+      stops: deal.stops,
+      stopCity: deal.stopCity,
+    });
+  }, [deal, budgetNights, budgetTravelers, hotelSeasonOverride]);
+
   useEffect(() => {
     async function loadDeal() {
       if (!id) return;
@@ -182,6 +233,7 @@ export function DealDetailPage() {
         setDeal(data);
         setBudgetNights(inferTripNights(data.departDate, data.returnDate, 3));
         setBudgetAssumptions({});
+        setHotelSeasonOverride(undefined);
         setConnectionTypeOverride(null);
         const viewMeta = {
           opportunity_id: data.id,
@@ -928,6 +980,177 @@ export function DealDetailPage() {
                     <div>
                       <p>{tripBudget.reference.assumptionNoteVi}</p>
                       <p className="mt-1 text-stone-500">{tripBudget.epistemicDisclaimerVi}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Hotel Intelligence: Stay Tiers & Overnight-Transit Guidance */}
+            {hotelIntelligence && (
+              <div className="py-6 border-b border-[#ebebeb]" data-testid="hotel-intelligence-section">
+                <div className="bg-white border border-stone-200 rounded-xl p-5 shadow-xs space-y-5">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 bg-sky-50 text-[#0068b8] rounded-lg flex items-center justify-center shrink-0">
+                        <Building2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-stone-900 font-bold text-sm">
+                          Ước tính lưu trú theo hạng phòng ({hotelIntelligence.nights} đêm · {hotelIntelligence.rooms} phòng)
+                        </h3>
+                        <p className="text-stone-500 text-xs">
+                          Tham chiếu tại {hotelIntelligence.reference.labelVi} · {hotelIntelligence.seasonAdjustment.labelVi} ({hotelIntelligence.seasonAdjustment.adjustmentLabelVi})
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      data-testid="hotel-epistemic-badge"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border bg-stone-100 text-stone-700 border-stone-200"
+                    >
+                      <span className="font-mono text-[10px] uppercase tracking-wide text-stone-600">
+                        {hotelIntelligence.epistemic}
+                      </span>
+                      <span>·</span>
+                      <span>Giả định tham chiếu · Không phải giá trực tiếp</span>
+                    </span>
+                  </div>
+
+                  {/* Season & Room Context */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5">
+                    <span>{hotelIntelligence.roomsAssumptionVi}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: undefined, label: "Theo ngày bay" },
+                          { id: "low", label: "Thấp điểm" },
+                          { id: "shoulder", label: "Trung bình" },
+                          { id: "peak", label: "Cao điểm" },
+                        ] as const
+                      ).map((opt) => {
+                        const active = hotelSeasonOverride === opt.id;
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() => setHotelSeasonOverride(opt.id)}
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors ${
+                              active
+                                ? "bg-[#0068b8] text-white border-[#0068b8]"
+                                : "bg-white text-stone-700 border-stone-200 hover:bg-stone-100"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Stay Tiers */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {hotelIntelligence.tiers.map((tier) => {
+                      const isRecommended = tier.tier === hotelIntelligence.recommendedRegularTier;
+                      return (
+                        <div
+                          key={tier.tier}
+                          data-testid={`hotel-tier-${tier.tier}`}
+                          className={`rounded-xl border p-3.5 space-y-2 ${
+                            isRecommended
+                              ? "border-sky-200 bg-sky-50/40"
+                              : "border-stone-200 bg-white"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs font-bold text-stone-900">{tier.labelVi}</span>
+                                {isRecommended && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 text-[#0068b8]">
+                                    Mức cân bằng
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-stone-500 mt-0.5 leading-snug">
+                                {tier.descriptionVi}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-baseline justify-between gap-2 pt-1 border-t border-stone-100">
+                            <span className="text-sm font-bold text-stone-900 tabular-nums">
+                              {formatVND(tier.adjustedNightlyVnd)}
+                              <span className="text-[11px] font-normal text-stone-500"> / đêm</span>
+                            </span>
+                            <span className="text-xs font-semibold text-[#0068b8] tabular-nums">
+                              {tier.tier === "overnight_transit"
+                                ? `1 đêm quá cảnh: ${formatVND(tier.singleTransitNightVnd)}`
+                                : `Tổng ${hotelIntelligence.nights} đêm: ${formatVND(tier.totalForNightsVnd)}`}
+                            </span>
+                          </div>
+
+                          <div className="text-[10px] text-stone-500 font-medium">
+                            <span className="font-mono">{tier.epistemic}</span> · {tier.assumptionLabelVi}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Overnight-Transit Hotel Guidance */}
+                  <div
+                    data-testid="hotel-overnight-transit-guidance"
+                    className={`rounded-xl border p-3.5 space-y-2 text-xs ${
+                      hotelIntelligence.overnightTransitGuidance.status === "RECOMMENDED"
+                        ? "bg-amber-50 border-amber-200 text-amber-950"
+                        : hotelIntelligence.overnightTransitGuidance.status === "CHECK_LAYOVER"
+                          ? "bg-sky-50/70 border-sky-200 text-sky-950"
+                          : "bg-stone-50 border-stone-200 text-stone-800"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 font-bold">
+                        <Moon className="w-4 h-4 shrink-0" />
+                        <span>Hướng dẫn khách sạn quá cảnh qua đêm</span>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                          getTransitHotelBadge(hotelIntelligence.overnightTransitGuidance.status).className
+                        }`}
+                      >
+                        {getTransitHotelBadge(hotelIntelligence.overnightTransitGuidance.status).label}
+                      </span>
+                    </div>
+                    <p className="font-medium">{hotelIntelligence.overnightTransitGuidance.reasonVi}</p>
+                    <p className="text-stone-600 leading-relaxed">
+                      {hotelIntelligence.overnightTransitGuidance.guidanceVi}
+                    </p>
+                    {hotelIntelligence.overnightTransitGuidance.mayNeedTransitHotel && (
+                      <div className="pt-1 border-t border-current/10 flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold tabular-nums">
+                          Chi phí 1 đêm quá cảnh tham chiếu:{" "}
+                          {formatVND(hotelIntelligence.overnightTransitGuidance.estimatedTransitNightCostVnd)}
+                        </span>
+                        <span className="text-[11px] text-stone-500">
+                          {hotelIntelligence.overnightTransitGuidance.assumptionLabelVi}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Non-Live ASSUMED_REFERENCE Disclosure */}
+                  <div
+                    data-testid="hotel-non-live-disclosure"
+                    className="flex items-start gap-2 text-xs text-stone-600 leading-relaxed"
+                  >
+                    <Info className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p>{hotelIntelligence.reference.assumptionNoteVi}</p>
+                      <p className="mt-1 text-stone-500">
+                        <span className="font-mono text-[11px]">{hotelIntelligence.epistemic}</span> (non-live):{" "}
+                        {hotelIntelligence.nonLiveDisclosureVi}
+                      </p>
                     </div>
                   </div>
                 </div>
