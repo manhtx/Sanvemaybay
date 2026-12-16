@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { AlertTriangle, Bell, Clock, Filter, LoaderCircle, Search, ShieldAlert } from "lucide-react";
 import { Deal } from "../data/deals";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
+import { GLOBAL_HUBS } from "../domain/globalHubs";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
   checkDirectFlightSearchAvailability,
@@ -28,7 +29,7 @@ import { DealCard } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
 
-const destinationEntities = [
+export const destinationEntities = [
   { code: "", label: "Tất cả điểm đến" },
   { code: "BKK_METRO", label: "Bangkok - Tất cả sân bay (BKK, DMK)" },
   { code: "BKK", label: "Bangkok - Suvarnabhumi (BKK)" },
@@ -44,9 +45,23 @@ const destinationEntities = [
   { code: "DAD", label: "Đà Nẵng (DAD)" },
   { code: "CXR", label: "Nha Trang - Cam Ranh (CXR)" },
   { code: "PQC", label: "Phú Quốc (PQC)" },
+  ...GLOBAL_HUBS.map((hub) => ({
+    code: hub.code,
+    label: `${hub.name} - ${hub.country} (${hub.code})`,
+  })),
 ];
 
-export function SearchPage() {
+export interface SearchPageProps {
+  initialDeals?: Deal[];
+  initialObservedPool?: Deal[];
+  initialBudget?: number;
+}
+
+export function SearchPage({
+  initialDeals,
+  initialObservedPool,
+  initialBudget,
+}: SearchPageProps = {}) {
   const [searchParams] = useSearchParams();
   const urlFrom = searchParams.get("from");
   const rawUrlDest = searchParams.get("destination");
@@ -58,15 +73,15 @@ export function SearchPage() {
   const [preferredCurrency, setPreferredCurrency] = useState(() =>
     getPreferredCurrency(getUserPreferences()),
   );
-  const [budget, setBudget] = useState(() => getUserPreferences().budget || 10000000);
+  const [budget, setBudget] = useState(() => initialBudget ?? (getUserPreferences().budget || 10000000));
   const [fromCity, setFromCity] = useState(() => urlFrom || getUserPreferences().homeAirport || "HAN");
   const [destination, setDestination] = useState(() => urlDest || "");
   const [maxStops, setMaxStops] = useState(() => getUserPreferences().maxStops ?? 1);
   const [maxFlightTimeMinutes, setMaxFlightTimeMinutes] = useState(() => getUserPreferences().maxFlightTimeMinutes);
   const [departureFrom, setDepartureFrom] = useState(() => urlDepart || getUserPreferences().departureFrom || "");
   const [departureTo, setDepartureTo] = useState(() => urlReturn || getUserPreferences().departureTo || "");
-  const [results, setResults] = useState<Deal[]>([]);
-  const [observedPool, setObservedPool] = useState<Deal[]>([]);
+  const [results, setResults] = useState<Deal[]>(() => initialDeals ?? []);
+  const [observedPool, setObservedPool] = useState<Deal[]>(() => initialObservedPool ?? []);
   const [confirmedSelfTransferIds, setConfirmedSelfTransferIds] = useState<Record<string, boolean>>({});
   const [searchStatus, setSearchStatus] = useState<SearchStatus>("healthy");
   const [directSearchAvailable, setDirectSearchAvailable] = useState<boolean>(false);
@@ -277,11 +292,21 @@ export function SearchPage() {
               <input
                 id="search-destination"
                 aria-label="Điểm đến (tuỳ chọn)"
+                list="search-destination-options"
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
-                placeholder="Lọc mã sân bay (BKK, DAD) hoặc tên thành phố"
+                placeholder="Lọc mã sân bay (BKK, DXB, LHR) hoặc tên thành phố"
                 className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:border-[var(--color-primary)] focus:outline-none"
               />
+              <datalist id="search-destination-options" data-testid="search-destination-options">
+                {destinationEntities
+                  .filter((entity) => entity.code.length > 0)
+                  .map((entity) => (
+                    <option key={entity.code} value={entity.code}>
+                      {entity.label}
+                    </option>
+                  ))}
+              </datalist>
             </div>
 
             <div>
