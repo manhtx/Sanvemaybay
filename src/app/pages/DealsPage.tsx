@@ -7,17 +7,21 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
+  Tag,
 } from "lucide-react";
-import { Deal } from "../data/deals";
+import { Deal, formatVND } from "../data/deals";
 import { getObservedFares, getDealsResult, getTrackedRoutes } from "../data/api";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
+import { getUserPreferences } from "../lib/preferences";
+import { buildDealsCatalogView, type DealsCatalogSortMode } from "../domain/dealsCatalogView";
 import { DealCard, isQualifiedDiscountForDisplay } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
 
-type SortType = "score" | "discount" | "price_asc" | "date_near";
+type SortType = DealsCatalogSortMode;
 
 const sortOptions: { value: SortType; label: string }[] = [
   { value: "score", label: "Đề xuất tốt nhất (điểm × tin cậy)" },
+  { value: "personalized", label: "Phù hợp với bạn (cá nhân hóa)" },
   { value: "discount", label: "Mức giảm nhiều nhất" },
   { value: "price_asc", label: "Giá thấp đến cao" },
   { value: "date_near", label: "Bay sớm nhất" },
@@ -46,7 +50,7 @@ export function DealsPage() {
     setIsLoading(true);
     try {
       const observed = await getObservedFares({
-        sort,
+        sort: sort === "personalized" ? "score" : sort,
         page: currentPage,
         pageSize,
         origin: originFilter !== "all" ? originFilter : undefined,
@@ -116,6 +120,17 @@ export function DealsPage() {
     }
     return list;
   }, []);
+
+  const preferences = useMemo(() => getUserPreferences(), []);
+
+  const catalogEntries = useMemo(
+    () =>
+      buildDealsCatalogView(opportunities, {
+        sort,
+        preferences,
+      }),
+    [opportunities, sort, preferences],
+  );
 
   const qualifiedCount = useMemo(
     () => opportunities.filter((d) => isQualifiedDiscountForDisplay(d)).length,
@@ -321,10 +336,15 @@ export function DealsPage() {
 
         {/* Counter and Page indicator */}
         <div className="flex items-center justify-between text-xs text-[var(--color-muted)]">
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             {totalCount > 0 && (
               <span>
                 Hiển thị {startIdx} – {endIdx} trên tổng số {totalCount} hành trình
+              </span>
+            )}
+            {sort === "personalized" && totalCount > 0 && (
+              <span className="text-[11px] text-sky-700 font-medium">
+                · Xếp hạng theo ưu tiên cá nhân (điểm bay, ngân sách, khu vực)
               </span>
             )}
           </div>
@@ -365,15 +385,49 @@ export function DealsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {opportunities.map((deal) => (
-              <DealCard
-                key={deal.id}
-                deal={deal}
-                onWatch={(d) => {
-                  setSelectedWatchDeal(d);
-                  setWatchOpen(true);
-                }}
-              />
+            {catalogEntries.map(({ deal, matchedPromotions, bestPromotion }) => (
+              <div key={deal.id} className="flex flex-col gap-2">
+                <DealCard
+                  deal={deal}
+                  onWatch={(d) => {
+                    setSelectedWatchDeal(d);
+                    setWatchOpen(true);
+                  }}
+                />
+                {bestPromotion && (
+                  <div
+                    data-testid={`deal-promo-badge-${deal.id}`}
+                    className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-950 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2 font-semibold text-sky-900">
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <Tag className="w-3 h-3 text-sky-700 shrink-0" />
+                        <span className="truncate">
+                          {bestPromotion.provider}
+                          {bestPromotion.code ? ` · ${bestPromotion.code}` : ""}
+                        </span>
+                      </span>
+                      <span className="shrink-0 tabular-nums font-bold text-sky-800">
+                        -{formatVND(bestPromotion.estimatedSaving)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-sky-800">
+                      <span>
+                        Hiệu lực đến {new Date(bestPromotion.validUntil).toLocaleDateString("vi-VN")}
+                      </span>
+                      <span>
+                        ·{" "}
+                        {bestPromotion.minimumFare != null && bestPromotion.minimumFare > 0
+                          ? `Giá vé tối thiểu ${formatVND(bestPromotion.minimumFare)}`
+                          : "Không yêu cầu giá tối thiểu"}
+                      </span>
+                      {matchedPromotions.length > 1 && (
+                        <span>· +{matchedPromotions.length - 1} ưu đãi khác</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         )}
