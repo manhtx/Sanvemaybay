@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowRight, BarChart3, RefreshCw } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, Clock, RefreshCw } from "lucide-react";
 import { ProductEvent, readLocalProductEvents } from "../lib/analytics";
 import { computeFunnelMetrics } from "../domain/funnelMetrics";
+import { computeDecisionMetrics } from "../domain/decisionMetrics";
 
 export function MetricsDashboardPage() {
   const [events, setEvents] = useState<ProductEvent[]>(() => readLocalProductEvents());
@@ -16,6 +17,7 @@ export function MetricsDashboardPage() {
   }, []);
 
   const summary = useMemo(() => computeFunnelMetrics(events), [events]);
+  const decisionSummary = useMemo(() => computeDecisionMetrics(events), [events]);
   const maxStepCount = Math.max(1, ...summary.steps.map((s) => s.count));
 
   return (
@@ -91,6 +93,61 @@ export function MetricsDashboardPage() {
               </div>
             );
           })}
+        </section>
+
+        {/* Decision Time Summary Cards */}
+        <section
+          aria-label="Thời gian ra quyết định"
+          data-testid="decision-metrics-grid"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-4"
+        >
+          <div
+            data-testid="decision-median-card"
+            className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-[#0068b8]">
+              <span>Trung vị thời gian quyết định</span>
+              <Clock className="w-3.5 h-3.5" />
+            </div>
+            <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
+              {decisionSummary.medianSeconds !== null ? `${decisionSummary.medianSeconds}s` : "—"}
+            </div>
+            <p className="text-xs text-[var(--color-muted)] leading-relaxed">
+              Khoảng thời gian trung vị từ lúc xem chi tiết đến khi bấm đặt vé hoặc đối chiếu giá.
+            </p>
+          </div>
+
+          <div
+            data-testid="decision-average-card"
+            className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-[#0068b8]">
+              <span>Trung bình thời gian quyết định</span>
+              <Clock className="w-3.5 h-3.5" />
+            </div>
+            <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
+              {decisionSummary.averageSeconds !== null ? `${decisionSummary.averageSeconds}s` : "—"}
+            </div>
+            <p className="text-xs text-[var(--color-muted)] leading-relaxed">
+              Giá trị trung bình trên các phiên ghép cặp hợp lệ (đã loại bỏ ngoại lệ).
+            </p>
+          </div>
+
+          <div
+            data-testid="decision-sample-count-card"
+            className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-[#0068b8]">
+              <span>Số mẫu ghép cặp hợp lệ</span>
+              <BarChart3 className="w-3.5 h-3.5" />
+            </div>
+            <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
+              {decisionSummary.sampleCount}
+            </div>
+            <p className="text-xs text-[var(--color-muted)] leading-relaxed">
+              Tổng số cặp sự kiện xem → bấm đặt/đối chiếu được ghép theo mã cơ hội ẩn danh.
+            </p>
+          </div>
         </section>
 
         {/* Top Routes & Recent Events */}
