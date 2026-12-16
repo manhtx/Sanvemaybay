@@ -1,5 +1,6 @@
 import { PricePoint } from "../data/deals";
 import { ForecastDirection, forecastPrice } from "./priceForecast";
+import { forecastPriceEnhanced } from "./priceForecastModel";
 
 export const MIN_FORECAST_OBSERVATIONS = 14;
 const DEFAULT_STABLE_THRESHOLD = 0.01;
@@ -23,6 +24,12 @@ export interface BenchmarkComparison {
   outperformsBaseline: boolean;
 }
 
+export interface EnhancedBenchmarkComparison {
+  vsNaive: BenchmarkComparison;
+  vsLinearBaseline: BenchmarkComparison;
+  beatsBothBaselines: boolean;
+}
+
 export interface PriceForecastBenchmarkOptions {
   horizonSteps?: number;
   minTrainObservations?: number;
@@ -39,6 +46,8 @@ export interface PriceForecastBenchmarkResult {
   model: BenchmarkModelMetrics | null;
   baseline: BenchmarkModelMetrics | null;
   comparison: BenchmarkComparison | null;
+  enhancedModel: BenchmarkModelMetrics | null;
+  enhancedComparison: EnhancedBenchmarkComparison | null;
   limitation: string;
 }
 
@@ -98,6 +107,27 @@ function roundMetric(value: number, decimals = 4): number {
   return Math.round(value * factor) / factor;
 }
 
+function compareModelMetrics(
+  candidate: BenchmarkModelMetrics,
+  reference: BenchmarkModelMetrics,
+): BenchmarkComparison {
+  const directionalAccuracyDelta = roundMetric(
+    candidate.directionalAccuracy - reference.directionalAccuracy,
+  );
+  const maeDelta = roundMetric(reference.mae - candidate.mae, 2);
+  const beatsBaselineOnDirection =
+    candidate.directionalAccuracy > reference.directionalAccuracy;
+  const beatsBaselineOnMae = candidate.mae < reference.mae;
+
+  return {
+    directionalAccuracyDelta,
+    maeDelta,
+    beatsBaselineOnDirection,
+    beatsBaselineOnMae,
+    outperformsBaseline: beatsBaselineOnDirection && beatsBaselineOnMae,
+  };
+}
+
 /**
  * Pure walk-forward backtesting evaluator comparing `forecastPrice` against a
  * naive persistence baseline (next price = last observed price, direction = "stable").
@@ -133,6 +163,8 @@ export function evaluatePriceForecastBenchmark(
       model: null,
       baseline: null,
       comparison: null,
+      enhancedModel: null,
+      enhancedComparison: null,
       limitation: `Chưa đủ ${MIN_FORECAST_OBSERVATIONS} quan sát hợp lệ để kiểm chứng walk-forward; không thể đánh giá độ chính xác mô hình.`,
     };
   }
@@ -149,6 +181,8 @@ export function evaluatePriceForecastBenchmark(
       model: null,
       baseline: null,
       comparison: null,
+      enhancedModel: null,
+      enhancedComparison: null,
       limitation: `Cần tối thiểu ${minRequiredForBacktest} quan sát hợp lệ để có ít nhất 1 bước kiểm chứng ngoài mẫu (hiện có ${sampleCount}).`,
     };
   }
@@ -156,8 +190,10 @@ export function evaluatePriceForecastBenchmark(
   let evaluationCount = 0;
   let modelCorrect = 0;
   let baselineCorrect = 0;
+  let enhancedCorrect = 0;
   let modelAbsErrorSum = 0;
   let baselineAbsErrorSum = 0;
+  let enhancedAbsErrorSum = 0;
 
   for (let trainEnd = minTrain; trainEnd <= sampleCount - horizonSteps; trainEnd++) {
     const trainSlice = validPoints.slice(0, trainEnd);
@@ -165,7 +201,8 @@ export function evaluatePriceForecastBenchmark(
     const lastTrainPrice = trainSlice[trainSlice.length - 1].price;
 
     const forecast = forecastPrice(trainSlice, horizonSteps);
-    if (!forecast) continue;
+    const enhancedForecast = forecastPriceEnhanced(trainSlice, horizonSteps);
+    if (!forecast || !enhancedForecast) continue;
 
     const actualDirection = classifyActualDirection(
       lastTrainPrice,
@@ -175,6 +212,9 @@ export function evaluatePriceForecastBenchmark(
 
     if (forecast.direction === actualDirection) {
       modelCorrect++;
+    }
+    if (enhancedForecast.direction === actualDirection) {
+      enhancedCorrect++;
     }
     if (actualDirection === "stable") {
       baselineCorrect++;
@@ -189,6 +229,7 @@ export function evaluatePriceForecastBenchmark(
 
     modelAbsErrorSum += Math.abs(targetPoint.price - modelPredictedPrice);
     baselineAbsErrorSum += Math.abs(targetPoint.price - baselinePredictedPrice);
+    enhancedAbsErrorSum += Math.abs(targetPoint.price - enhancedForecast.predictedPrice);
     evaluationCount++;
   }
 
@@ -203,20 +244,32 @@ export function evaluatePriceForecastBenchmark(
       model: null,
       baseline: null,
       comparison: null,
+      enhancedModel: null,
+      enhancedComparison: null,
       limitation:
         "Không tạo được bước kiểm chứng walk-forward hợp lệ từ tập dữ liệu hiện tại.",
     };
   }
 
-  const modelAccuracy = roundMetric(modelCorrect / evaluationCount);
-  const baselineAccuracy = roundMetric(baselineCorrect / evaluationCount);
-  const modelMae = roundMetric(modelAbsErrorSum / evaluationCount, 2);
-  const baselineMae = roundMetric(baselineAbsErrorSum / evaluationCount, 2);
+  const modelMetrics: BenchmarkModelMetrics = {
+    directionalAccuracy: roundMetric(modelCorrect / evaluationCount),
+    mae: roundMetric(modelAbsErrorSum / evaluationCount, 2),
+    correctDirections: modelCorrect,
+  };
+  const baselineMetrics: BenchmarkModelMetrics = {
+    directionalAccuracy: roundMetric(baselineCorrect / evaluationCount),
+    mae: roundMetric(baselineAbsErrorSum / evaluationCount, 2),
+    correctDirections: baselineCorrect,
+  };
+  const enhancedMetrics: BenchmarkModelMetrics = {
+    directionalAccuracy: roundMetric(enhancedCorrect / evaluationCount),
+    mae: roundMetric(enhancedAbsErrorSum / evaluationCount, 2),
+    correctDirections: enhancedCorrect,
+  };
 
-  const directionalAccuracyDelta = roundMetric(modelAccuracy - baselineAccuracy);
-  const maeDelta = roundMetric(baselineMae - modelMae, 2);
-  const beatsBaselineOnDirection = modelAccuracy > baselineAccuracy;
-  const beatsBaselineOnMae = modelMae < baselineMae;
+  const comparison = compareModelMetrics(modelMetrics, baselineMetrics);
+  const vsNaive = compareModelMetrics(enhancedMetrics, baselineMetrics);
+  const vsLinearBaseline = compareModelMetrics(enhancedMetrics, modelMetrics);
 
   return {
     status: "evaluated",
@@ -225,22 +278,14 @@ export function evaluatePriceForecastBenchmark(
     minRequiredSamples: minRequiredForBacktest,
     horizonSteps,
     evaluationCount,
-    model: {
-      directionalAccuracy: modelAccuracy,
-      mae: modelMae,
-      correctDirections: modelCorrect,
-    },
-    baseline: {
-      directionalAccuracy: baselineAccuracy,
-      mae: baselineMae,
-      correctDirections: baselineCorrect,
-    },
-    comparison: {
-      directionalAccuracyDelta,
-      maeDelta,
-      beatsBaselineOnDirection,
-      beatsBaselineOnMae,
-      outperformsBaseline: beatsBaselineOnDirection && beatsBaselineOnMae,
+    model: modelMetrics,
+    baseline: baselineMetrics,
+    comparison,
+    enhancedModel: enhancedMetrics,
+    enhancedComparison: {
+      vsNaive,
+      vsLinearBaseline,
+      beatsBothBaselines: vsNaive.outperformsBaseline && vsLinearBaseline.outperformsBaseline,
     },
     limitation:
       "Kiểm chứng walk-forward phản ánh hiệu suất quá khứ trên dữ liệu quan sát tuyến; không đảm bảo độ chính xác cho giá tương lai.",
