@@ -67,9 +67,14 @@ function Footer() {
 
         <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#6a6a6a]">
           <p>© 2026 Farely, Inc. Mọi quyền được bảo lưu.</p>
-          <p className="max-w-xl text-[11px] leading-relaxed">
-            Mức giá hiển thị là dữ liệu quan sát tại thời điểm ghi nhận. Giá thực tế trên hãng bay hoặc đại lý có thể thay đổi bất kỳ lúc nào trước khi hoàn tất đặt vé.
-          </p>
+          <div className="max-w-xl space-y-1.5 text-[11px] leading-relaxed">
+            <p>
+              Mức giá hiển thị là dữ liệu quan sát tại thời điểm ghi nhận. Giá thực tế trên hãng bay hoặc đại lý có thể thay đổi bất kỳ lúc nào trước khi hoàn tất đặt vé.
+            </p>
+            <p>
+              Công bố liên kết đối tác (affiliate): Farely có thể nhận hoa hồng từ đối tác khi bạn hoàn tất đặt vé qua một số liên kết được gắn nhãn, không làm tăng giá vé của bạn và không ảnh hưởng đến thứ hạng cơ hội giá.
+            </p>
+          </div>
         </div>
       </div>
     </footer>
