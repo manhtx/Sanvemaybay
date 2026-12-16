@@ -9,10 +9,12 @@ import {
   ChevronRight,
   Tag,
 } from "lucide-react";
-import { Deal, formatVND } from "../data/deals";
+import { Deal } from "../data/deals";
+import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import { getObservedFares, getDealsResult, getTrackedRoutes } from "../data/api";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
-import { getUserPreferences } from "../lib/preferences";
+import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 import { buildDealsCatalogView, type DealsCatalogSortMode } from "../domain/dealsCatalogView";
 import { DealCard, isQualifiedDiscountForDisplay } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
@@ -122,6 +124,7 @@ export function DealsPage() {
   }, []);
 
   const preferences = useMemo(() => getUserPreferences(), []);
+  const preferredCurrency = getPreferredCurrency(preferences);
 
   const catalogEntries = useMemo(
     () =>
@@ -252,10 +255,15 @@ export function DealsPage() {
                 className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
                 <option value="all">Tất cả ngân sách</option>
-                <option value={3000000}>Dưới 3.000.000₫</option>
-                <option value={5000000}>Dưới 5.000.000₫</option>
-                <option value={7000000}>Dưới 7.000.000₫</option>
-                <option value={10000000}>Dưới 10.000.000₫</option>
+                {[3000000, 5000000, 7000000, 10000000].map((val) => {
+                  const display = formatCurrencyDisplay(val, preferredCurrency);
+                  return (
+                    <option key={val} value={val}>
+                      Dưới {display.vndFormatted}
+                      {display.referenceText ? ` (${display.referenceText})` : ""}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -385,16 +393,25 @@ export function DealsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {catalogEntries.map(({ deal, matchedPromotions, bestPromotion }) => (
+            {catalogEntries.map(({ deal, matchedPromotions, bestPromotion }) => {
+              const savingDisplay = bestPromotion
+                ? formatCurrencyDisplay(bestPromotion.estimatedSaving, preferredCurrency)
+                : null;
+              const minFareDisplay =
+                bestPromotion?.minimumFare != null && bestPromotion.minimumFare > 0
+                  ? formatCurrencyDisplay(bestPromotion.minimumFare, preferredCurrency)
+                  : null;
+              return (
               <div key={deal.id} className="flex flex-col gap-2">
                 <DealCard
                   deal={deal}
+                  preferredCurrency={preferredCurrency}
                   onWatch={(d) => {
                     setSelectedWatchDeal(d);
                     setWatchOpen(true);
                   }}
                 />
-                {bestPromotion && (
+                {bestPromotion && savingDisplay && (
                   <div
                     data-testid={`deal-promo-badge-${deal.id}`}
                     className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-950 space-y-1"
@@ -408,7 +425,12 @@ export function DealsPage() {
                         </span>
                       </span>
                       <span className="shrink-0 tabular-nums font-bold text-sky-800">
-                        -{formatVND(bestPromotion.estimatedSaving)}
+                        -{savingDisplay.vndFormatted}
+                        {savingDisplay.referenceText && (
+                          <span className="ml-1 font-normal text-[10px] text-sky-800">
+                            ({savingDisplay.referenceText})
+                          </span>
+                        )}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-sky-800">
@@ -417,8 +439,8 @@ export function DealsPage() {
                       </span>
                       <span>
                         ·{" "}
-                        {bestPromotion.minimumFare != null && bestPromotion.minimumFare > 0
-                          ? `Giá vé tối thiểu ${formatVND(bestPromotion.minimumFare)}`
+                        {minFareDisplay
+                          ? `Giá vé tối thiểu ${minFareDisplay.vndFormatted}${minFareDisplay.referenceText ? ` (${minFareDisplay.referenceText})` : ""}`
                           : "Không yêu cầu giá tối thiểu"}
                       </span>
                       {matchedPromotions.length > 1 && (
@@ -428,7 +450,8 @@ export function DealsPage() {
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -457,6 +480,15 @@ export function DealsPage() {
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+        )}
+
+        {preferredCurrency !== "VND" && (
+          <p
+            data-testid="deals-currency-disclaimer"
+            className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+          >
+            {REFERENCE_RATE_DISCLAIMER}
+          </p>
         )}
       </div>
 

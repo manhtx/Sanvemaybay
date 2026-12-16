@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Bell, Calendar, Clock, ExternalLink, Grid3X3, Plane, ShieldCheck } from "lucide-react";
 import { getObservedFares } from "../data/api";
-import { Deal, formatVND } from "../data/deals";
+import { Deal } from "../data/deals";
+import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import { getDestinationVisual } from "../data/destinations";
 import {
   buildRouteCalendar90Days,
@@ -15,6 +17,7 @@ import { buildTripMatrix, TripMatrixCombination } from "../domain/tripMatrix";
 import { compareTrueCostWithVietnamAirlines } from "../domain/costEpistemic";
 import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
+import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 
 const WEEKDAY_HEADERS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
 
@@ -63,6 +66,7 @@ export function RouteCalendarPage() {
   const navigate = useNavigate();
 
   const parsed = parseRoutePairSlug(routePair) ?? { origin: "HAN", destination: "SGN" };
+  const preferredCurrency = getPreferredCurrency(getUserPreferences());
   const [fares, setFares] = useState<Deal[]>([]);
   const [returnFares, setReturnFares] = useState<Deal[]>([]);
   const [loading, setLoading] = useState(true);
@@ -293,60 +297,105 @@ export function RouteCalendarPage() {
         <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {viewMode === "heatmap" ? (
             <>
-              <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
-                <div className="text-xs text-[var(--color-muted)]">Giá thấp nhất 90 ngày tới</div>
-                <div className="text-xl font-bold text-emerald-800 tabular-nums mt-1">
-                  {calendar.lowestPrice !== null ? formatVND(calendar.lowestPrice) : "Đang chờ lượt quét mới"}
-                </div>
-                {calendar.lowestDate && (
-                  <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                    Khởi hành ngày {calendar.lowestDate}
-                  </div>
-                )}
-              </div>
+              {(() => {
+                const lowestDisplay =
+                  calendar.lowestPrice !== null
+                    ? formatCurrencyDisplay(calendar.lowestPrice, preferredCurrency)
+                    : null;
+                const medianDisplay =
+                  calendar.medianObservedPrice !== null
+                    ? formatCurrencyDisplay(calendar.medianObservedPrice, preferredCurrency)
+                    : null;
+                return (
+                  <>
+                    <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
+                      <div className="text-xs text-[var(--color-muted)]">Giá thấp nhất 90 ngày tới</div>
+                      <div className="text-xl font-bold text-emerald-800 tabular-nums mt-1">
+                        {lowestDisplay ? lowestDisplay.vndFormatted : "Đang chờ lượt quét mới"}
+                      </div>
+                      {lowestDisplay?.referenceText && (
+                        <div className="text-xs text-[var(--color-muted)] tabular-nums mt-0.5">
+                          {lowestDisplay.referenceText}
+                        </div>
+                      )}
+                      {calendar.lowestDate && (
+                        <div className="text-xs text-[var(--color-muted)] mt-0.5">
+                          Khởi hành ngày {calendar.lowestDate}
+                        </div>
+                      )}
+                    </div>
 
-              <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
-                <div className="text-xs text-[var(--color-muted)]">Trung vị các ngày đã quan sát</div>
-                <div className="text-xl font-bold text-[var(--color-ink)] tabular-nums mt-1">
-                  {calendar.medianObservedPrice !== null ? formatVND(calendar.medianObservedPrice) : "—"}
-                </div>
-                <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                  {calendar.observedDayCount} / {calendar.horizonDays} ngày có dữ liệu tươi ≤ 48h
-                </div>
-              </div>
+                    <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
+                      <div className="text-xs text-[var(--color-muted)]">Trung vị các ngày đã quan sát</div>
+                      <div className="text-xl font-bold text-[var(--color-ink)] tabular-nums mt-1">
+                        {medianDisplay ? medianDisplay.vndFormatted : "—"}
+                      </div>
+                      {medianDisplay?.referenceText && (
+                        <div className="text-xs text-[var(--color-muted)] tabular-nums mt-0.5">
+                          {medianDisplay.referenceText}
+                        </div>
+                      )}
+                      <div className="text-xs text-[var(--color-muted)] mt-0.5">
+                        {calendar.observedDayCount} / {calendar.horizonDays} ngày có dữ liệu tươi ≤ 48h
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
             </>
           ) : (
             <>
-              <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
-                <div className="text-xs text-[var(--color-muted)]">Tổ hợp khứ hồi rẻ nhất (3–7 ngày)</div>
-                <div className="text-xl font-bold text-emerald-800 tabular-nums mt-1">
-                  {tripMatrix.cheapestCombination
-                    ? formatVND(tripMatrix.cheapestCombination.totalPrice)
-                    : "Đang chờ lượt quét mới"}
-                </div>
-                {tripMatrix.cheapestCombination && (
-                  <div className="text-xs text-[var(--color-muted)] mt-0.5 flex items-center gap-1.5 flex-wrap">
-                    <span>
-                      Đi {tripMatrix.cheapestCombination.outboundDate} · Về {tripMatrix.cheapestCombination.returnDate} ({tripMatrix.cheapestCombination.durationDays} ngày)
-                    </span>
-                    <span>·</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      {tripMatrix.cheapestCombination.freshnessLabel}
-                    </span>
-                  </div>
-                )}
-              </div>
+              {(() => {
+                const cheapestDisplay = tripMatrix.cheapestCombination
+                  ? formatCurrencyDisplay(tripMatrix.cheapestCombination.totalPrice, preferredCurrency)
+                  : null;
+                const medianMatrixDisplay =
+                  tripMatrix.medianTotalPrice !== null
+                    ? formatCurrencyDisplay(tripMatrix.medianTotalPrice, preferredCurrency)
+                    : null;
+                return (
+                  <>
+                    <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
+                      <div className="text-xs text-[var(--color-muted)]">Tổ hợp khứ hồi rẻ nhất (3–7 ngày)</div>
+                      <div className="text-xl font-bold text-emerald-800 tabular-nums mt-1">
+                        {cheapestDisplay ? cheapestDisplay.vndFormatted : "Đang chờ lượt quét mới"}
+                      </div>
+                      {cheapestDisplay?.referenceText && (
+                        <div className="text-xs text-[var(--color-muted)] tabular-nums mt-0.5">
+                          {cheapestDisplay.referenceText}
+                        </div>
+                      )}
+                      {tripMatrix.cheapestCombination && (
+                        <div className="text-xs text-[var(--color-muted)] mt-0.5 flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            Đi {tripMatrix.cheapestCombination.outboundDate} · Về {tripMatrix.cheapestCombination.returnDate} ({tripMatrix.cheapestCombination.durationDays} ngày)
+                          </span>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {tripMatrix.cheapestCombination.freshnessLabel}
+                          </span>
+                        </div>
+                      )}
+                    </div>
 
-              <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
-                <div className="text-xs text-[var(--color-muted)]">Trung vị khứ hồi 3–7 ngày</div>
-                <div className="text-xl font-bold text-[var(--color-ink)] tabular-nums mt-1">
-                  {tripMatrix.medianTotalPrice !== null ? formatVND(tripMatrix.medianTotalPrice) : "—"}
-                </div>
-                <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                  {tripMatrix.observedCombinationCount} tổ hợp tươi ≤ 48h
-                </div>
-              </div>
+                    <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
+                      <div className="text-xs text-[var(--color-muted)]">Trung vị khứ hồi 3–7 ngày</div>
+                      <div className="text-xl font-bold text-[var(--color-ink)] tabular-nums mt-1">
+                        {medianMatrixDisplay ? medianMatrixDisplay.vndFormatted : "—"}
+                      </div>
+                      {medianMatrixDisplay?.referenceText && (
+                        <div className="text-xs text-[var(--color-muted)] tabular-nums mt-0.5">
+                          {medianMatrixDisplay.referenceText}
+                        </div>
+                      )}
+                      <div className="text-xs text-[var(--color-muted)] mt-0.5">
+                        {tripMatrix.observedCombinationCount} tổ hợp tươi ≤ 48h
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
             </>
           )}
 
@@ -387,14 +436,26 @@ export function RouteCalendarPage() {
                 <span>·</span>
                 <span>{activeDeal.stops === 0 ? "Bay thẳng" : `${activeDeal.stops} điểm dừng`}</span>
                 <span>·</span>
-                <span className="tabular-nums text-emerald-800">{formatVND(activeDeal.price)}</span>
+                <span className="tabular-nums text-emerald-800">
+                  {formatCurrencyDisplay(activeDeal.price, preferredCurrency).vndFormatted}
+                </span>
+                {formatCurrencyDisplay(activeDeal.price, preferredCurrency).referenceText && (
+                  <span className="text-xs font-normal text-[var(--color-muted)] tabular-nums">
+                    ({formatCurrencyDisplay(activeDeal.price, preferredCurrency).referenceText})
+                  </span>
+                )}
               </div>
               {activeTrueCost20kg && (
                 <p className="text-xs text-[var(--color-muted)]">
                   Tổng ước tính kèm 20kg ký gửi:{" "}
                   <strong className="text-[var(--color-ink)] tabular-nums">
-                    {formatVND(activeTrueCost20kg.candidateAllInWith20kgVnd)}
-                  </strong>{" "}
+                    {formatCurrencyDisplay(activeTrueCost20kg.candidateAllInWith20kgVnd, preferredCurrency).vndFormatted}
+                  </strong>
+                  {formatCurrencyDisplay(activeTrueCost20kg.candidateAllInWith20kgVnd, preferredCurrency).referenceText && (
+                    <span className="ml-1 tabular-nums">
+                      ({formatCurrencyDisplay(activeTrueCost20kg.candidateAllInWith20kgVnd, preferredCurrency).referenceText})
+                    </span>
+                  )}{" "}
                   ({activeDeal.returnDate ? `Khứ hồi về ${activeDeal.returnDate}` : "Một chiều"})
                 </p>
               )}
@@ -445,22 +506,39 @@ export function RouteCalendarPage() {
               <div className="text-lg font-bold text-[var(--color-ink)] flex flex-wrap items-center gap-2">
                 <Plane className="w-4 h-4 text-[#0068b8]" />
                 <span>Tổng khứ hồi:</span>
-                <span className="tabular-nums text-emerald-800">{formatVND(selectedCombo.totalPrice)}</span>
+                <span className="tabular-nums text-emerald-800">
+                  {formatCurrencyDisplay(selectedCombo.totalPrice, preferredCurrency).vndFormatted}
+                </span>
+                {formatCurrencyDisplay(selectedCombo.totalPrice, preferredCurrency).referenceText && (
+                  <span className="text-xs font-normal text-[var(--color-muted)] tabular-nums">
+                    ({formatCurrencyDisplay(selectedCombo.totalPrice, preferredCurrency).referenceText})
+                  </span>
+                )}
               </div>
               <div className="text-xs text-[var(--color-muted)] space-y-0.5">
                 <div>
                   Chiều đi ({selectedCombo.outboundDate}): {selectedCombo.outboundDeal.airline} ·{" "}
                   {selectedCombo.outboundDeal.stops === 0 ? "Bay thẳng" : `${selectedCombo.outboundDeal.stops} điểm dừng`} ·{" "}
                   <strong className="text-[var(--color-ink)] tabular-nums">
-                    {formatVND(selectedCombo.outboundDeal.price)}
+                    {formatCurrencyDisplay(selectedCombo.outboundDeal.price, preferredCurrency).vndFormatted}
                   </strong>
+                  {formatCurrencyDisplay(selectedCombo.outboundDeal.price, preferredCurrency).referenceText && (
+                    <span className="ml-1 tabular-nums">
+                      ({formatCurrencyDisplay(selectedCombo.outboundDeal.price, preferredCurrency).referenceText})
+                    </span>
+                  )}
                 </div>
                 <div>
                   Chiều về ({selectedCombo.returnDate}): {selectedCombo.returnDeal.airline} ·{" "}
                   {selectedCombo.returnDeal.stops === 0 ? "Bay thẳng" : `${selectedCombo.returnDeal.stops} điểm dừng`} ·{" "}
                   <strong className="text-[var(--color-ink)] tabular-nums">
-                    {formatVND(selectedCombo.returnDeal.price)}
+                    {formatCurrencyDisplay(selectedCombo.returnDeal.price, preferredCurrency).vndFormatted}
                   </strong>
+                  {formatCurrencyDisplay(selectedCombo.returnDeal.price, preferredCurrency).referenceText && (
+                    <span className="ml-1 tabular-nums">
+                      ({formatCurrencyDisplay(selectedCombo.returnDeal.price, preferredCurrency).referenceText})
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -537,6 +615,9 @@ export function RouteCalendarPage() {
                   {month.days.map((cell) => {
                     const isSelected = selectedCell?.date === cell.date;
                     const hasPrice = cell.minPrice !== null;
+                    const cellDisplay = hasPrice
+                      ? formatCurrencyDisplay(cell.minPrice!, preferredCurrency)
+                      : null;
                     return (
                       <button
                         key={cell.date}
@@ -545,8 +626,8 @@ export function RouteCalendarPage() {
                         data-testid={hasPrice ? `calendar-cell-${cell.date}` : undefined}
                         onClick={() => hasPrice && setSelectedCell(cell)}
                         aria-label={
-                          hasPrice
-                            ? `Ngày ${cell.date}, giá thấp nhất ${formatVND(cell.minPrice!)}, cập nhật ${cell.freshnessLabel}`
+                          cellDisplay
+                            ? `Ngày ${cell.date}, giá thấp nhất ${cellDisplay.vndFormatted}${cellDisplay.referenceText ? ` (${cellDisplay.referenceText})` : ""}, cập nhật ${cell.freshnessLabel}`
                             : `Ngày ${cell.date}, chưa có dữ liệu quét`
                         }
                         className={`h-16 rounded-lg border p-1 flex flex-col justify-between text-left transition-all ${tierClasses(
@@ -565,13 +646,15 @@ export function RouteCalendarPage() {
                             />
                           )}
                         </div>
-                        {hasPrice ? (
+                        {cellDisplay ? (
                           <div className="min-w-0">
                             <div className="text-[11px] font-extrabold leading-tight tabular-nums truncate">
                               {formatCompactPriceVi(cell.minPrice!)}
                             </div>
                             <div className="text-[9px] opacity-80 leading-tight truncate">
-                              {cell.freshnessLabel}
+                              {cellDisplay.reference
+                                ? `${cellDisplay.reference.formatted} · ${cell.freshnessLabel}`
+                                : cell.freshnessLabel}
                             </div>
                           </div>
                         ) : (
@@ -617,20 +700,26 @@ export function RouteCalendarPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {tripMatrix.rows.map((row) => (
+                    {tripMatrix.rows.map((row) => {
+                      const rowOutboundDisplay = formatCurrencyDisplay(row.bestOutboundPrice, preferredCurrency);
+                      return (
                       <tr key={row.outboundDate}>
                         <td className="align-middle px-2 py-1">
                           <div className="text-xs font-bold text-[var(--color-ink)] tabular-nums">
                             {row.outboundDate}
                           </div>
                           <div className="text-[10px] text-[var(--color-muted)] tabular-nums">
-                            Đi từ {formatCompactPriceVi(row.bestOutboundPrice)} · {row.outboundFreshnessLabel}
+                            Đi từ {formatCompactPriceVi(row.bestOutboundPrice)}
+                            {rowOutboundDisplay.reference ? ` (${rowOutboundDisplay.reference.formatted})` : ""} · {row.outboundFreshnessLabel}
                           </div>
                         </td>
                         {tripMatrix.durations.map((dur) => {
                           const cell = row.cells[dur];
                           const combo = cell?.combination ?? null;
                           const isSelected = selectedCombo?.id === combo?.id;
+                          const comboDisplay = combo
+                            ? formatCurrencyDisplay(combo.totalPrice, preferredCurrency)
+                            : null;
                           return (
                             <td key={dur} className="p-0">
                               <button
@@ -641,8 +730,8 @@ export function RouteCalendarPage() {
                                 }
                                 onClick={() => combo && setSelectedCombo(combo)}
                                 aria-label={
-                                  combo
-                                    ? `Đi ${combo.outboundDate}, về ${combo.returnDate} (${combo.durationDays} ngày), tổng ${formatVND(combo.totalPrice)}, cập nhật ${combo.freshnessLabel}`
+                                  combo && comboDisplay
+                                    ? `Đi ${combo.outboundDate}, về ${combo.returnDate} (${combo.durationDays} ngày), tổng ${comboDisplay.vndFormatted}${comboDisplay.referenceText ? ` (${comboDisplay.referenceText})` : ""}, cập nhật ${combo.freshnessLabel}`
                                     : `Đi ${row.outboundDate}, ${dur} ngày, chưa có cặp giá tươi`
                                 }
                                 className={`w-full h-16 rounded-lg border p-1.5 flex flex-col justify-between text-left transition-all ${tierClasses(
@@ -650,7 +739,7 @@ export function RouteCalendarPage() {
                                   Boolean(combo && isSelected),
                                 )} ${combo ? "cursor-pointer" : "cursor-default"}`}
                               >
-                                {combo ? (
+                                {combo && comboDisplay ? (
                                   <>
                                     <div className="flex items-center justify-between w-full gap-1">
                                       <span className="text-[10px] font-semibold opacity-85 truncate">
@@ -668,7 +757,9 @@ export function RouteCalendarPage() {
                                         {formatCompactPriceVi(combo.totalPrice)}
                                       </div>
                                       <div className="text-[9px] opacity-80 leading-tight truncate">
-                                        {combo.freshnessLabel}
+                                        {comboDisplay.reference
+                                          ? `${comboDisplay.reference.formatted} · ${combo.freshnessLabel}`
+                                          : combo.freshnessLabel}
                                       </div>
                                     </div>
                                   </>
@@ -680,7 +771,8 @@ export function RouteCalendarPage() {
                           );
                         })}
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -709,6 +801,15 @@ export function RouteCalendarPage() {
               <span>Đặt cảnh báo giá cho {parsed.origin} → {parsed.destination}</span>
             </button>
           </section>
+        )}
+
+        {preferredCurrency !== "VND" && (
+          <p
+            data-testid="route-calendar-currency-disclaimer"
+            className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+          >
+            {REFERENCE_RATE_DISCLAIMER}
+          </p>
         )}
       </div>
 

@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router";
 import { AlertTriangle, Bell, Clock, Filter, LoaderCircle, Search, ShieldAlert } from "lucide-react";
-import { formatVND, Deal } from "../data/deals";
+import { Deal } from "../data/deals";
+import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
   checkDirectFlightSearchAvailability,
   getDeals,
@@ -16,6 +18,7 @@ import {
 } from "../domain/searchSelfTransfer";
 import { uniqueOrigins } from "../data/origins";
 import {
+  getPreferredCurrency,
   getUserPreferences,
   loadRemoteUserPreferences,
   saveRemoteUserPreferences,
@@ -58,6 +61,9 @@ export function SearchPage() {
   const urlReturn = searchParams.get("returnDate") || searchParams.get("departureTo");
 
   const [departureCities, setDepartureCities] = useState(defaultDepartureCities);
+  const [preferredCurrency, setPreferredCurrency] = useState(() =>
+    getPreferredCurrency(getUserPreferences()),
+  );
   const [budget, setBudget] = useState(() => getUserPreferences().budget || 10000000);
   const [fromCity, setFromCity] = useState(() => urlFrom || getUserPreferences().homeAirport || "HAN");
   const [destination, setDestination] = useState(() => urlDest || "");
@@ -93,6 +99,7 @@ export function SearchPage() {
     });
     loadRemoteUserPreferences().then((remote) => {
       if (!remote) return;
+      if (remote.preferredCurrency) setPreferredCurrency(getPreferredCurrency(remote));
       if (remote.budget) setBudget(remote.budget);
       if (!urlFrom && remote.homeAirport) setFromCity(remote.homeAirport);
       if (remote.maxStops != null) setMaxStops(remote.maxStops);
@@ -317,7 +324,14 @@ export function SearchPage() {
                 <label htmlFor="search-budget-select" className="text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-wider">
                   Ngân sách tối đa
                 </label>
-                <span className="tabular-nums text-xs font-bold text-emerald-800">{formatVND(budget)}</span>
+                <span className="tabular-nums text-xs font-bold text-emerald-800">
+                  {formatCurrencyDisplay(budget, preferredCurrency).vndFormatted}
+                  {formatCurrencyDisplay(budget, preferredCurrency).referenceText && (
+                    <span className="ml-1 font-normal text-[11px] text-[var(--color-muted)]">
+                      ({formatCurrencyDisplay(budget, preferredCurrency).referenceText})
+                    </span>
+                  )}
+                </span>
               </div>
               <select
                 id="search-budget-select"
@@ -330,13 +344,15 @@ export function SearchPage() {
                 }}
                 className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
-                <option value={3000000}>3.000.000₫</option>
-                <option value={5000000}>5.000.000₫</option>
-                <option value={7000000}>7.000.000₫</option>
-                <option value={10000000}>10.000.000₫</option>
-                <option value={15000000}>15.000.000₫</option>
-                <option value={20000000}>20.000.000₫</option>
-                <option value={30000000}>30.000.000₫</option>
+                {[3000000, 5000000, 7000000, 10000000, 15000000, 20000000, 30000000].map((val) => {
+                  const optDisplay = formatCurrencyDisplay(val, preferredCurrency);
+                  return (
+                    <option key={val} value={val}>
+                      {optDisplay.vndFormatted}
+                      {optDisplay.referenceText ? ` (${optDisplay.referenceText})` : ""}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
@@ -415,7 +431,12 @@ export function SearchPage() {
           <div className="text-sm font-bold text-[var(--color-ink)]">
             <span>{results.length} Deal Khớp</span>
             <span className="text-xs text-[var(--color-muted)] font-normal ml-2">
-              (Khởi hành: {fromCity} {destination ? `→ ${destination}` : ""} · Ngân sách ≤ {formatVND(budget)})
+              (Khởi hành: {fromCity} {destination ? `→ ${destination}` : ""} · Ngân sách ≤{" "}
+              {formatCurrencyDisplay(budget, preferredCurrency).vndFormatted}
+              {formatCurrencyDisplay(budget, preferredCurrency).referenceText
+                ? ` (${formatCurrencyDisplay(budget, preferredCurrency).referenceText})`
+                : ""}
+              )
             </span>
           </div>
 
@@ -455,6 +476,7 @@ export function SearchPage() {
               <DealCard
                 key={deal.id}
                 deal={deal}
+                preferredCurrency={preferredCurrency}
                 onWatch={(d) => {
                   setSelectedWatchDeal(d);
                   setWatchOpen(true);
@@ -489,6 +511,7 @@ export function SearchPage() {
               {selfTransferItineraries.map((item) => {
                 const badge = riskBadgeStyle(item.riskLevel);
                 const isConfirmed = Boolean(confirmedSelfTransferIds[item.id]);
+                const totalCostDisplay = formatCurrencyDisplay(item.totalCost, preferredCurrency);
                 return (
                   <article
                     key={item.id}
@@ -512,8 +535,13 @@ export function SearchPage() {
 
                       <div className="text-right">
                         <div className="tabular-nums text-base font-bold text-[var(--color-ink)]">
-                          {formatVND(item.totalCost)}
+                          {totalCostDisplay.vndFormatted}
                         </div>
+                        {totalCostDisplay.referenceText && (
+                          <div className="tabular-nums text-[11px] text-[var(--color-muted)]">
+                            {totalCostDisplay.referenceText}
+                          </div>
+                        )}
                         <span
                           data-testid="self-transfer-risk-badge"
                           className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold mt-1 ${badge.className}`}
@@ -583,6 +611,15 @@ export function SearchPage() {
               })}
             </div>
           </section>
+        )}
+
+        {preferredCurrency !== "VND" && (
+          <p
+            data-testid="search-currency-disclaimer"
+            className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+          >
+            {REFERENCE_RATE_DISCLAIMER}
+          </p>
         )}
       </div>
 
