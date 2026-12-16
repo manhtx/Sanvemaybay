@@ -74,6 +74,24 @@ PRIORITY_ROUTES: set[tuple[str, str]] = {
     ("SGN", "KUL"),
     ("HAN", "NRT"),
     ("SGN", "NRT"),
+    # Domestic & regional routes from Da Nang (DAD)
+    ("DAD", "SGN"),
+    ("DAD", "HAN"),
+    ("DAD", "BKK"),
+    ("DAD", "SIN"),
+    ("DAD", "ICN"),
+    ("DAD", "TPE"),
+    ("DAD", "KUL"),
+    ("DAD", "NRT"),
+    # Domestic & regional routes from Hai Phong (HPH)
+    ("HPH", "SGN"),
+    ("HPH", "DAD"),
+    ("HPH", "PQC"),
+    ("HPH", "BKK"),
+    ("HPH", "SIN"),
+    ("HPH", "ICN"),
+    ("HPH", "KUL"),
+    ("HPH", "TPE"),
 }
 
 PRIORITY_TRIP_LENGTHS: tuple[int, ...] = (3, 5, 7)
