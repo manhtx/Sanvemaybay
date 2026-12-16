@@ -1,11 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { AlertTriangle, CalendarDays, Compass, Info, MapPin, Users, Wallet } from "lucide-react";
+import {
+  AlertTriangle,
+  Bookmark,
+  BookmarkPlus,
+  CalendarDays,
+  Compass,
+  Info,
+  MapPin,
+  RotateCcw,
+  Trash2,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { getDeals } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
 import { buildTripAdvice, TripAdvice } from "../domain/tripAdvisor";
 import type { TripBudgetEpistemic } from "../domain/tripBudget";
 import { getUserPreferences } from "../lib/preferences";
+import {
+  listSavedTripPlans,
+  removeSavedTripPlan,
+  saveTripPlan,
+  type SavedTripPlan,
+} from "../lib/savedTripPlans";
 
 function getEpistemicBadge(epistemic: TripBudgetEpistemic): { label: string; className: string } {
   switch (epistemic) {
@@ -41,6 +59,44 @@ export function TripAdvisorPage() {
   const [days, setDays] = useState(4);
   const [travelers, setTravelers] = useState(1);
   const [submitted, setSubmitted] = useState(true);
+  const [savedPlans, setSavedPlans] = useState<SavedTripPlan[]>(() => listSavedTripPlans());
+  const [saveFeedback, setSaveFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const handleSavePlan = () => {
+    const saved = saveTripPlan({ origin, budget, days, travelers });
+    if (!saved) {
+      setSaveFeedback({
+        type: "error",
+        text: "Vui lòng nhập điểm khởi hành (2–10 ký tự chữ/số), ngân sách (> 0), số ngày (1–30) và số khách (1–20) hợp lệ để lưu.",
+      });
+      return;
+    }
+    setSavedPlans(listSavedTripPlans());
+    setSaveFeedback({
+      type: "success",
+      text: `Đã lưu kế hoạch ${saved.origin} · ${formatVND(saved.budget)} · ${saved.days} ngày · ${saved.travelers} khách.`,
+    });
+  };
+
+  const handleLoadPlan = (plan: SavedTripPlan) => {
+    setOrigin(plan.origin);
+    setBudget(plan.budget);
+    setDays(plan.days);
+    setTravelers(plan.travelers);
+    setSubmitted(true);
+    setSaveFeedback({
+      type: "success",
+      text: `Đã tải lại kế hoạch ${plan.origin} · ${formatVND(plan.budget)} · ${plan.days} ngày · ${plan.travelers} khách.`,
+    });
+  };
+
+  const handleRemovePlan = (id: string) => {
+    setSavedPlans(removeSavedTripPlan(id));
+    setSaveFeedback(null);
+  };
 
   const advice: TripAdvice[] = useMemo(
     () =>
@@ -158,13 +214,92 @@ export function TripAdvisorPage() {
             />
           </label>
 
-          <button
-            type="submit"
-            className="sm:col-span-2 lg:col-span-4 rounded-xl bg-[var(--color-primary)] py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
-          >
-            Tìm hành trình phù hợp
-          </button>
+          <div className="sm:col-span-2 lg:col-span-4 flex flex-col sm:flex-row gap-3">
+            <button
+              type="submit"
+              className="flex-1 rounded-xl bg-[var(--color-primary)] py-3 px-4 text-sm font-bold text-white transition-opacity hover:opacity-90"
+            >
+              Tìm hành trình phù hợp
+            </button>
+            <button
+              type="button"
+              onClick={handleSavePlan}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-stone-50 py-3 px-4 text-sm font-bold text-stone-800 transition hover:bg-stone-100"
+            >
+              <BookmarkPlus className="w-4 h-4 text-[var(--color-primary)]" />
+              Lưu kế hoạch
+            </button>
+          </div>
+
+          {saveFeedback && (
+            <p
+              role="status"
+              className={`sm:col-span-2 lg:col-span-4 rounded-xl border px-3.5 py-2 text-xs font-medium ${
+                saveFeedback.type === "error"
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
+              }`}
+            >
+              {saveFeedback.text}
+            </p>
+          )}
         </form>
+
+        <section
+          aria-label="Kế hoạch đã lưu"
+          className="mb-8 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+        >
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="text-sm font-bold text-stone-900 inline-flex items-center gap-2">
+              <Bookmark className="w-4 h-4 text-[var(--color-primary)]" />
+              Kế hoạch đã lưu ({savedPlans.length})
+            </h2>
+          </div>
+          {savedPlans.length === 0 ? (
+            <p className="text-xs text-stone-500">
+              Chưa có kế hoạch nào được lưu. Nhấn &ldquo;Lưu kế hoạch&rdquo; để lưu lại bộ lọc ngân sách hiện tại.
+            </p>
+          ) : (
+            <ul className="divide-y divide-stone-100">
+              {savedPlans.map((plan) => (
+                <li
+                  key={plan.id}
+                  className="py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                >
+                  <div className="text-xs text-stone-700">
+                    <span className="font-bold text-stone-900">{plan.origin}</span>
+                    {" · "}
+                    <span className="font-semibold text-emerald-700">{formatVND(plan.budget)}</span>
+                    {" · "}
+                    <span>{plan.days} ngày</span>
+                    {" · "}
+                    <span>{plan.travelers} khách</span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleLoadPlan(plan)}
+                      aria-label={`Tải kế hoạch ${plan.origin} ${plan.days} ngày`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 transition"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Tải lại
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePlan(plan.id)}
+                      aria-label={`Xóa kế hoạch ${plan.origin} ${plan.days} ngày`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Xóa
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
         {loading && (
           <p className="text-center text-sm text-stone-500 py-8">Đang tải dữ liệu hành trình…</p>
