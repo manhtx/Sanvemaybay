@@ -52,9 +52,58 @@ export interface HomeDealPromotionEntry {
 
 export interface HomePageProps {
   initialDeals?: Deal[];
+  initialLoadError?: boolean;
   promotions?: Promotion[];
   now?: Date;
   locale?: Locale;
+}
+
+export interface LoadHomeDealsCallbacks {
+  isCancelled?: () => boolean;
+  setDeals: (deals: Deal[]) => void;
+  setIsLoading: (loading: boolean) => void;
+  setLoadError: (hasError: boolean) => void;
+  setFeedStatus: (status: string) => void;
+  setFeedAgeMinutes: (ageMinutes: number | undefined) => void;
+}
+
+export async function loadHomeDeals({
+  isCancelled = () => false,
+  setDeals,
+  setIsLoading,
+  setLoadError,
+  setFeedStatus,
+  setFeedAgeMinutes,
+}: LoadHomeDealsCallbacks): Promise<void> {
+  const preferences = getUserPreferences();
+  setLoadError(false);
+  try {
+    try {
+      const observed = await getObservedFares({ page: 1, pageSize: 16, sort: "score" });
+      if (isCancelled()) return;
+      setFeedStatus(observed.status);
+      setFeedAgeMinutes(observed.feedAgeMinutes);
+      if (observed.fares.length > 0) {
+        setDeals(rankPersonalizedFeed(observed.fares, preferences));
+        return;
+      }
+    } catch {
+      // Fall through to fallback getDeals() below
+    }
+
+    const fallback = await getDeals();
+    if (isCancelled()) return;
+    setDeals(rankPersonalizedFeed(fallback, preferences).slice(0, 16));
+  } catch {
+    if (!isCancelled()) {
+      setDeals([]);
+      setLoadError(true);
+    }
+  } finally {
+    if (!isCancelled()) {
+      setIsLoading(false);
+    }
+  }
 }
 
 /**
@@ -101,6 +150,7 @@ const categoryDefinitions = [
 
 export function HomePage({
   initialDeals,
+  initialLoadError,
   promotions = PROMOTION_CATALOG,
   now,
   locale: controlledLocale,
@@ -125,6 +175,8 @@ export function HomePage({
     initialDeals ? rankPersonalizedFeed(initialDeals, getUserPreferences()) : [],
   );
   const [isLoading, setIsLoading] = useState(() => initialDeals === undefined);
+  const [loadError, setLoadError] = useState(() => Boolean(initialLoadError));
+  const [retryCount, setRetryCount] = useState(0);
   const [feedStatus, setFeedStatus] = useState<string>("healthy");
   const [feedAgeMinutes, setFeedAgeMinutes] = useState<number | undefined>(undefined);
   const [activeCategory, setActiveCategory] = useState("all");
@@ -155,30 +207,22 @@ export function HomePage({
   }, []);
 
   useEffect(() => {
-    if (initialDeals !== undefined) {
+    if (initialDeals !== undefined && retryCount === 0) {
       return;
     }
-    async function loadDeals() {
-      const preferences = getUserPreferences();
-      try {
-        const observed = await getObservedFares({ page: 1, pageSize: 16, sort: "score" });
-        setFeedStatus(observed.status);
-        setFeedAgeMinutes(observed.feedAgeMinutes);
-        if (observed.fares.length > 0) {
-          setDeals(rankPersonalizedFeed(observed.fares, preferences));
-        } else {
-          const fallback = await getDeals();
-          setDeals(rankPersonalizedFeed(fallback, preferences).slice(0, 16));
-        }
-      } catch {
-        const fallback = await getDeals();
-        setDeals(rankPersonalizedFeed(fallback, preferences).slice(0, 16));
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    void loadDeals();
-  }, [initialDeals]);
+    let cancelled = false;
+    void loadHomeDeals({
+      isCancelled: () => cancelled,
+      setDeals,
+      setIsLoading,
+      setLoadError,
+      setFeedStatus,
+      setFeedAgeMinutes,
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialDeals, retryCount]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -526,6 +570,36 @@ export function HomePage({
                   </div>
                 );
               })}
+            </div>
+          ) : loadError ? (
+            <div
+              data-testid="home-load-error"
+              role="alert"
+              className="text-center py-14 px-4 border border-dashed border-[var(--color-hairline)] rounded-2xl bg-[var(--color-surface-soft)] space-y-3"
+            >
+              <p className="text-base font-bold text-[var(--color-ink)]">
+                {activeLocale === "en"
+                  ? "Unable to load fare deals right now"
+                  : "Không thể tải danh sách giá vé lúc này"}
+              </p>
+              <p className="text-sm text-[var(--color-muted)] max-w-lg mx-auto">
+                {activeLocale === "en"
+                  ? "Please check your connection and try again."
+                  : "Vui lòng kiểm tra kết nối và thử lại."}
+              </p>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsLoading(true);
+                    setLoadError(false);
+                    setRetryCount((count) => count + 1);
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] text-white text-xs font-bold transition-colors"
+                >
+                  <span>{activeLocale === "en" ? "Try again" : "Thử lại"}</span>
+                </button>
+              </div>
             </div>
           ) : (
             <div className="text-center py-14 px-4 border border-dashed border-[var(--color-hairline)] rounded-2xl bg-[var(--color-surface-soft)] space-y-3">

@@ -194,8 +194,167 @@ const PriceHistoryChart = React.lazy(async () => ({
 
 export interface DealDetailPageProps {
   initialDeal?: Deal | null;
+  initialLoadError?: boolean;
   initialUserPromotion?: Partial<UserPromotionInput>;
   locale?: Locale;
+}
+
+export interface LoadDealDetailCallbacks {
+  id: string | undefined;
+  isCancelled?: () => boolean;
+  setDeal: (deal: Deal | null) => void;
+  setLoading: (loading: boolean) => void;
+  setLoadError: (hasError: boolean) => void;
+  setBudgetNights: (nights: number) => void;
+  setBudgetAssumptions: (assumptions: TripBudgetAssumptionsInput) => void;
+  setHotelSeasonOverride: (season: HotelSeason | undefined) => void;
+  setConnectionTypeOverride: (override: ConnectionType | null) => void;
+  setBookmarked: (bookmarked: boolean) => void;
+  setPriceHistory: (history: Awaited<ReturnType<typeof getPriceHistory>>) => void;
+  setFareObservations: (observations: Awaited<ReturnType<typeof getFareObservations>>) => void;
+  setVnComparableFare: (fare: number | null) => void;
+  setCheaperAlternative: (alt: { airline: string; price: number; id: string; stops: number } | null) => void;
+}
+
+export async function loadDealDetail({
+  id,
+  isCancelled = () => false,
+  setDeal,
+  setLoading,
+  setLoadError,
+  setBudgetNights,
+  setBudgetAssumptions,
+  setHotelSeasonOverride,
+  setConnectionTypeOverride,
+  setBookmarked,
+  setPriceHistory,
+  setFareObservations,
+  setVnComparableFare,
+  setCheaperAlternative,
+}: LoadDealDetailCallbacks): Promise<void> {
+  if (!id) {
+    if (!isCancelled()) {
+      setLoadError(false);
+      setLoading(false);
+    }
+    return;
+  }
+
+  try {
+    setLoadError(false);
+    const data = await getDealById(id);
+    if (isCancelled()) return;
+
+    if (data) {
+      setDeal(data);
+      setBudgetNights(inferTripNights(data.departDate, data.returnDate, 3));
+      setBudgetAssumptions({});
+      setHotelSeasonOverride(undefined);
+      setConnectionTypeOverride(null);
+      const viewMeta = {
+        opportunity_id: data.id,
+        route: `${data.fromCode}-${data.toCode}`,
+        source: "deal_detail",
+      };
+      void trackProductEvent({
+        eventType: "opportunity_open",
+        entityId: data.id,
+        metadata: viewMeta,
+      });
+      void trackProductEvent({
+        eventType: "detail_view",
+        entityId: data.id,
+        metadata: viewMeta,
+      });
+      const targetId = data.opportunityId || data.id;
+      setBookmarked(isBookmarkedDeal(targetId) || isBookmarkedDeal(data.id));
+
+      try {
+        const [history, observations] = await Promise.all([
+          getPriceHistory(data.fromCode, data.toCode),
+          getFareObservations(data.fromCode, data.toCode),
+        ]);
+        if (isCancelled()) return;
+        setPriceHistory(history);
+        setFareObservations(observations);
+      } catch {
+        if (!isCancelled()) {
+          setPriceHistory([]);
+          setFareObservations([]);
+          reportClientIssue("deal_history_load_failed");
+        }
+      }
+
+      try {
+        const intent = createTravelIntent({
+          origin: data.fromCode,
+          destination: data.toCode,
+          journeyType: data.returnDate ? "ROUND_TRIP" : "ONE_WAY",
+          outboundDate: data.departDate,
+          returnDate: data.returnDate || undefined,
+          cabin: "ECONOMY",
+          maxStops: data.stops === 0 ? 0 : undefined,
+        });
+
+        const candidatesPage = await getObservedFares({
+          origin: data.fromCode,
+          destination: data.toCode,
+          departDateFrom: data.departDate,
+          departDateTo: data.departDate,
+          returnDate: data.returnDate || undefined,
+          directOnly: data.stops === 0 ? true : undefined,
+          maxStops: data.stops != null && data.stops >= 0 ? data.stops : undefined,
+          sort: "price_asc",
+          pageSize: 60,
+        });
+        if (isCancelled()) return;
+
+        const candidateOffers: RouteOffer[] = (candidatesPage?.fares || []).map((f) => ({
+          id: f.id,
+          origin: f.fromCode,
+          destination: f.toCode,
+          departDate: f.departDate,
+          returnDate: f.returnDate,
+          airline: f.airline,
+          price: f.price,
+          stops: f.stops,
+          currency: f.currency,
+          cabin: "ECONOMY",
+        }));
+
+        const vnMatch = (candidatesPage?.fares || [])
+          .filter((f) => f.airlineCode === "VN" || f.airline.toUpperCase().includes("VIETNAM AIRLINES"))
+          .sort((a, b) => a.price - b.price)[0];
+        setVnComparableFare(vnMatch ? vnMatch.price : null);
+
+        const canonicalRouteBest = selectRouteBest(candidateOffers, intent);
+        if (canonicalRouteBest && canonicalRouteBest.id !== data.id && canonicalRouteBest.price < data.price) {
+          setCheaperAlternative({
+            airline: canonicalRouteBest.airline,
+            price: canonicalRouteBest.price,
+            id: canonicalRouteBest.id,
+            stops: canonicalRouteBest.stops ?? 0,
+          });
+        } else {
+          setCheaperAlternative(null);
+        }
+      } catch {
+        // Gracefully omit banner
+      }
+    } else {
+      setDeal(null);
+    }
+  } catch {
+    if (!isCancelled()) {
+      setDeal(null);
+      setLoadError(true);
+      reportClientIssue("deal_detail_load_failed");
+    }
+  } finally {
+    if (!isCancelled()) {
+      setLoading(false);
+    }
+  }
 }
 
 function createInitialUserPromoDraft(
@@ -221,6 +380,7 @@ function createInitialUserPromoDraft(
 
 export function DealDetailPage({
   initialDeal,
+  initialLoadError,
   initialUserPromotion,
   locale: controlledLocale,
 }: DealDetailPageProps) {
@@ -231,6 +391,8 @@ export function DealDetailPage({
   const { id } = useParams();
   const [deal, setDeal] = useState<Deal | null>(() => initialDeal ?? null);
   const [loading, setLoading] = useState(() => initialDeal === undefined);
+  const [loadError, setLoadError] = useState(() => Boolean(initialLoadError));
+  const [retryCount, setRetryCount] = useState(0);
   const [bookmarked, setBookmarked] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
   const [priceHistory, setPriceHistory] = useState<Awaited<ReturnType<typeof getPriceHistory>>>([]);
@@ -338,102 +500,36 @@ export function DealDetailPage({
   }, [deal, userPromoDraft]);
 
   useEffect(() => {
+    if (initialDeal !== undefined && retryCount === 0) {
+      return;
+    }
+    let cancelled = false;
     async function loadDeal() {
-      if (!id) {
-        setLoading(false);
-        return;
+      if (id && retryCount > 0) {
+        setLoading(true);
       }
-      const data = await getDealById(id);
-      if (data) {
-        setDeal(data);
-        setBudgetNights(inferTripNights(data.departDate, data.returnDate, 3));
-        setBudgetAssumptions({});
-        setHotelSeasonOverride(undefined);
-        setConnectionTypeOverride(null);
-        const viewMeta = {
-          opportunity_id: data.id,
-          route: `${data.fromCode}-${data.toCode}`,
-          source: "deal_detail",
-        };
-        void trackProductEvent({
-          eventType: "opportunity_open",
-          entityId: data.id,
-          metadata: viewMeta,
-        });
-        void trackProductEvent({
-          eventType: "detail_view",
-          entityId: data.id,
-          metadata: viewMeta,
-        });
-        const targetId = data.opportunityId || data.id;
-        setBookmarked(isBookmarkedDeal(targetId) || isBookmarkedDeal(data.id));
-        const [history, observations] = await Promise.all([
-          getPriceHistory(data.fromCode, data.toCode),
-          getFareObservations(data.fromCode, data.toCode),
-        ]);
-        setPriceHistory(history);
-        setFareObservations(observations);
-
-        try {
-          const intent = createTravelIntent({
-            origin: data.fromCode,
-            destination: data.toCode,
-            journeyType: data.returnDate ? "ROUND_TRIP" : "ONE_WAY",
-            outboundDate: data.departDate,
-            returnDate: data.returnDate || undefined,
-            cabin: "ECONOMY",
-            maxStops: data.stops === 0 ? 0 : undefined,
-          });
-
-          const candidatesPage = await getObservedFares({
-            origin: data.fromCode,
-            destination: data.toCode,
-            departDateFrom: data.departDate,
-            departDateTo: data.departDate,
-            returnDate: data.returnDate || undefined,
-            directOnly: data.stops === 0 ? true : undefined,
-            maxStops: data.stops != null && data.stops >= 0 ? data.stops : undefined,
-            sort: "price_asc",
-            pageSize: 60,
-          });
-
-          const candidateOffers: RouteOffer[] = (candidatesPage?.fares || []).map((f) => ({
-            id: f.id,
-            origin: f.fromCode,
-            destination: f.toCode,
-            departDate: f.departDate,
-            returnDate: f.returnDate,
-            airline: f.airline,
-            price: f.price,
-            stops: f.stops,
-            currency: f.currency,
-            cabin: "ECONOMY",
-          }));
-
-          const vnMatch = (candidatesPage?.fares || [])
-            .filter((f) => f.airlineCode === "VN" || f.airline.toUpperCase().includes("VIETNAM AIRLINES"))
-            .sort((a, b) => a.price - b.price)[0];
-          setVnComparableFare(vnMatch ? vnMatch.price : null);
-
-          const canonicalRouteBest = selectRouteBest(candidateOffers, intent);
-          if (canonicalRouteBest && canonicalRouteBest.id !== data.id && canonicalRouteBest.price < data.price) {
-            setCheaperAlternative({
-              airline: canonicalRouteBest.airline,
-              price: canonicalRouteBest.price,
-              id: canonicalRouteBest.id,
-              stops: canonicalRouteBest.stops ?? 0,
-            });
-          } else {
-            setCheaperAlternative(null);
-          }
-        } catch {
-          // Gracefully omit banner
-        }
-      }
-      setLoading(false);
+      await loadDealDetail({
+        id,
+        isCancelled: () => cancelled,
+        setDeal,
+        setLoading,
+        setLoadError,
+        setBudgetNights,
+        setBudgetAssumptions,
+        setHotelSeasonOverride,
+        setConnectionTypeOverride,
+        setBookmarked,
+        setPriceHistory,
+        setFareObservations,
+        setVnComparableFare,
+        setCheaperAlternative,
+      });
     }
     void loadDeal();
-  }, [id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, initialDeal, retryCount]);
 
   if (loading) {
     return (
@@ -444,6 +540,38 @@ export function DealDetailPage({
   }
 
   if (!deal) {
+    if (loadError) {
+      return (
+        <div
+          data-testid="deal-load-error"
+          role="alert"
+          className="min-h-screen bg-white flex flex-col items-center justify-center p-4 pt-20 text-center"
+        >
+          <AlertTriangle className="w-8 h-8 text-amber-600 mb-3" />
+          <h2 className="text-xl font-bold text-[#222222] mb-2">
+            {activeLocale === "en" ? "Unable to load this deal" : "Không thể tải dữ liệu cơ hội này"}
+          </h2>
+          <p className="text-sm text-[#666666] max-w-md mb-5">
+            {activeLocale === "en"
+              ? "Please check your connection and try again, or return to the deals list."
+              : "Vui lòng kiểm tra kết nối và thử lại, hoặc quay lại danh sách cơ hội."}
+          </p>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setRetryCount((count) => count + 1)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0084e6] hover:bg-[#006ec2] text-white font-semibold text-sm transition-colors"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>{activeLocale === "en" ? "Try again" : "Thử lại"}</span>
+            </button>
+            <Link to="/deals" className="text-[#0084e6] flex items-center gap-2 hover:underline font-semibold text-sm">
+              <ChevronLeft className="w-4 h-4" /> {dd.backToDeals}
+            </Link>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4 pt-20">
         <h2 className="text-xl font-bold text-[#222222] mb-4">{dd.notFoundTitle}</h2>
