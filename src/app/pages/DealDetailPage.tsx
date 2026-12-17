@@ -985,6 +985,7 @@ export function DealDetailPage({
                 deal={deal}
                 vietnamAirlinesComparableFare={vnComparableFare}
                 locale={activeLocale}
+                preferredCurrency={preferredCurrency}
               />
 
               {userPromotionEvaluation && (

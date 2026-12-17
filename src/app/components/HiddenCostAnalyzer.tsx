@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle, HelpCircle, Info, Luggage, Scale } from "lucide-react";
-import { Deal, formatVND } from "../data/deals";
+import { Deal } from "../data/deals";
 import {
   CARRIER_20KG_BAGGAGE_TARIFFS,
   compareTrueCostWithVietnamAirlines,
@@ -8,25 +8,74 @@ import {
   getCarrier20kgBaggageTariff,
 } from "../domain/costEpistemic";
 import {
+  normalizeCurrency,
+  REFERENCE_RATE_DISCLAIMER,
+  type SupportedCurrency,
+} from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
+import {
   getDictionary,
   LOCALE_CHANGE_EVENT,
   normalizeLocale,
   readStoredLocale,
   type Locale,
 } from "../domain/i18n";
+import {
+  getPreferredCurrency,
+  getUserPreferences,
+  subscribeCurrencyChange,
+} from "../lib/preferences";
 
 interface HiddenCostAnalyzerProps {
   deal: Deal;
   vietnamAirlinesComparableFare?: number | null;
   locale?: Locale;
+  preferredCurrency?: SupportedCurrency;
+}
+
+function AnalyzerCurrencyValue({
+  amountVnd,
+  preferredCurrency,
+  prefix,
+  referenceClassName = "block text-[10px] font-normal text-stone-500 tabular-nums",
+}: {
+  amountVnd: number;
+  preferredCurrency: SupportedCurrency;
+  prefix?: string;
+  referenceClassName?: string;
+}) {
+  const display = formatCurrencyDisplay(amountVnd, preferredCurrency);
+  return (
+    <>
+      {prefix}
+      {display.vndFormatted}
+      {display.referenceText && (
+        <span className={referenceClassName}>{display.referenceText}</span>
+      )}
+    </>
+  );
+}
+
+function formatInlineCurrencyDisplay(
+  amountVnd: number,
+  preferredCurrency: SupportedCurrency,
+): string {
+  const display = formatCurrencyDisplay(amountVnd, preferredCurrency);
+  return display.referenceText
+    ? `${display.vndFormatted} ${display.referenceText}`
+    : display.vndFormatted;
 }
 
 export function HiddenCostAnalyzer({
   deal,
   vietnamAirlinesComparableFare = null,
   locale: controlledLocale,
+  preferredCurrency: controlledCurrency,
 }: HiddenCostAnalyzerProps) {
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const [internalCurrency, setInternalCurrency] = useState<SupportedCurrency>(() =>
+    getPreferredCurrency(getUserPreferences()),
+  );
   useEffect(() => {
     if (typeof window === "undefined") {
       return;
@@ -36,10 +85,19 @@ export function HiddenCostAnalyzer({
       setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
     };
     window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    const unsubscribeCurrency = subscribeCurrencyChange((nextCurrency) => {
+      setInternalCurrency(nextCurrency);
+    });
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+      unsubscribeCurrency();
+    };
   }, []);
 
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const activeCurrency = controlledCurrency
+    ? normalizeCurrency(controlledCurrency)
+    : internalCurrency;
   const copy = getDictionary(activeLocale).hiddenCostAnalyzer;
   const [userCosts, setUserCosts] = useState({ baggage: 0, seat: 0, payment: 0 });
   const [include20kgBaggage, setInclude20kgBaggage] = useState(true);
@@ -204,11 +262,15 @@ export function HiddenCostAnalyzer({
               data-testid="true-cost-20kg-total"
               className="text-base font-bold text-stone-900 tabular-nums"
             >
-              {formatVND(
-                include20kgBaggage
-                  ? fairComparison.candidateAllInWith20kgVnd
-                  : deal.advertisedTotal,
-              )}
+              <AnalyzerCurrencyValue
+                amountVnd={
+                  include20kgBaggage
+                    ? fairComparison.candidateAllInWith20kgVnd
+                    : deal.advertisedTotal
+                }
+                preferredCurrency={activeCurrency}
+                referenceClassName="block text-[11px] font-normal text-stone-500 tabular-nums"
+              />
             </span>
           </div>
         </div>
@@ -220,8 +282,11 @@ export function HiddenCostAnalyzer({
             </div>
             <div className="flex justify-between text-stone-600">
               <span>{copy.observedFareLabel}</span>
-              <span className="font-semibold text-stone-900 tabular-nums">
-                {formatVND(deal.advertisedTotal)}
+              <span className="font-semibold text-stone-900 tabular-nums text-right">
+                <AnalyzerCurrencyValue
+                  amountVnd={deal.advertisedTotal}
+                  preferredCurrency={activeCurrency}
+                />
               </span>
             </div>
             <div className="flex justify-between text-stone-600">
@@ -229,12 +294,18 @@ export function HiddenCostAnalyzer({
                 {copy.bag20kgPrefix} (
                 {include20kgBaggage ? `${tripLegs} ${copy.legsUnit}` : copy.offLabel}):
               </span>
-              <span className="font-semibold text-amber-800 tabular-nums">
-                {!include20kgBaggage
-                  ? "0₫"
-                  : fairComparison.candidateBaggage20kgVnd === 0
-                    ? copy.included23kg
-                    : `+${formatVND(fairComparison.candidateBaggage20kgVnd)}`}
+              <span className="font-semibold text-amber-800 tabular-nums text-right">
+                {!include20kgBaggage ? (
+                  formatCurrencyDisplay(0, activeCurrency).vndFormatted
+                ) : fairComparison.candidateBaggage20kgVnd === 0 ? (
+                  copy.included23kg
+                ) : (
+                  <AnalyzerCurrencyValue
+                    amountVnd={fairComparison.candidateBaggage20kgVnd}
+                    preferredCurrency={activeCurrency}
+                    prefix="+"
+                  />
+                )}
               </span>
             </div>
           </div>
@@ -259,6 +330,14 @@ export function HiddenCostAnalyzer({
                 className="w-32 rounded border border-stone-300 bg-white px-2 py-1 text-right text-xs text-stone-900 tabular-nums focus:border-[#0068b8] focus:outline-none"
               />
             </label>
+            {effectiveVnFare !== null && effectiveVnFare > 0 && activeCurrency !== "VND" && (
+              <div
+                data-testid="vn-reference-fare-display"
+                className="text-right text-[10px] text-stone-500 tabular-nums"
+              >
+                {formatInlineCurrencyDisplay(effectiveVnFare, activeCurrency)}
+              </div>
+            )}
             {fairComparison.deltaVsVietnamAirlinesVnd !== null && (
               <div
                 data-testid="vn-comparison-verdict"
@@ -271,9 +350,9 @@ export function HiddenCostAnalyzer({
                 }`}
               >
                 {fairComparison.deltaVsVietnamAirlinesVnd < 0
-                  ? `${copy.verdictCheaperPrefix} ${fairComparison.candidateCarrierCode} ${copy.verdictCheaperMiddle} ${formatVND(Math.abs(fairComparison.deltaVsVietnamAirlinesVnd))}`
+                  ? `${copy.verdictCheaperPrefix} ${fairComparison.candidateCarrierCode} ${copy.verdictCheaperMiddle} ${formatInlineCurrencyDisplay(Math.abs(fairComparison.deltaVsVietnamAirlinesVnd), activeCurrency)}`
                   : fairComparison.deltaVsVietnamAirlinesVnd > 0
-                    ? `${copy.verdictVnCheaperPrefix} ${formatVND(fairComparison.deltaVsVietnamAirlinesVnd)}!`
+                    ? `${copy.verdictVnCheaperPrefix} ${formatInlineCurrencyDisplay(fairComparison.deltaVsVietnamAirlinesVnd, activeCurrency)}!`
                     : copy.verdictEqual}
               </div>
             )}
@@ -293,22 +372,25 @@ export function HiddenCostAnalyzer({
           <div className="text-stone-500">
             {copy.referencePerLegPrefix} ({copy.referencePerLegUpdatedPrefix}{" "}
             {CARRIER_20KG_BAGGAGE_TARIFFS.VJ.updatedAt}): Vietjet{" "}
-            {formatVND(
+            {formatInlineCurrencyDisplay(
               isInternational
                 ? CARRIER_20KG_BAGGAGE_TARIFFS.VJ.international20kgVnd
                 : CARRIER_20KG_BAGGAGE_TARIFFS.VJ.domestic20kgVnd,
+              activeCurrency,
             )}{" "}
             · AirAsia{" "}
-            {formatVND(
+            {formatInlineCurrencyDisplay(
               isInternational
                 ? CARRIER_20KG_BAGGAGE_TARIFFS.AK.international20kgVnd
                 : CARRIER_20KG_BAGGAGE_TARIFFS.AK.domestic20kgVnd,
+              activeCurrency,
             )}{" "}
             · Scoot{" "}
-            {formatVND(
+            {formatInlineCurrencyDisplay(
               isInternational
                 ? CARRIER_20KG_BAGGAGE_TARIFFS.TR.international20kgVnd
                 : CARRIER_20KG_BAGGAGE_TARIFFS.TR.domestic20kgVnd,
+              activeCurrency,
             )}{" "}
             · {copy.vnReferenceZeroNote}
           </div>
@@ -331,8 +413,11 @@ export function HiddenCostAnalyzer({
                 {copy.observedBaseFareLabel}
               </span>
             </div>
-            <span className="text-emerald-700 text-sm font-bold tabular-nums">
-              {formatVND(deal.advertisedTotal)}
+            <span className="text-emerald-700 text-sm font-bold tabular-nums text-right">
+              <AnalyzerCurrencyValue
+                amountVnd={deal.advertisedTotal}
+                preferredCurrency={activeCurrency}
+              />
             </span>
           </div>
 
@@ -354,8 +439,16 @@ export function HiddenCostAnalyzer({
                     )}
                   </div>
                 </div>
-                <span className="text-sm text-emerald-700 font-semibold tabular-nums">
-                  {cost.amount === 0 ? copy.includedLabel : `+${formatVND(cost.amount ?? 0)}`}
+                <span className="text-sm text-emerald-700 font-semibold tabular-nums text-right">
+                  {cost.amount === 0 ? (
+                    copy.includedLabel
+                  ) : (
+                    <AnalyzerCurrencyValue
+                      amountVnd={cost.amount ?? 0}
+                      preferredCurrency={activeCurrency}
+                      prefix="+"
+                    />
+                  )}
                 </span>
               </div>
             ))}
@@ -383,8 +476,12 @@ export function HiddenCostAnalyzer({
                   </span>
                   {cost.note && <p className="text-[11px] text-stone-600">{cost.note}</p>}
                 </div>
-                <span className="text-sm text-amber-800 font-semibold tabular-nums">
-                  +{formatVND(cost.amount ?? 0)}
+                <span className="text-sm text-amber-800 font-semibold tabular-nums text-right">
+                  <AnalyzerCurrencyValue
+                    amountVnd={cost.amount ?? 0}
+                    preferredCurrency={activeCurrency}
+                    prefix="+"
+                  />
                 </span>
               </div>
             ))}
@@ -450,11 +547,19 @@ export function HiddenCostAnalyzer({
             <p className="text-[11px] text-stone-500">{copy.totalSubnote}</p>
           </div>
           <div className="text-right">
-            <div className="text-stone-900 text-xl font-bold tabular-nums">
-              {formatVND(grandEstimatedTotal)}
+            <div
+              data-testid="hidden-cost-grand-total"
+              className="text-stone-900 text-xl font-bold tabular-nums"
+            >
+              <AnalyzerCurrencyValue
+                amountVnd={grandEstimatedTotal}
+                preferredCurrency={activeCurrency}
+                referenceClassName="block text-xs font-normal text-stone-500 tabular-nums"
+              />
             </div>
-            <div className="text-stone-500 text-xs">
-              {copy.originalObservedPrefix} {formatVND(deal.advertisedTotal)}
+            <div className="text-stone-500 text-xs tabular-nums">
+              {copy.originalObservedPrefix}{" "}
+              {formatInlineCurrencyDisplay(deal.advertisedTotal, activeCurrency)}
             </div>
           </div>
         </div>
@@ -465,6 +570,15 @@ export function HiddenCostAnalyzer({
         <Info className="w-4 h-4 text-[#0068b8] mt-0.5 shrink-0" />
         <p className="text-stone-700 text-xs leading-relaxed">{copy.epistemicDisclaimer}</p>
       </div>
+
+      {activeCurrency !== "VND" && (
+        <p
+          data-testid="hidden-cost-currency-disclaimer"
+          className="text-[11px] text-stone-500 leading-relaxed"
+        >
+          {REFERENCE_RATE_DISCLAIMER}
+        </p>
+      )}
     </div>
   );
 }
