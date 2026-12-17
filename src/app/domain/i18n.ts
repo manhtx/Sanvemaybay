@@ -768,6 +768,114 @@ export interface LocaleDictionary {
     mobileCtaAffiliate: string;
     mobileCtaDefault: string;
   };
+  tripAdvisor: {
+    title: string;
+    subtitle: string;
+    originLabel: string;
+    originAriaLabel: string;
+    budgetLabel: string;
+    budgetAriaLabel: string;
+    daysLabel: string;
+    daysAriaLabel: string;
+    travelersLabel: string;
+    travelersAriaLabel: string;
+    seasonLabel: string;
+    seasonAriaLabel: string;
+    seasonOptions: {
+      auto: string;
+      low: string;
+      shoulder: string;
+      peak: string;
+    };
+    submitCta: string;
+    savePlanCta: string;
+    savePlanInvalidError: string;
+    savePlanSuccessPrefix: string;
+    loadPlanSuccessPrefix: string;
+    daysUnit: string;
+    nightsUnit: string;
+    travelersUnit: string;
+    roomsUnit: string;
+    monthsUnit: string;
+    savedPlansAriaLabel: string;
+    savedPlansTitle: string;
+    savedPlansEmpty: string;
+    loadPlanCta: string;
+    loadPlanAriaPrefix: string;
+    removePlanCta: string;
+    removePlanAriaPrefix: string;
+    loadingText: string;
+    loadErrorText: string;
+    emptyPrefix: string;
+    emptyDefaultOrigin: string;
+    emptyMiddle: string;
+    emptySuffix: string;
+    nonLiveHotelDisclosure: string;
+    partialEstimateWarning: string;
+    observedFlightLabel: string;
+    destinationCostLabel: string;
+    estimatedTotalLabel: string;
+    breakdownTitle: string;
+    unknownAmountLabel: string;
+    epistemicBadges: {
+      OBSERVED_FLIGHT: string;
+      ASSUMED_REFERENCE: string;
+      USER_ADJUSTED: string;
+      UNKNOWN: string;
+    };
+    budgetCategoryLabels: {
+      flight: string;
+      lodging: string;
+      daily_living: string;
+      visa_entry: string;
+      insurance: string;
+      contingency: string;
+    };
+    hotelSectionTitle: string;
+    hotelAssumedBadge: string;
+    hotelSeasonLabels: {
+      low: string;
+      shoulder: string;
+      peak: string;
+    };
+    hotelTierLabels: {
+      budget: string;
+      three_star: string;
+      four_star: string;
+      overnight_transit: string;
+    };
+    hotelPerNightSuffix: string;
+    hotelTransitSingleNightPrefix: string;
+    hotelTotalPrefix: string;
+    overnightTransitPrefix: string;
+    overnightTransitNeededReason: string;
+    overnightTransitNeededGuidance: string;
+    overnightTransitNotNeededReason: string;
+    overnightTransitNotNeededGuidance: string;
+    visaSectionTitle: string;
+    visaStatusLabels: {
+      DOMESTIC: string;
+      VISA_EXEMPT: string;
+      EVISA_OR_CONDITIONAL: string;
+      VISA_REQUIRED: string;
+      UNKNOWN: string;
+    };
+    visaUnknownFee: string;
+    visaMaxStayLabel: string;
+    visaMaxStayDaysPrefix: string;
+    visaDomesticUnlimited: string;
+    visaPassportLabel: string;
+    visaPassportValidityPrefix: string;
+    transitWarningSelfTransfer: string;
+    transitWarningLayover: string;
+    visaDisclaimerPrefix: string;
+    visaDisclaimerSuffix: string;
+    budgetAssumptionNote: string;
+    hotelAssumptionNote: string;
+    epistemicDisclaimerNote: string;
+    budgetRemainingLabel: string;
+    viewDealCta: string;
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -1576,6 +1684,126 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       mobileCtaAffiliate: "Kiểm tra giá chuyến này",
       mobileCtaDefault: "Kiểm tra giá",
     },
+    tripAdvisor: {
+      title: "Cố Vấn Hành Trình",
+      subtitle:
+        "Tách bạch giá vé máy bay quan sát thực tế và giả định chi phí tại điểm đến theo từng hạng mục, giúp bạn đối chiếu ngân sách minh bạch.",
+      originLabel: "Điểm khởi hành",
+      originAriaLabel: "Điểm khởi hành",
+      budgetLabel: "Ngân sách (VND)",
+      budgetAriaLabel: "Ngân sách",
+      daysLabel: "Số ngày",
+      daysAriaLabel: "Số ngày",
+      travelersLabel: "Số khách",
+      travelersAriaLabel: "Số khách",
+      seasonLabel: "Mùa lưu trú tham chiếu (điều chỉnh giá phòng giả định)",
+      seasonAriaLabel: "Mùa lưu trú tham chiếu",
+      seasonOptions: {
+        auto: "Tự động theo tháng khởi hành",
+        low: "Mùa thấp điểm (-15%)",
+        shoulder: "Mùa trung bình (0%)",
+        peak: "Mùa cao điểm (+25%)",
+      },
+      submitCta: "Tìm hành trình phù hợp",
+      savePlanCta: "Lưu kế hoạch",
+      savePlanInvalidError:
+        "Vui lòng nhập điểm khởi hành (2–10 ký tự chữ/số), ngân sách (> 0), số ngày (1–30) và số khách (1–20) hợp lệ để lưu.",
+      savePlanSuccessPrefix: "Đã lưu kế hoạch",
+      loadPlanSuccessPrefix: "Đã tải lại kế hoạch",
+      daysUnit: "ngày",
+      nightsUnit: "đêm",
+      travelersUnit: "khách",
+      roomsUnit: "phòng",
+      monthsUnit: "tháng",
+      savedPlansAriaLabel: "Kế hoạch đã lưu",
+      savedPlansTitle: "Kế hoạch đã lưu",
+      savedPlansEmpty:
+        'Chưa có kế hoạch nào được lưu. Nhấn "Lưu kế hoạch" để lưu lại bộ lọc ngân sách hiện tại.',
+      loadPlanCta: "Tải lại",
+      loadPlanAriaPrefix: "Tải kế hoạch",
+      removePlanCta: "Xóa",
+      removePlanAriaPrefix: "Xóa kế hoạch",
+      loadingText: "Đang tải dữ liệu hành trình…",
+      loadErrorText: "Không thể tải dữ liệu deal hiện tại. Vui lòng thử lại sau.",
+      emptyPrefix: "Chưa có deal còn hiệu lực từ",
+      emptyDefaultOrigin: "điểm khởi hành này",
+      emptyMiddle: "nằm trong ngân sách",
+      emptySuffix: "Hãy thử tăng ngân sách hoặc chọn sân bay khác.",
+      nonLiveHotelDisclosure:
+        "Giá lưu trú dưới đây là mức giả định tham chiếu để lập ngân sách, không phải tồn phòng trống hay giá đặt phòng trực tiếp theo thời gian thực.",
+      partialEstimateWarning:
+        'Ước tính một phần: một số hạng mục tại điểm đến chưa có dữ liệu tham chiếu nên được giữ ở trạng thái "Chưa rõ" (không ép về 0 đ).',
+      observedFlightLabel: "Vé quan sát",
+      destinationCostLabel: "Chi phí điểm đến",
+      estimatedTotalLabel: "Tổng ước tính",
+      breakdownTitle: "Chi tiết từng hạng mục",
+      unknownAmountLabel: "Chưa rõ",
+      epistemicBadges: {
+        OBSERVED_FLIGHT: "Dữ liệu vé quan sát",
+        ASSUMED_REFERENCE: "Giả định tham chiếu",
+        USER_ADJUSTED: "Người dùng chỉnh",
+        UNKNOWN: "Chưa rõ",
+      },
+      budgetCategoryLabels: {
+        flight: "Vé máy bay quan sát",
+        lodging: "Lưu trú (khách sạn)",
+        daily_living: "Ăn uống & di chuyển nội địa",
+        visa_entry: "Visa / phí nhập cảnh",
+        insurance: "Bảo hiểm du lịch",
+        contingency: "Dự phòng phát sinh",
+      },
+      hotelSectionTitle: "Hạng lưu trú tham chiếu",
+      hotelAssumedBadge: "Giả định · Không phải tồn phòng trực tiếp",
+      hotelSeasonLabels: {
+        low: "Mùa thấp điểm (-15%)",
+        shoulder: "Mùa trung bình (0%)",
+        peak: "Mùa cao điểm (+25%)",
+      },
+      hotelTierLabels: {
+        budget: "Tiết kiệm",
+        three_star: "3 sao",
+        four_star: "4 sao",
+        overnight_transit: "Quá cảnh qua đêm",
+      },
+      hotelPerNightSuffix: "/đêm/phòng",
+      hotelTransitSingleNightPrefix: "1 đêm quá cảnh:",
+      hotelTotalPrefix: "Tổng",
+      overnightTransitPrefix: "Quá cảnh qua đêm:",
+      overnightTransitNeededReason: "Hành trình có chặng dừng có thể cần nghỉ qua đêm.",
+      overnightTransitNeededGuidance:
+        "Cân nhắc dự phòng 1 đêm khách sạn gần sân bay hoặc kiểm tra điều kiện quá cảnh trước khi đặt vé.",
+      overnightTransitNotNeededReason: "Chuyến bay thẳng hoặc không phát sinh nhu cầu lưu trú quá cảnh.",
+      overnightTransitNotNeededGuidance:
+        "Không cần cộng thêm đêm khách sạn quá cảnh vào ngân sách cơ bản.",
+      visaSectionTitle: "Visa & nhập cảnh",
+      visaStatusLabels: {
+        DOMESTIC: "Bay nội địa (không cần visa)",
+        VISA_EXEMPT: "Miễn thị thực ngắn ngày",
+        EVISA_OR_CONDITIONAL: "E-visa / Miễn có điều kiện",
+        VISA_REQUIRED: "Cần xin visa trước",
+        UNKNOWN: "Chưa rõ quy định",
+      },
+      visaUnknownFee: "Chưa rõ lệ phí",
+      visaMaxStayLabel: "Thời hạn lưu trú:",
+      visaMaxStayDaysPrefix: "Tối đa",
+      visaDomesticUnlimited: "Không giới hạn (nội địa)",
+      visaPassportLabel: "Hộ chiếu:",
+      visaPassportValidityPrefix: "Còn hạn ≥",
+      transitWarningSelfTransfer: "Cảnh báo visa quá cảnh (tự nối chuyến / tách vé)",
+      transitWarningLayover: "Lưu ý visa quá cảnh (chặng dừng)",
+      visaDisclaimerPrefix:
+        "Quy định visa và phí tham chiếu chỉ mang tính định hướng cho công dân Việt Nam.",
+      visaDisclaimerSuffix:
+        "Vui lòng kiểm tra thông tin chính thức tại Đại sứ quán/Lãnh sự quán hoặc IATA Timatic trước khi đặt vé.",
+      budgetAssumptionNote:
+        "Chi phí điểm đến là mức giả định tham chiếu theo điểm đến, tách bạch khỏi giá vé máy bay quan sát.",
+      hotelAssumptionNote:
+        "Đơn giá phòng được tính theo mức tham chiếu giả định và hệ số mùa vụ.",
+      epistemicDisclaimerNote:
+        "Giá vé máy bay là dữ liệu quan sát gần nhất; các hạng mục tại điểm đến là giả định tham chiếu để đối chiếu ngân sách.",
+      budgetRemainingLabel: "Còn lại:",
+      viewDealCta: "Xem deal và bằng chứng",
+    },
   },
   en: {
     nav: {
@@ -2381,6 +2609,126 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       mobileWatchAria: "Watch price changes",
       mobileCtaAffiliate: "Check this flight",
       mobileCtaDefault: "Check price",
+    },
+    tripAdvisor: {
+      title: "Trip Advisor",
+      subtitle:
+        "Separates observed flight fares from assumed destination cost categories so you can compare trip budgets transparently.",
+      originLabel: "Origin",
+      originAriaLabel: "Origin",
+      budgetLabel: "Budget (VND)",
+      budgetAriaLabel: "Budget",
+      daysLabel: "Days",
+      daysAriaLabel: "Days",
+      travelersLabel: "Travelers",
+      travelersAriaLabel: "Travelers",
+      seasonLabel: "Reference stay season (adjusts assumed room rates)",
+      seasonAriaLabel: "Reference stay season",
+      seasonOptions: {
+        auto: "Auto by departure month",
+        low: "Low season (-15%)",
+        shoulder: "Shoulder season (0%)",
+        peak: "Peak season (+25%)",
+      },
+      submitCta: "Find matching trips",
+      savePlanCta: "Save plan",
+      savePlanInvalidError:
+        "Please enter a valid origin (2–10 alphanumeric chars), budget (> 0), days (1–30), and travelers (1–20) to save.",
+      savePlanSuccessPrefix: "Saved plan",
+      loadPlanSuccessPrefix: "Loaded plan",
+      daysUnit: "days",
+      nightsUnit: "nights",
+      travelersUnit: "travelers",
+      roomsUnit: "rooms",
+      monthsUnit: "months",
+      savedPlansAriaLabel: "Saved plans",
+      savedPlansTitle: "Saved plans",
+      savedPlansEmpty:
+        'No saved plans yet. Click "Save plan" to store your current budget filter.',
+      loadPlanCta: "Load",
+      loadPlanAriaPrefix: "Load plan",
+      removePlanCta: "Delete",
+      removePlanAriaPrefix: "Delete plan",
+      loadingText: "Loading trip recommendations…",
+      loadErrorText: "Unable to load current deal data. Please try again later.",
+      emptyPrefix: "No active deals from",
+      emptyDefaultOrigin: "this origin",
+      emptyMiddle: "within a budget of",
+      emptySuffix: "Try increasing your budget or choosing another airport.",
+      nonLiveHotelDisclosure:
+        "Hotel rates below are reference assumptions for budget planning, not live room availability or real-time booking prices.",
+      partialEstimateWarning:
+        'Partial estimate: some destination categories lack reference data and remain marked as "Unknown" (never coerced to 0 VND).',
+      observedFlightLabel: "Observed flight",
+      destinationCostLabel: "Destination costs",
+      estimatedTotalLabel: "Estimated total",
+      breakdownTitle: "Cost breakdown",
+      unknownAmountLabel: "Unknown",
+      epistemicBadges: {
+        OBSERVED_FLIGHT: "Observed fare",
+        ASSUMED_REFERENCE: "Assumed reference",
+        USER_ADJUSTED: "User adjusted",
+        UNKNOWN: "Unknown",
+      },
+      budgetCategoryLabels: {
+        flight: "Observed flight fare",
+        lodging: "Accommodation (hotel)",
+        daily_living: "Meals & local transport",
+        visa_entry: "Visa / entry fee",
+        insurance: "Travel insurance",
+        contingency: "Contingency buffer",
+      },
+      hotelSectionTitle: "Reference accommodation tiers",
+      hotelAssumedBadge: "Assumed · Not live room inventory",
+      hotelSeasonLabels: {
+        low: "Low season (-15%)",
+        shoulder: "Shoulder season (0%)",
+        peak: "Peak season (+25%)",
+      },
+      hotelTierLabels: {
+        budget: "Budget",
+        three_star: "3-star",
+        four_star: "4-star",
+        overnight_transit: "Overnight transit",
+      },
+      hotelPerNightSuffix: "/night/room",
+      hotelTransitSingleNightPrefix: "1 transit night:",
+      hotelTotalPrefix: "Total",
+      overnightTransitPrefix: "Overnight transit:",
+      overnightTransitNeededReason: "This itinerary has a stopover that may require an overnight stay.",
+      overnightTransitNeededGuidance:
+        "Consider budgeting 1 transit hotel night near the airport or verify transit rules before booking.",
+      overnightTransitNotNeededReason: "Direct flight or no overnight transit stay required.",
+      overnightTransitNotNeededGuidance:
+        "No extra overnight transit hotel night needed in the baseline budget.",
+      visaSectionTitle: "Visa & entry",
+      visaStatusLabels: {
+        DOMESTIC: "Domestic (no visa required)",
+        VISA_EXEMPT: "Visa-exempt (short stay)",
+        EVISA_OR_CONDITIONAL: "E-visa / Conditional exemption",
+        VISA_REQUIRED: "Visa required",
+        UNKNOWN: "Unknown",
+      },
+      visaUnknownFee: "Unknown fee",
+      visaMaxStayLabel: "Max stay:",
+      visaMaxStayDaysPrefix: "Up to",
+      visaDomesticUnlimited: "Unlimited (domestic)",
+      visaPassportLabel: "Passport:",
+      visaPassportValidityPrefix: "Valid ≥",
+      transitWarningSelfTransfer: "Transit visa warning (self-transfer / separate ticket)",
+      transitWarningLayover: "Transit visa note (layover)",
+      visaDisclaimerPrefix:
+        "Visa rules and reference fees are indicative guidance for Vietnamese passport holders.",
+      visaDisclaimerSuffix:
+        "Please verify official requirements with the Embassy/Consulate or IATA Timatic before booking.",
+      budgetAssumptionNote:
+        "Destination costs are assumed reference estimates kept separate from observed flight fares.",
+      hotelAssumptionNote:
+        "Room rates are calculated from assumed reference baselines and seasonal multipliers.",
+      epistemicDisclaimerNote:
+        "Flight fares reflect the latest observed deal price; destination items are assumed references for budget comparison.",
+      budgetRemainingLabel: "Remaining:",
+      viewDealCta: "View deal & evidence",
     },
   },
 };

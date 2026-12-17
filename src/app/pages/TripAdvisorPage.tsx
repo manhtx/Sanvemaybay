@@ -21,9 +21,16 @@ import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
   estimateHotelIntelligence,
-  NON_LIVE_HOTEL_DISCLOSURE_VI,
   type HotelSeason,
 } from "../domain/hotelIntelligence";
+import {
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+  type LocaleDictionary,
+} from "../domain/i18n";
 import { buildTripAdvice, TripAdvice } from "../domain/tripAdvisor";
 import type { TripBudgetEpistemic } from "../domain/tripBudget";
 import {
@@ -39,26 +46,47 @@ import {
   type SavedTripPlan,
 } from "../lib/savedTripPlans";
 
-function getEpistemicBadge(epistemic: TripBudgetEpistemic): { label: string; className: string } {
+type TripAdvisorCopy = LocaleDictionary["tripAdvisor"];
+
+function useLocale(controlledLocale?: Locale): Locale {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+  return controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+}
+
+function getEpistemicBadge(
+  epistemic: TripBudgetEpistemic,
+  badges: TripAdvisorCopy["epistemicBadges"],
+): { label: string; className: string } {
   switch (epistemic) {
     case "OBSERVED_FLIGHT":
       return {
-        label: "Dữ liệu vé quan sát",
+        label: badges.OBSERVED_FLIGHT,
         className: "bg-emerald-50 text-emerald-700 border-emerald-200",
       };
     case "ASSUMED_REFERENCE":
       return {
-        label: "Giả định tham chiếu",
+        label: badges.ASSUMED_REFERENCE,
         className: "bg-sky-50 text-sky-700 border-sky-200",
       };
     case "USER_ADJUSTED":
       return {
-        label: "Người dùng chỉnh",
+        label: badges.USER_ADJUSTED,
         className: "bg-violet-50 text-violet-700 border-violet-200",
       };
     case "UNKNOWN":
       return {
-        label: "Chưa rõ",
+        label: badges.UNKNOWN,
         className: "bg-amber-50 text-amber-800 border-amber-200",
       };
   }
@@ -81,9 +109,13 @@ function getVisaStatusBadgeClass(status: VisaEntryStatus): string {
 
 export interface TripAdvisorPageProps {
   initialDeals?: Deal[];
+  locale?: Locale;
 }
 
-export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
+export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) {
+  const activeLocale = useLocale(locale);
+  const dict = getDictionary(activeLocale);
+  const ta = dict.tripAdvisor;
   const [deals, setDeals] = useState<Deal[]>(() => initialDeals ?? []);
   const [loading, setLoading] = useState(() => !initialDeals);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -106,14 +138,14 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
     if (!saved) {
       setSaveFeedback({
         type: "error",
-        text: "Vui lòng nhập điểm khởi hành (2–10 ký tự chữ/số), ngân sách (> 0), số ngày (1–30) và số khách (1–20) hợp lệ để lưu.",
+        text: ta.savePlanInvalidError,
       });
       return;
     }
     setSavedPlans(listSavedTripPlans());
     setSaveFeedback({
       type: "success",
-      text: `Đã lưu kế hoạch ${saved.origin} · ${formatVND(saved.budget)} · ${saved.days} ngày · ${saved.travelers} khách.`,
+      text: `${ta.savePlanSuccessPrefix} ${saved.origin} · ${formatVND(saved.budget)} · ${saved.days} ${ta.daysUnit} · ${saved.travelers} ${ta.travelersUnit}.`,
     });
   };
 
@@ -125,7 +157,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
     setSubmitted(true);
     setSaveFeedback({
       type: "success",
-      text: `Đã tải lại kế hoạch ${plan.origin} · ${formatVND(plan.budget)} · ${plan.days} ngày · ${plan.travelers} khách.`,
+      text: `${ta.loadPlanSuccessPrefix} ${plan.origin} · ${formatVND(plan.budget)} · ${plan.days} ${ta.daysUnit} · ${plan.travelers} ${ta.travelersUnit}.`,
     });
   };
 
@@ -167,14 +199,14 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
       })
       .catch(() => {
         if (!cancelled) {
-          setLoadError("Không thể tải dữ liệu deal hiện tại. Vui lòng thử lại sau.");
+          setLoadError(ta.loadErrorText);
           setLoading(false);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [initialDeals]);
+  }, [initialDeals, ta.loadErrorText]);
 
   return (
     <main className="min-h-screen bg-stone-50 text-stone-900 pt-10 pb-20 px-4">
@@ -182,10 +214,10 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
         <div className="text-center mb-8">
           <Compass className="mx-auto mb-3 h-11 w-11 text-[var(--color-primary)]" />
           <h1 className="text-3xl sm:text-4xl font-black text-stone-900 tracking-tight">
-            Cố Vấn Hành Trình
+            {ta.title}
           </h1>
           <p className="text-stone-600 mt-2 text-sm max-w-2xl mx-auto">
-            Tách bạch giá vé máy bay quan sát thực tế và giả định chi phí tại điểm đến theo từng hạng mục, giúp bạn đối chiếu ngân sách minh bạch.
+            {ta.subtitle}
           </p>
         </div>
 
@@ -199,10 +231,10 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
           <label className="text-xs font-semibold text-stone-700">
             <span className="inline-flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-sky-600" />
-              Điểm khởi hành
+              {ta.originLabel}
             </span>
             <input
-              aria-label="Điểm khởi hành"
+              aria-label={ta.originAriaLabel}
               value={origin}
               onChange={(event) => setOrigin(event.target.value.toUpperCase())}
               className="mt-1.5 w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
@@ -212,10 +244,10 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
           <label className="text-xs font-semibold text-stone-700">
             <span className="inline-flex items-center gap-1.5">
               <Wallet className="w-4 h-4 text-emerald-600" />
-              Ngân sách (VND)
+              {ta.budgetLabel}
             </span>
             <input
-              aria-label="Ngân sách"
+              aria-label={ta.budgetAriaLabel}
               type="number"
               min={1}
               value={budget}
@@ -232,10 +264,10 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
           <label className="text-xs font-semibold text-stone-700">
             <span className="inline-flex items-center gap-1.5">
               <CalendarDays className="w-4 h-4 text-violet-600" />
-              Số ngày
+              {ta.daysLabel}
             </span>
             <input
-              aria-label="Số ngày"
+              aria-label={ta.daysAriaLabel}
               type="number"
               min={1}
               max={30}
@@ -248,10 +280,10 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
           <label className="text-xs font-semibold text-stone-700">
             <span className="inline-flex items-center gap-1.5">
               <Users className="w-4 h-4 text-amber-600" />
-              Số khách
+              {ta.travelersLabel}
             </span>
             <input
-              aria-label="Số khách"
+              aria-label={ta.travelersAriaLabel}
               type="number"
               min={1}
               max={20}
@@ -264,20 +296,20 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
           <label className="text-xs font-semibold text-stone-700 sm:col-span-2 lg:col-span-4">
             <span className="inline-flex items-center gap-1.5">
               <Sun className="w-4 h-4 text-amber-500" />
-              Mùa lưu trú tham chiếu (điều chỉnh giá phòng giả định)
+              {ta.seasonLabel}
             </span>
             <select
-              aria-label="Mùa lưu trú tham chiếu"
+              aria-label={ta.seasonAriaLabel}
               value={seasonOverride}
               onChange={(event) =>
                 setSeasonOverride(event.target.value as "auto" | HotelSeason)
               }
               className="mt-1.5 w-full sm:w-80 block rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
             >
-              <option value="auto">Tự động theo tháng khởi hành</option>
-              <option value="low">Mùa thấp điểm (-15%)</option>
-              <option value="shoulder">Mùa trung bình (0%)</option>
-              <option value="peak">Mùa cao điểm (+25%)</option>
+              <option value="auto">{ta.seasonOptions.auto}</option>
+              <option value="low">{ta.seasonOptions.low}</option>
+              <option value="shoulder">{ta.seasonOptions.shoulder}</option>
+              <option value="peak">{ta.seasonOptions.peak}</option>
             </select>
           </label>
 
@@ -286,7 +318,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
               type="submit"
               className="flex-1 rounded-xl bg-[var(--color-primary)] py-3 px-4 text-sm font-bold text-white transition-opacity hover:opacity-90"
             >
-              Tìm hành trình phù hợp
+              {ta.submitCta}
             </button>
             <button
               type="button"
@@ -294,7 +326,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-stone-50 py-3 px-4 text-sm font-bold text-stone-800 transition hover:bg-stone-100"
             >
               <BookmarkPlus className="w-4 h-4 text-[var(--color-primary)]" />
-              Lưu kế hoạch
+              {ta.savePlanCta}
             </button>
           </div>
 
@@ -313,18 +345,18 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
         </form>
 
         <section
-          aria-label="Kế hoạch đã lưu"
+          aria-label={ta.savedPlansAriaLabel}
           className="mb-8 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
         >
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="text-sm font-bold text-stone-900 inline-flex items-center gap-2">
               <Bookmark className="w-4 h-4 text-[var(--color-primary)]" />
-              Kế hoạch đã lưu ({savedPlans.length})
+              {ta.savedPlansTitle} ({savedPlans.length})
             </h2>
           </div>
           {savedPlans.length === 0 ? (
             <p className="text-xs text-stone-500">
-              Chưa có kế hoạch nào được lưu. Nhấn &ldquo;Lưu kế hoạch&rdquo; để lưu lại bộ lọc ngân sách hiện tại.
+              {ta.savedPlansEmpty}
             </p>
           ) : (
             <ul className="divide-y divide-stone-100">
@@ -345,28 +377,28 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                       </span>
                     )}
                     {" · "}
-                    <span>{plan.days} ngày</span>
+                    <span>{plan.days} {ta.daysUnit}</span>
                     {" · "}
-                    <span>{plan.travelers} khách</span>
+                    <span>{plan.travelers} {ta.travelersUnit}</span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => handleLoadPlan(plan)}
-                      aria-label={`Tải kế hoạch ${plan.origin} ${plan.days} ngày`}
+                      aria-label={`${ta.loadPlanAriaPrefix} ${plan.origin} ${plan.days} ${ta.daysUnit}`}
                       className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 transition"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      Tải lại
+                      {ta.loadPlanCta}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRemovePlan(plan.id)}
-                      aria-label={`Xóa kế hoạch ${plan.origin} ${plan.days} ngày`}
+                      aria-label={`${ta.removePlanAriaPrefix} ${plan.origin} ${plan.days} ${ta.daysUnit}`}
                       className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      Xóa
+                      {ta.removePlanCta}
                     </button>
                   </div>
                 </li>
@@ -377,7 +409,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
         </section>
 
         {loading && (
-          <p className="text-center text-sm text-stone-500 py-8">Đang tải dữ liệu hành trình…</p>
+          <p className="text-center text-sm text-stone-500 py-8">{ta.loadingText}</p>
         )}
 
         {!loading && loadError && (
@@ -388,14 +420,14 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
 
         {!loading && !loadError && submitted && advice.length === 0 && (
           <p className="text-center text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl p-6">
-            Chưa có deal còn hiệu lực từ {origin || "điểm khởi hành này"} nằm trong ngân sách {formatVND(budget)}. Hãy thử tăng ngân sách hoặc chọn sân bay khác.
+            {ta.emptyPrefix} {origin || ta.emptyDefaultOrigin} {ta.emptyMiddle} {formatVND(budget)}. {ta.emptySuffix}
           </p>
         )}
 
         <div className="mb-6 flex items-start gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
           <Info className="h-4 w-4 shrink-0 text-sky-700 mt-0.5" />
           <div className="space-y-1">
-            <p>{NON_LIVE_HOTEL_DISCLOSURE_VI}</p>
+            <p>{ta.nonLiveHotelDisclosure}</p>
             {preferredCurrency !== "VND" && (
               <p data-testid="trip-advisor-currency-disclaimer" className="text-sky-800">
                 {REFERENCE_RATE_DISCLAIMER}
@@ -449,7 +481,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                       {item.deal.fromCode} → {item.deal.to} ({item.deal.toCode})
                     </h2>
                     <p className="text-xs text-stone-500 mt-0.5">
-                      {item.deal.airline} · {item.tripBudget.nights} đêm ({item.tripBudget.days} ngày) · {item.tripBudget.travelers} khách
+                      {item.deal.airline} · {item.tripBudget.nights} {ta.nightsUnit} ({item.tripBudget.days} {ta.daysUnit}) · {item.tripBudget.travelers} {ta.travelersUnit}
                     </p>
                   </div>
                   <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-extrabold text-emerald-700">
@@ -461,7 +493,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                   <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                     <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
                     <span>
-                      Ước tính một phần: một số hạng mục tại điểm đến chưa có dữ liệu tham chiếu nên được giữ ở trạng thái &ldquo;Chưa rõ&rdquo; (không ép về 0 đ).
+                      {ta.partialEstimateWarning}
                     </span>
                   </div>
                 )}
@@ -476,7 +508,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                     return (
                       <>
                         <div>
-                          <span className="block text-stone-500">Vé quan sát</span>
+                          <span className="block text-stone-500">{ta.observedFlightLabel}</span>
                           <strong className="text-emerald-700 font-bold tabular-nums">
                             {flightDisplay.vndFormatted}
                           </strong>
@@ -487,7 +519,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                           )}
                         </div>
                         <div>
-                          <span className="block text-stone-500">Chi phí điểm đến</span>
+                          <span className="block text-stone-500">{ta.destinationCostLabel}</span>
                           <strong className="text-sky-700 font-bold tabular-nums">
                             {destDisplay.vndFormatted}
                           </strong>
@@ -498,7 +530,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                           )}
                         </div>
                         <div>
-                          <span className="block text-stone-500">Tổng ước tính</span>
+                          <span className="block text-stone-500">{ta.estimatedTotalLabel}</span>
                           <strong className="text-stone-900 font-extrabold tabular-nums">
                             {totalDisplay.vndFormatted}
                           </strong>
@@ -515,11 +547,15 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
 
                 <div className="mt-4">
                   <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500 mb-2">
-                    Chi tiết từng hạng mục
+                    {ta.breakdownTitle}
                   </h3>
                   <ul className="divide-y divide-stone-100 border border-stone-200 rounded-xl overflow-hidden">
                     {item.tripBudget.items.map((lineItem) => {
-                      const badge = getEpistemicBadge(lineItem.epistemic);
+                      const badge = getEpistemicBadge(lineItem.epistemic, ta.epistemicBadges);
+                      const lineLabel =
+                        activeLocale === "en"
+                          ? ta.budgetCategoryLabels[lineItem.category]
+                          : lineItem.labelVi;
                       return (
                         <li
                           key={lineItem.category}
@@ -527,14 +563,16 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                         >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-semibold text-stone-800">{lineItem.labelVi}</span>
+                              <span className="font-semibold text-stone-800">{lineLabel}</span>
                               <span
                                 className={`inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${badge.className}`}
                               >
                                 {badge.label}
                               </span>
                             </div>
-                            <p className="text-[11px] text-stone-500 truncate">{lineItem.detailVi}</p>
+                            {activeLocale === "vi" && (
+                              <p className="text-[11px] text-stone-500 truncate">{lineItem.detailVi}</p>
+                            )}
                           </div>
                           <span className="shrink-0 text-right font-bold text-stone-900 tabular-nums">
                             {lineItem.amountVnd !== null ? (
@@ -552,7 +590,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                                 );
                               })()
                             ) : (
-                              "Chưa rõ"
+                              ta.unknownAmountLabel
                             )}
                           </span>
                         </li>
@@ -565,14 +603,16 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500 inline-flex items-center gap-1.5">
                       <BedDouble className="h-3.5 w-3.5 text-sky-600" />
-                      Hạng lưu trú tham chiếu ({hotelIntel.rooms} phòng · {hotelIntel.nights} đêm)
+                      {ta.hotelSectionTitle} ({hotelIntel.rooms} {ta.roomsUnit} · {hotelIntel.nights} {ta.nightsUnit})
                     </h3>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
-                        {hotelIntel.seasonAdjustment.labelVi} ({hotelIntel.seasonAdjustment.adjustmentLabelVi})
+                        {activeLocale === "en"
+                          ? ta.hotelSeasonLabels[hotelIntel.seasonAdjustment.season]
+                          : `${hotelIntel.seasonAdjustment.labelVi} (${hotelIntel.seasonAdjustment.adjustmentLabelVi})`}
                       </span>
                       <span className="rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">
-                        Giả định · Không phải tồn phòng trực tiếp
+                        {ta.hotelAssumedBadge}
                       </span>
                     </div>
                   </div>
@@ -585,15 +625,17 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                           ? tier.singleTransitNightVnd
                           : tier.totalForNightsVnd;
                       const stayDisplay = formatCurrencyDisplay(stayAmount, preferredCurrency);
+                      const tierLabel =
+                        activeLocale === "en" ? ta.hotelTierLabels[tier.tier] : tier.labelVi;
                       return (
                       <div
                         key={tier.tier}
                         className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs"
                       >
-                        <div className="font-semibold text-stone-800">{tier.labelVi}</div>
+                        <div className="font-semibold text-stone-800">{tierLabel}</div>
                         <div className="mt-0.5 font-bold text-stone-900 tabular-nums">
                           {nightlyDisplay.vndFormatted}
-                          <span className="font-normal text-stone-500">/đêm/phòng</span>
+                          <span className="font-normal text-stone-500">{ta.hotelPerNightSuffix}</span>
                           {nightlyDisplay.referenceText && (
                             <span className="block text-[10px] font-normal text-stone-500">
                               {nightlyDisplay.referenceText}
@@ -602,8 +644,8 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                         </div>
                         <div className="mt-0.5 text-[11px] text-stone-600 tabular-nums">
                           {tier.tier === "overnight_transit"
-                            ? `1 đêm quá cảnh: ${stayDisplay.vndFormatted}`
-                            : `Tổng ${hotelIntel.nights} đêm: ${stayDisplay.vndFormatted}`}
+                            ? `${ta.hotelTransitSingleNightPrefix} ${stayDisplay.vndFormatted}`
+                            : `${ta.hotelTotalPrefix} ${hotelIntel.nights} ${ta.nightsUnit}: ${stayDisplay.vndFormatted}`}
                           {stayDisplay.referenceText && (
                             <span className="block text-[10px] text-stone-500">
                               {stayDisplay.referenceText}
@@ -623,9 +665,20 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                     }`}
                   >
                     <p className="font-semibold">
-                      Quá cảnh qua đêm: {hotelIntel.overnightTransitGuidance.reasonVi}
+                      {ta.overnightTransitPrefix}{" "}
+                      {activeLocale === "en"
+                        ? hotelIntel.overnightTransitGuidance.mayNeedTransitHotel
+                          ? ta.overnightTransitNeededReason
+                          : ta.overnightTransitNotNeededReason
+                        : hotelIntel.overnightTransitGuidance.reasonVi}
                     </p>
-                    <p className="mt-0.5">{hotelIntel.overnightTransitGuidance.guidanceVi}</p>
+                    <p className="mt-0.5">
+                      {activeLocale === "en"
+                        ? hotelIntel.overnightTransitGuidance.mayNeedTransitHotel
+                          ? ta.overnightTransitNeededGuidance
+                          : ta.overnightTransitNotNeededGuidance
+                        : hotelIntel.overnightTransitGuidance.guidanceVi}
+                    </p>
                   </div>
                 </div>
 
@@ -635,41 +688,47 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-bold uppercase tracking-wide text-stone-600">
-                      Visa &amp; nhập cảnh ({visaGuidance.countryNameVi})
+                      {ta.visaSectionTitle} ({visaGuidance.countryNameVi})
                     </h3>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         data-testid="trip-advisor-visa-status"
                         className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getVisaStatusBadgeClass(visaGuidance.entryStatus)}`}
                       >
-                        {visaGuidance.entryStatusLabelVi}
+                        {activeLocale === "en"
+                          ? ta.visaStatusLabels[visaGuidance.entryStatus]
+                          : visaGuidance.entryStatusLabelVi}
                       </span>
                       <span className="inline-block rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-medium text-stone-700 tabular-nums">
                         {visaFeeDisplay
-                          ? `${visaGuidance.feeEpistemicLabelVi}: ${visaFeeDisplay.vndFormatted}${visaFeeDisplay.referenceText ? ` (${visaFeeDisplay.referenceText})` : ""}`
-                          : `${visaGuidance.feeEpistemicLabelVi} lệ phí`}
+                          ? `${activeLocale === "en" ? ta.epistemicBadges.ASSUMED_REFERENCE : visaGuidance.feeEpistemicLabelVi}: ${visaFeeDisplay.vndFormatted}${visaFeeDisplay.referenceText ? ` (${visaFeeDisplay.referenceText})` : ""}`
+                          : activeLocale === "en"
+                            ? ta.visaUnknownFee
+                            : `${visaGuidance.feeEpistemicLabelVi} lệ phí`}
                       </span>
                     </div>
                   </div>
 
-                  <p className="mt-2 text-stone-700 leading-relaxed">{visaGuidance.summaryVi}</p>
+                  {activeLocale === "vi" && (
+                    <p className="mt-2 text-stone-700 leading-relaxed">{visaGuidance.summaryVi}</p>
+                  )}
 
                   <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-stone-600">
                     <span>
-                      Thời hạn lưu trú:{" "}
+                      {ta.visaMaxStayLabel}{" "}
                       <strong className="text-stone-800">
                         {visaGuidance.maxStayDays !== null
-                          ? `Tối đa ${visaGuidance.maxStayDays} ngày`
+                          ? `${ta.visaMaxStayDaysPrefix} ${visaGuidance.maxStayDays} ${ta.daysUnit}`
                           : visaGuidance.entryStatus === "DOMESTIC"
-                            ? "Không giới hạn (nội địa)"
-                            : "Chưa rõ"}
+                            ? ta.visaDomesticUnlimited
+                            : ta.unknownAmountLabel}
                       </strong>
                     </span>
                     {visaGuidance.passportValidityMonths > 0 && (
                       <span>
-                        Hộ chiếu:{" "}
+                        {ta.visaPassportLabel}{" "}
                         <strong className="text-stone-800">
-                          Còn hạn ≥ {visaGuidance.passportValidityMonths} tháng
+                          {ta.visaPassportValidityPrefix} {visaGuidance.passportValidityMonths} {ta.monthsUnit}
                         </strong>
                       </span>
                     )}
@@ -688,18 +747,20 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                         <span>
                           {visaGuidance.transit.isSelfTransferOrSeparateTicket
-                            ? "Cảnh báo visa quá cảnh (tự nối chuyến / tách vé)"
-                            : "Lưu ý visa quá cảnh (chặng dừng)"}
+                            ? ta.transitWarningSelfTransfer
+                            : ta.transitWarningLayover}
                           {visaGuidance.transit.transitHubLabel
                             ? ` · ${visaGuidance.transit.transitHubLabel}`
                             : ""}
                         </span>
                       </div>
-                      <ul className="mt-1 list-disc pl-4 space-y-0.5">
-                        {visaGuidance.transit.warningsVi.map((warning, idx) => (
-                          <li key={`visa-transit-warn-${idx}`}>{warning}</li>
-                        ))}
-                      </ul>
+                      {activeLocale === "vi" && (
+                        <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                          {visaGuidance.transit.warningsVi.map((warning, idx) => (
+                            <li key={`visa-transit-warn-${idx}`}>{warning}</li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   )}
 
@@ -707,17 +768,35 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                     data-testid="trip-advisor-visa-disclaimer"
                     className="mt-2 text-[11px] text-stone-500 leading-relaxed"
                   >
-                    {visaGuidance.epistemicDisclaimerVi} Vui lòng kiểm tra thông tin chính thức tại Đại sứ quán/Lãnh sự quán hoặc IATA Timatic trước khi đặt vé.
+                    {activeLocale === "en"
+                      ? `${ta.visaDisclaimerPrefix} ${ta.visaDisclaimerSuffix}`
+                      : `${visaGuidance.epistemicDisclaimerVi} ${ta.visaDisclaimerSuffix}`}
                   </p>
                 </div>
 
                 <div className="mt-3 flex items-start gap-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2.5 text-[11px] text-stone-600 leading-relaxed">
                   <Info className="h-3.5 w-3.5 shrink-0 text-stone-400 mt-0.5" />
                   <div>
-                    <p>{item.tripBudget.reference.assumptionNoteVi}</p>
-                    <p className="mt-1">{hotelIntel.reference.assumptionNoteVi}</p>
-                    <p className="mt-1 text-stone-500">{item.epistemicDisclaimerVi}</p>
-                    <p className="mt-1 text-stone-500">{hotelIntel.nonLiveDisclosureVi}</p>
+                    <p>
+                      {activeLocale === "en"
+                        ? ta.budgetAssumptionNote
+                        : item.tripBudget.reference.assumptionNoteVi}
+                    </p>
+                    <p className="mt-1">
+                      {activeLocale === "en"
+                        ? ta.hotelAssumptionNote
+                        : hotelIntel.reference.assumptionNoteVi}
+                    </p>
+                    <p className="mt-1 text-stone-500">
+                      {activeLocale === "en"
+                        ? ta.epistemicDisclaimerNote
+                        : item.epistemicDisclaimerVi}
+                    </p>
+                    <p className="mt-1 text-stone-500">
+                      {activeLocale === "en"
+                        ? ta.nonLiveHotelDisclosure
+                        : hotelIntel.nonLiveDisclosureVi}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -727,7 +806,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                   const remainingDisplay = formatCurrencyDisplay(item.budgetRemaining, preferredCurrency);
                   return (
                     <div className="text-xs text-stone-600 tabular-nums">
-                      Còn lại:{" "}
+                      {ta.budgetRemainingLabel}{" "}
                       <strong className="text-emerald-700">{remainingDisplay.vndFormatted}</strong>
                       {remainingDisplay.referenceText && (
                         <span className="ml-1 text-[11px] text-stone-500">
@@ -741,7 +820,7 @@ export function TripAdvisorPage({ initialDeals }: TripAdvisorPageProps) {
                   to={`/deals/${item.deal.id}`}
                   className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-stone-700"
                 >
-                  Xem deal và bằng chứng
+                  {ta.viewDealCta}
                 </Link>
               </div>
             </article>
