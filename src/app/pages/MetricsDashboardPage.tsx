@@ -3,13 +3,22 @@ import { Link } from "react-router";
 import { Activity, ArrowRight, BadgeCheck, BarChart3, Clock, Download, Gauge, RefreshCw, ShieldCheck } from "lucide-react";
 import { ProductEvent, readLocalProductEvents } from "../lib/analytics";
 import { ObservedFaresCacheEntry, readObservedFaresCache } from "../lib/feedCache";
-import { formatVND } from "../data/deals";
+import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
+import {
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
 import { computeFunnelMetrics } from "../domain/funnelMetrics";
 import { computeDecisionMetrics } from "../domain/decisionMetrics";
 import { computeQualifiedSavingsSummary } from "../domain/qualifiedSavings";
 import { computeWebVitalsSummary, WebVitalStatus } from "../domain/webVitalsSummary";
 import { buildProductionHealthView } from "../domain/productionHealthView";
-import { CapabilityName, HealthStatus, RouteFreshnessInfo } from "../domain/productionHealth";
+import { HealthStatus, RouteFreshnessInfo } from "../domain/productionHealth";
 import {
   buildB2BIntelligenceReport,
   formatB2BIntelligenceCsv,
@@ -17,34 +26,16 @@ import {
   NON_OTA_INDICATIVE_DISCLAIMER,
 } from "../domain/b2bIntelligenceExport";
 
-const WEB_VITAL_STATUS_BADGE: Record<WebVitalStatus, { label: string; className: string }> = {
-  pass: {
-    label: "Đạt chuẩn",
-    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  },
-  warn: {
-    label: "Vượt ngưỡng",
-    className: "bg-amber-50 text-amber-800 border-amber-200",
-  },
-  insufficient_data: {
-    label: "Chưa đủ dữ liệu",
-    className: "bg-stone-100 text-[var(--color-muted)] border-[var(--color-hairline)]",
-  },
+const WEB_VITAL_STATUS_CLASS: Record<WebVitalStatus, string> = {
+  pass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  warn: "bg-amber-50 text-amber-800 border-amber-200",
+  insufficient_data: "bg-stone-100 text-[var(--color-muted)] border-[var(--color-hairline)]",
 };
 
-const HEALTH_STATUS_BADGE: Record<HealthStatus, { label: string; className: string }> = {
-  GREEN: {
-    label: "GREEN — Ổn định",
-    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  },
-  AMBER: {
-    label: "AMBER — Cần theo dõi",
-    className: "bg-amber-50 text-amber-800 border-amber-200",
-  },
-  RED: {
-    label: "RED — Thiếu dữ liệu / Suy giảm",
-    className: "bg-rose-50 text-rose-700 border-rose-200",
-  },
+const HEALTH_STATUS_CLASS: Record<HealthStatus, string> = {
+  GREEN: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  AMBER: "bg-amber-50 text-amber-800 border-amber-200",
+  RED: "bg-rose-50 text-rose-700 border-rose-200",
 };
 
 const ROUTE_FRESHNESS_BADGE: Record<RouteFreshnessInfo["status"], { label: string; className: string }> = {
@@ -66,15 +57,25 @@ const ROUTE_FRESHNESS_BADGE: Record<RouteFreshnessInfo["status"], { label: strin
   },
 };
 
-const CAPABILITY_LABEL_VI: Record<CapabilityName, string> = {
-  SERVICE_AVAILABILITY: "Khả dụng dịch vụ",
-  OBSERVED_OPPORTUNITY_HEALTH: "Cơ hội quan sát",
-  LIVE_VERIFY_HEALTH: "Xác minh trực tiếp",
-  DATA_FRESHNESS: "Độ tươi dữ liệu",
-  ROUTE_COVERAGE: "Độ phủ tuyến bay",
-  WATCH_HEALTH: "Theo dõi giá",
-  NOTIFICATION_HEALTH: "Gửi cảnh báo",
-};
+export interface MetricsDashboardPageProps {
+  locale?: Locale;
+}
+
+function useLocale(controlledLocale?: Locale): Locale {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+  return controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+}
 
 function readCurrentObservedCache(): ObservedFaresCacheEntry | undefined {
   return readObservedFaresCache(
@@ -84,7 +85,10 @@ function readCurrentObservedCache(): ObservedFaresCacheEntry | undefined {
   );
 }
 
-export function MetricsDashboardPage() {
+export function MetricsDashboardPage({ locale: controlledLocale }: MetricsDashboardPageProps = {}) {
+  const activeLocale = useLocale(controlledLocale);
+  const dict = getDictionary(activeLocale).metricsDashboard;
+  const preferredCurrency = getPreferredCurrency(getUserPreferences());
   const [events, setEvents] = useState<ProductEvent[]>(() => readLocalProductEvents());
   const [observedCache, setObservedCache] = useState<ObservedFaresCacheEntry | undefined>(() =>
     readCurrentObservedCache(),
@@ -125,6 +129,18 @@ export function MetricsDashboardPage() {
     [observedCache],
   );
   const maxStepCount = Math.max(1, ...summary.steps.map((s) => s.count));
+  const totalSavingsDisplay = formatCurrencyDisplay(
+    qualifiedSavingsSummary.qualified.totalSavingsVnd,
+    preferredCurrency,
+  );
+  const medianSavingsDisplay =
+    qualifiedSavingsSummary.qualified.medianSavingsVnd !== null
+      ? formatCurrencyDisplay(qualifiedSavingsSummary.qualified.medianSavingsVnd, preferredCurrency)
+      : null;
+  const indicativeSavingsDisplay = formatCurrencyDisplay(
+    qualifiedSavingsSummary.indicativeOrExcluded.indicativeSavingsVnd,
+    preferredCurrency,
+  );
 
   function triggerDownload(filename: string, content: string, mimeType: string) {
     if (typeof window === "undefined" || typeof document === "undefined") return;
@@ -162,13 +178,15 @@ export function MetricsDashboardPage() {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#0068b8] text-xs font-semibold mb-2">
               <BarChart3 className="w-3.5 h-3.5" />
-              <span>Funnel chuyển đổi sản phẩm (1 trang)</span>
+              <span>{dict.heroBadge}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Đo lường hành trình: Tìm → Xem → Đặt vé → Tạo cảnh báo
+              {dict.title}
             </h1>
             <p className="text-sm text-[var(--color-muted)] mt-1">
-              Dữ liệu sự kiện ẩn danh qua <code>track-event</code> (không lưu email, IP thô hay PII). Tổng sự kiện ghi nhận trên phiên thiết bị: <strong>{summary.totalEvents}</strong>.
+              {dict.subtitlePrefix} <code>track-event</code> {dict.subtitleMiddle}{" "}
+              <strong>{summary.totalEvents}</strong>
+              {dict.subtitleSuffix}
             </p>
           </div>
 
@@ -178,7 +196,7 @@ export function MetricsDashboardPage() {
             className="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--color-hairline)] bg-white hover:bg-stone-50 text-xs font-semibold inline-flex items-center gap-2 self-start sm:self-auto cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5 text-[#0068b8]" />
-            <span>Làm mới số liệu</span>
+            <span>{dict.refreshCta}</span>
           </button>
         </header>
 
@@ -189,6 +207,7 @@ export function MetricsDashboardPage() {
         >
           {summary.steps.map((step) => {
             const barWidth = Math.round((step.count / maxStepCount) * 100);
+            const stepCopy = dict.funnelSteps[step.stepKey];
             return (
               <div
                 key={step.stepKey}
@@ -196,12 +215,12 @@ export function MetricsDashboardPage() {
                 className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-3"
               >
                 <div>
-                  <div className="text-xs font-bold text-[#0068b8]">{step.labelVi}</div>
+                  <div className="text-xs font-bold text-[#0068b8]">{stepCopy.label}</div>
                   <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-2">
                     {step.count}
                   </div>
                   <p className="text-xs text-[var(--color-muted)] mt-1 leading-relaxed">
-                    {step.descriptionVi}
+                    {stepCopy.description}
                   </p>
                 </div>
 
@@ -215,8 +234,8 @@ export function MetricsDashboardPage() {
                   <div className="flex items-center justify-between text-[11px] text-[var(--color-muted)]">
                     <span>
                       {step.conversionFromPrevPercent !== null
-                        ? `Bước trước: ${step.conversionFromPrevPercent}%`
-                        : "Đỉnh phễu"}
+                        ? `${dict.funnelPrevStepPrefix} ${step.conversionFromPrevPercent}%`
+                        : dict.funnelTopOfFunnel}
                     </span>
                     {step.conversionFromTopPercent !== null && (
                       <span className="font-semibold text-[var(--color-ink)]">
@@ -232,7 +251,7 @@ export function MetricsDashboardPage() {
 
         {/* Decision Time Summary Cards */}
         <section
-          aria-label="Thời gian ra quyết định"
+          aria-label={dict.decisionAriaLabel}
           data-testid="decision-metrics-grid"
           className="grid grid-cols-1 sm:grid-cols-3 gap-4"
         >
@@ -241,14 +260,14 @@ export function MetricsDashboardPage() {
             className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between text-xs font-bold text-[#0068b8]">
-              <span>Trung vị thời gian quyết định</span>
+              <span>{dict.decisionMedianTitle}</span>
               <Clock className="w-3.5 h-3.5" />
             </div>
             <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
               {decisionSummary.medianSeconds !== null ? `${decisionSummary.medianSeconds}s` : "—"}
             </div>
             <p className="text-xs text-[var(--color-muted)] leading-relaxed">
-              Khoảng thời gian trung vị từ lúc xem chi tiết đến khi bấm đặt vé hoặc đối chiếu giá.
+              {dict.decisionMedianDesc}
             </p>
           </div>
 
@@ -257,14 +276,14 @@ export function MetricsDashboardPage() {
             className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between text-xs font-bold text-[#0068b8]">
-              <span>Trung bình thời gian quyết định</span>
+              <span>{dict.decisionAverageTitle}</span>
               <Clock className="w-3.5 h-3.5" />
             </div>
             <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
               {decisionSummary.averageSeconds !== null ? `${decisionSummary.averageSeconds}s` : "—"}
             </div>
             <p className="text-xs text-[var(--color-muted)] leading-relaxed">
-              Giá trị trung bình trên các phiên ghép cặp hợp lệ (đã loại bỏ ngoại lệ).
+              {dict.decisionAverageDesc}
             </p>
           </div>
 
@@ -273,36 +292,36 @@ export function MetricsDashboardPage() {
             className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between text-xs font-bold text-[#0068b8]">
-              <span>Số mẫu ghép cặp hợp lệ</span>
+              <span>{dict.decisionSamplesTitle}</span>
               <BarChart3 className="w-3.5 h-3.5" />
             </div>
             <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
               {decisionSummary.sampleCount}
             </div>
             <p className="text-xs text-[var(--color-muted)] leading-relaxed">
-              Tổng số cặp sự kiện xem → bấm đặt/đối chiếu được ghép theo mã cơ hội ẩn danh.
+              {dict.decisionSamplesDesc}
             </p>
           </div>
         </section>
 
         {/* Qualified Savings Opportunity (North Star Proxy) */}
         <section
-          aria-label="Cơ hội tiết kiệm đạt chuẩn"
+          aria-label={dict.qualifiedSavingsAriaLabel}
           data-testid="qualified-savings-section"
           className="space-y-3"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[var(--color-ink)] flex items-center gap-2">
               <BadgeCheck className="w-4 h-4 text-[#0068b8]" />
-              <span>Cơ hội tiết kiệm đạt chuẩn (Qualified Savings Opportunity)</span>
+              <span>{dict.qualifiedSavingsTitle}</span>
             </h2>
             <span
               data-testid="qualified-savings-rate-badge"
               className="inline-flex items-center self-start sm:self-auto px-2.5 py-0.5 rounded-full border text-[11px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200 tabular-nums"
             >
               {qualifiedSavingsSummary.qualificationRatePercent !== null
-                ? `${qualifiedSavingsSummary.qualificationRatePercent}% đạt chuẩn (${qualifiedSavingsSummary.qualified.dealCount}/${qualifiedSavingsSummary.totalDealsEvaluated})`
-                : "Chưa có dữ liệu quan sát"}
+                ? `${qualifiedSavingsSummary.qualificationRatePercent}% ${dict.qualifiedRateSuffix} (${qualifiedSavingsSummary.qualified.dealCount}/${qualifiedSavingsSummary.totalDealsEvaluated})`
+                : dict.noObservedData}
             </span>
           </div>
 
@@ -312,13 +331,14 @@ export function MetricsDashboardPage() {
               className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
             >
               <div className="text-xs font-bold text-[#0068b8]">
-                Deal đạt chuẩn (Live verified)
+                {dict.qualifiedCountTitle}
               </div>
               <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
                 {qualifiedSavingsSummary.qualified.dealCount}
               </div>
               <p className="text-xs text-[var(--color-muted)] leading-relaxed">
-                Chỉ tính nguồn <code>live_source</code> / <code>live_affiliate</code> còn hạn tươi, độ tin cậy ≥ 60% và baseline hợp lệ.
+                {dict.qualifiedCountDescPrefix} <code>live_source</code> {dict.qualifiedCountDescMiddle}{" "}
+                <code>live_affiliate</code> {dict.qualifiedCountDescSuffix}
               </p>
             </div>
 
@@ -327,13 +347,23 @@ export function MetricsDashboardPage() {
               className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
             >
               <div className="text-xs font-bold text-[#0068b8]">
-                Tổng tiết kiệm đạt chuẩn (VND)
+                {dict.qualifiedTotalTitle}
               </div>
-              <div className="text-3xl font-extrabold text-emerald-700 tabular-nums mt-1">
-                {formatVND(qualifiedSavingsSummary.qualified.totalSavingsVnd)}
+              <div className="mt-1">
+                <div className="text-3xl font-extrabold text-emerald-700 tabular-nums">
+                  {totalSavingsDisplay.vndFormatted}
+                </div>
+                {totalSavingsDisplay.referenceText && (
+                  <div
+                    data-testid="qualified-savings-total-reference"
+                    className="text-xs font-medium text-[var(--color-muted)] mt-0.5 tabular-nums"
+                  >
+                    {totalSavingsDisplay.referenceText}
+                  </div>
+                )}
               </div>
               <p className="text-xs text-[var(--color-muted)] leading-relaxed">
-                Tổng mức tiết kiệm so với baseline của các deal đạt chuẩn (tách biệt hoàn toàn khỏi deal tham khảo).
+                {dict.qualifiedTotalDesc}
               </p>
             </div>
 
@@ -342,15 +372,23 @@ export function MetricsDashboardPage() {
               className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-2"
             >
               <div className="text-xs font-bold text-[#0068b8]">
-                Trung vị tiết kiệm / deal (VND)
+                {dict.qualifiedMedianTitle}
               </div>
-              <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
-                {qualifiedSavingsSummary.qualified.medianSavingsVnd !== null
-                  ? formatVND(qualifiedSavingsSummary.qualified.medianSavingsVnd)
-                  : "—"}
+              <div className="mt-1">
+                <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums">
+                  {medianSavingsDisplay ? medianSavingsDisplay.vndFormatted : "—"}
+                </div>
+                {medianSavingsDisplay?.referenceText && (
+                  <div
+                    data-testid="qualified-savings-median-reference"
+                    className="text-xs font-medium text-[var(--color-muted)] mt-0.5 tabular-nums"
+                  >
+                    {medianSavingsDisplay.referenceText}
+                  </div>
+                )}
               </div>
               <p className="text-xs text-[var(--color-muted)] leading-relaxed">
-                Trung vị mức tiết kiệm VND trên mỗi cơ hội đạt chuẩn.
+                {dict.qualifiedMedianDesc}
               </p>
             </div>
           </div>
@@ -362,7 +400,8 @@ export function MetricsDashboardPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                  Đạt chuẩn: {qualifiedSavingsSummary.qualified.dealCount} deal ({formatVND(qualifiedSavingsSummary.qualified.totalSavingsVnd)})
+                  {dict.qualifiedBadgePrefix} {qualifiedSavingsSummary.qualified.dealCount} {dict.dealUnit} ({totalSavingsDisplay.vndFormatted}
+                  {totalSavingsDisplay.referenceText ? ` · ${totalSavingsDisplay.referenceText}` : ""})
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -370,59 +409,69 @@ export function MetricsDashboardPage() {
                   data-testid="indicative-excluded-summary"
                   className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold"
                 >
-                  Tham khảo / Loại trừ: {qualifiedSavingsSummary.indicativeOrExcluded.dealCount} deal ({formatVND(qualifiedSavingsSummary.indicativeOrExcluded.indicativeSavingsVnd)} không cộng vào tổng đạt chuẩn)
+                  {dict.indicativeExcludedPrefix} {qualifiedSavingsSummary.indicativeOrExcluded.dealCount} {dict.dealUnit} ({indicativeSavingsDisplay.vndFormatted}
+                  {indicativeSavingsDisplay.referenceText ? ` · ${indicativeSavingsDisplay.referenceText}` : ""} {dict.indicativeExcludedSuffix})
                 </span>
               </div>
             </div>
 
             <div className="flex flex-wrap gap-2 text-[11px] text-[var(--color-muted)] pt-1 border-t border-[var(--color-hairline-soft)]">
               <span>
-                Indicative/Chưa xác thực:{" "}
+                {dict.reasonIndicativeLabel}{" "}
                 <strong className="text-[var(--color-ink)] tabular-nums">
                   {qualifiedSavingsSummary.indicativeOrExcluded.byReason.indicative_or_unverified}
                 </strong>
               </span>
               <span>·</span>
               <span>
-                Quá hạn (Stale):{" "}
+                {dict.reasonStaleLabel}{" "}
                 <strong className="text-[var(--color-ink)] tabular-nums">
                   {qualifiedSavingsSummary.indicativeOrExcluded.byReason.stale}
                 </strong>
               </span>
               <span>·</span>
               <span>
-                Baseline bất thường (Suspicious):{" "}
+                {dict.reasonSuspiciousLabel}{" "}
                 <strong className="text-[var(--color-ink)] tabular-nums">
                   {qualifiedSavingsSummary.indicativeOrExcluded.byReason.suspicious}
                 </strong>
               </span>
               <span>·</span>
               <span>
-                Độ tin cậy thấp:{" "}
+                {dict.reasonLowConfidenceLabel}{" "}
                 <strong className="text-[var(--color-ink)] tabular-nums">
                   {qualifiedSavingsSummary.indicativeOrExcluded.byReason.low_confidence}
                 </strong>
               </span>
             </div>
           </div>
+
+          {preferredCurrency !== "VND" && (
+            <p
+              data-testid="metrics-currency-disclaimer"
+              className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+            >
+              {REFERENCE_RATE_DISCLAIMER}
+            </p>
+          )}
         </section>
 
         {/* Core Web Vitals p75 Summary */}
         <section
-          aria-label="Core Web Vitals p75"
+          aria-label={dict.webVitalsAriaLabel}
           data-testid="web-vitals-summary-section"
           className="space-y-3"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[var(--color-ink)] flex items-center gap-2">
               <Gauge className="w-4 h-4 text-[#0068b8]" />
-              <span>Hiệu năng thực tế (Core Web Vitals p75)</span>
+              <span>{dict.webVitalsTitle}</span>
             </h2>
             <span
               data-testid="web-vitals-overall-status"
-              className={`inline-flex items-center self-start sm:self-auto px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${WEB_VITAL_STATUS_BADGE[webVitalsSummary.overallStatus].className}`}
+              className={`inline-flex items-center self-start sm:self-auto px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${WEB_VITAL_STATUS_CLASS[webVitalsSummary.overallStatus]}`}
             >
-              {WEB_VITAL_STATUS_BADGE[webVitalsSummary.overallStatus].label} ({webVitalsSummary.totalSamples} mẫu)
+              {dict.webVitalStatus[webVitalsSummary.overallStatus]} ({webVitalsSummary.totalSamples} {dict.samplesUnit})
             </span>
           </div>
 
@@ -431,7 +480,8 @@ export function MetricsDashboardPage() {
             className="grid grid-cols-1 sm:grid-cols-3 gap-4"
           >
             {webVitalsSummary.orderedMetrics.map((item) => {
-              const badge = WEB_VITAL_STATUS_BADGE[item.status];
+              const statusClass = WEB_VITAL_STATUS_CLASS[item.status];
+              const statusLabel = dict.webVitalStatus[item.status];
               const formattedP75 =
                 item.p75 !== null
                   ? `${item.p75}${item.unit ? ` ${item.unit}` : ""}`
@@ -450,17 +500,17 @@ export function MetricsDashboardPage() {
                     </span>
                     <span
                       data-testid={`web-vital-status-${item.metric.toLowerCase()}`}
-                      className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.className}`}
+                      className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${statusClass}`}
                     >
-                      {badge.label}
+                      {statusLabel}
                     </span>
                   </div>
                   <div className="text-3xl font-extrabold text-[var(--color-ink)] tabular-nums mt-1">
                     {formattedP75}
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-[var(--color-muted)] pt-2 border-t border-[var(--color-hairline-soft)]">
-                    <span>Mục tiêu: {formattedTarget}</span>
-                    <span className="tabular-nums">{item.sampleCount} mẫu</span>
+                    <span>{dict.targetPrefix} {formattedTarget}</span>
+                    <span className="tabular-nums">{item.sampleCount} {dict.samplesUnit}</span>
                   </div>
                 </div>
               );
@@ -470,20 +520,20 @@ export function MetricsDashboardPage() {
 
         {/* System Health & Route Freshness (Read-Only) */}
         <section
-          aria-label="Sức khỏe hệ thống và độ tươi tuyến bay"
+          aria-label={dict.productionHealthAriaLabel}
           data-testid="production-health-section"
           className="space-y-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[var(--color-ink)] flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#0068b8]" />
-              <span>Sức khỏe hệ thống &amp; Độ tươi dữ liệu tuyến bay</span>
+              <span>{dict.productionHealthTitle}</span>
             </h2>
             <span
               data-testid="system-health-overall-status"
-              className={`inline-flex items-center self-start sm:self-auto px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${HEALTH_STATUS_BADGE[healthView.report.overall_status].className}`}
+              className={`inline-flex items-center self-start sm:self-auto px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${HEALTH_STATUS_CLASS[healthView.report.overall_status]}`}
             >
-              {HEALTH_STATUS_BADGE[healthView.report.overall_status].label}
+              {dict.healthStatus[healthView.report.overall_status]}
             </span>
           </div>
 
@@ -492,7 +542,7 @@ export function MetricsDashboardPage() {
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
           >
             {healthView.orderedCapabilities.map((cap) => {
-              const badge = HEALTH_STATUS_BADGE[cap.status];
+              const statusClass = HEALTH_STATUS_CLASS[cap.status];
               return (
                 <div
                   key={cap.capability}
@@ -501,11 +551,11 @@ export function MetricsDashboardPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[var(--color-ink)]">
-                      {CAPABILITY_LABEL_VI[cap.capability]}
+                      {dict.capabilityLabels[cap.capability]}
                     </span>
                     <span
                       data-testid={`capability-status-${cap.capability.toLowerCase()}`}
-                      className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold shrink-0 ${badge.className}`}
+                      className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold shrink-0 ${statusClass}`}
                     >
                       {cap.status}
                     </span>
@@ -521,12 +571,12 @@ export function MetricsDashboardPage() {
           <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[var(--color-ink)]">
-                Độ tươi từng tuyến bay (cô lập theo tuyến)
+                {dict.routeFreshnessTitle}
               </h3>
               <span className="text-[11px] text-[var(--color-muted)] tabular-nums">
-                Tươi: {healthView.freshnessSummary.freshCount} · Suy giảm:{" "}
-                {healthView.freshnessSummary.degradedCount} · Quá hạn:{" "}
-                {healthView.freshnessSummary.staleCount} · Chưa quét:{" "}
+                {dict.freshnessFreshLabel} {healthView.freshnessSummary.freshCount} · {dict.freshnessDegradedLabel}{" "}
+                {healthView.freshnessSummary.degradedCount} · {dict.freshnessStaleLabel}{" "}
+                {healthView.freshnessSummary.staleCount} · {dict.freshnessNeverAttemptedLabel}{" "}
                 {healthView.freshnessSummary.neverAttemptedCount}
               </span>
             </div>
@@ -537,7 +587,7 @@ export function MetricsDashboardPage() {
                 className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[var(--color-surface-soft)] text-xs"
               >
                 <span className="text-[var(--color-muted)]">
-                  Chưa có quan sát tuyến bay nào trên phiên thiết bị này.
+                  {dict.routeFreshnessEmpty}
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${ROUTE_FRESHNESS_BADGE.NEVER_ATTEMPTED.className}`}
@@ -562,8 +612,8 @@ export function MetricsDashboardPage() {
                         <span className="font-bold text-[var(--color-ink)]">{route.route_id}</span>
                         <span className="text-[11px] text-[var(--color-muted)] tabular-nums">
                           {route.age_minutes !== null
-                            ? `${route.age_minutes} phút trước`
-                            : "Chưa có lượt thành công"}
+                            ? `${route.age_minutes} ${dict.minutesAgoSuffix}`
+                            : dict.noSuccessYet}
                         </span>
                       </div>
                       <span
@@ -581,7 +631,7 @@ export function MetricsDashboardPage() {
 
         {/* B2B Route Intelligence Export (PII-Free) */}
         <section
-          aria-label="Xuất dữ liệu B2B Route Intelligence"
+          aria-label={dict.b2bExportAriaLabel}
           data-testid="b2b-intelligence-export-section"
           className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 space-y-4"
         >
@@ -589,18 +639,18 @@ export function MetricsDashboardPage() {
             <div>
               <h2 className="text-base font-bold text-[var(--color-ink)] flex items-center gap-2">
                 <Download className="w-4 h-4 text-[#0068b8]" />
-                <span>Xuất dữ liệu B2B Route Intelligence (Phi PII)</span>
+                <span>{dict.b2bExportTitle}</span>
               </h2>
               <p className="text-xs text-[var(--color-muted)] mt-1">
-                Tổng hợp theo tuyến bay từ các quan sát giá hiện có:{" "}
+                {dict.b2bSummaryPrefix}{" "}
                 <strong className="text-[var(--color-ink)] tabular-nums">
                   {b2bReport.totalRoutes}
                 </strong>{" "}
-                tuyến bay ·{" "}
+                {dict.b2bRoutesUnit} ·{" "}
                 <strong className="text-[var(--color-ink)] tabular-nums">
                   {b2bReport.totalDealsConsidered}
                 </strong>{" "}
-                mẫu giá hợp lệ (VND, không PII, không hoa hồng).
+                {dict.b2bSamplesUnit}
               </p>
             </div>
 
@@ -612,7 +662,7 @@ export function MetricsDashboardPage() {
                 className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[var(--color-hairline)] bg-white hover:bg-stone-50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-[#0068b8]" />
-                <span>Tải JSON</span>
+                <span>{dict.b2bDownloadJson}</span>
               </button>
               <button
                 type="button"
@@ -621,7 +671,7 @@ export function MetricsDashboardPage() {
                 className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0068b8] hover:bg-[#005596] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Tải CSV</span>
+                <span>{dict.b2bDownloadCsv}</span>
               </button>
             </div>
           </div>
@@ -638,13 +688,13 @@ export function MetricsDashboardPage() {
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 space-y-3">
             <h2 className="text-base font-bold text-[var(--color-ink)]">
-              Tuyến bay được quan tâm nhất
+              {dict.topRoutesTitle}
             </h2>
             {summary.topRoutes.length === 0 ? (
               <p className="text-xs text-[var(--color-muted)]">
-                Chưa có sự kiện gắn mã tuyến. Hãy thử mở{" "}
+                {dict.topRoutesEmptyPrefix}{" "}
                 <Link to="/route/HAN-SGN" className="text-[#0068b8] underline">
-                  Lịch giá HAN-SGN
+                  {dict.topRoutesEmptyLink}
                 </Link>
                 .
               </p>
@@ -667,7 +717,7 @@ export function MetricsDashboardPage() {
                       <ArrowRight className="w-3 h-3" />
                     </Link>
                     <span className="font-semibold text-[#0068b8] tabular-nums">
-                      {item.count} sự kiện
+                      {item.count} {dict.eventsUnit}
                     </span>
                   </li>
                 ))}
@@ -679,12 +729,12 @@ export function MetricsDashboardPage() {
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[var(--color-ink)] flex items-center gap-2">
                 <Activity className="w-4 h-4 text-[#0068b8]" />
-                <span>Nhật ký sự kiện gần nhất (tối đa 15 sự kiện)</span>
+                <span>{dict.recentEventsTitle}</span>
               </h2>
             </div>
 
             {summary.recentEvents.length === 0 ? (
-              <p className="text-xs text-[var(--color-muted)]">Chưa có sự kiện nào được ghi nhận.</p>
+              <p className="text-xs text-[var(--color-muted)]">{dict.recentEventsEmpty}</p>
             ) : (
               <div className="divide-y divide-[var(--color-hairline-soft)] text-xs">
                 {summary.recentEvents.map((ev, idx) => (
@@ -703,7 +753,11 @@ export function MetricsDashboardPage() {
                       )}
                     </div>
                     <span className="text-[11px] text-[var(--color-muted)] tabular-nums shrink-0">
-                      {ev.createdAt ? new Date(ev.createdAt).toLocaleTimeString("vi-VN") : ""}
+                      {ev.createdAt
+                        ? new Date(ev.createdAt).toLocaleTimeString(
+                            activeLocale === "en" ? "en-US" : "vi-VN",
+                          )
+                        : ""}
                     </span>
                   </div>
                 ))}

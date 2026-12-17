@@ -1,4 +1,7 @@
 import type { SupportedCurrency } from "./currency";
+import type { FunnelStepMetric } from "./funnelMetrics";
+import type { CapabilityName, HealthStatus } from "./productionHealth";
+import type { WebVitalStatus } from "./webVitalsSummary";
 
 export const SUPPORTED_LOCALES = ["vi", "en"] as const;
 
@@ -1088,6 +1091,74 @@ export interface LocaleDictionary {
     calendar90dCta: string;
     viewDealShortCta: string;
     monthNames: string[];
+  };
+  metricsDashboard: {
+    heroBadge: string;
+    title: string;
+    subtitlePrefix: string;
+    subtitleMiddle: string;
+    subtitleSuffix: string;
+    refreshCta: string;
+    funnelSteps: Record<FunnelStepMetric["stepKey"], { label: string; description: string }>;
+    funnelPrevStepPrefix: string;
+    funnelTopOfFunnel: string;
+    decisionAriaLabel: string;
+    decisionMedianTitle: string;
+    decisionMedianDesc: string;
+    decisionAverageTitle: string;
+    decisionAverageDesc: string;
+    decisionSamplesTitle: string;
+    decisionSamplesDesc: string;
+    qualifiedSavingsAriaLabel: string;
+    qualifiedSavingsTitle: string;
+    qualifiedRateSuffix: string;
+    noObservedData: string;
+    qualifiedCountTitle: string;
+    qualifiedCountDescPrefix: string;
+    qualifiedCountDescMiddle: string;
+    qualifiedCountDescSuffix: string;
+    qualifiedTotalTitle: string;
+    qualifiedTotalDesc: string;
+    qualifiedMedianTitle: string;
+    qualifiedMedianDesc: string;
+    qualifiedBadgePrefix: string;
+    indicativeExcludedPrefix: string;
+    indicativeExcludedSuffix: string;
+    dealUnit: string;
+    reasonIndicativeLabel: string;
+    reasonStaleLabel: string;
+    reasonSuspiciousLabel: string;
+    reasonLowConfidenceLabel: string;
+    webVitalsAriaLabel: string;
+    webVitalsTitle: string;
+    webVitalStatus: Record<WebVitalStatus, string>;
+    targetPrefix: string;
+    samplesUnit: string;
+    productionHealthAriaLabel: string;
+    productionHealthTitle: string;
+    healthStatus: Record<HealthStatus, string>;
+    capabilityLabels: Record<CapabilityName, string>;
+    routeFreshnessTitle: string;
+    freshnessFreshLabel: string;
+    freshnessDegradedLabel: string;
+    freshnessStaleLabel: string;
+    freshnessNeverAttemptedLabel: string;
+    routeFreshnessEmpty: string;
+    minutesAgoSuffix: string;
+    noSuccessYet: string;
+    b2bExportAriaLabel: string;
+    b2bExportTitle: string;
+    b2bSummaryPrefix: string;
+    b2bRoutesUnit: string;
+    b2bSamplesUnit: string;
+    b2bDownloadJson: string;
+    b2bDownloadCsv: string;
+    topRoutesTitle: string;
+    topRoutesEmptyPrefix: string;
+    topRoutesEmptyLink: string;
+    eventsUnit: string;
+    recentEventsTitle: string;
+    recentEventsEmpty: string;
   };
 }
 
@@ -2307,6 +2378,111 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         "Tháng 12",
       ],
     },
+    metricsDashboard: {
+      heroBadge: "Funnel chuyển đổi sản phẩm (1 trang)",
+      title: "Đo lường hành trình: Tìm → Xem → Đặt vé → Tạo cảnh báo",
+      subtitlePrefix: "Dữ liệu sự kiện ẩn danh qua",
+      subtitleMiddle: "(không lưu email, IP thô hay PII). Tổng sự kiện ghi nhận trên phiên thiết bị:",
+      subtitleSuffix: ".",
+      refreshCta: "Làm mới số liệu",
+      funnelSteps: {
+        search: {
+          label: "1. Tìm & lọc chuyến bay",
+          description: "Lượt tìm tuyến, lọc ngày/ngân sách trên Search, Lịch giá & Khám phá",
+        },
+        view: {
+          label: "2. Xem chi tiết vé",
+          description: "Lượt mở trang chi tiết chuyến bay & bóc tách tổng chi phí thật",
+        },
+        booking_click: {
+          label: "3. Bấm đặt vé / đối chiếu giá",
+          description: "Lượt bấm sang đối tác đặt vé hoặc Google Flights",
+        },
+        alert_create: {
+          label: "4. Tạo cảnh báo giá",
+          description: "Lượt đặt cảnh báo 'Giá dưới X ₫' qua Email / Telegram",
+        },
+      },
+      funnelPrevStepPrefix: "Bước trước:",
+      funnelTopOfFunnel: "Đỉnh phễu",
+      decisionAriaLabel: "Thời gian ra quyết định",
+      decisionMedianTitle: "Trung vị thời gian quyết định",
+      decisionMedianDesc:
+        "Khoảng thời gian trung vị từ lúc xem chi tiết đến khi bấm đặt vé hoặc đối chiếu giá.",
+      decisionAverageTitle: "Trung bình thời gian quyết định",
+      decisionAverageDesc:
+        "Giá trị trung bình trên các phiên ghép cặp hợp lệ (đã loại bỏ ngoại lệ).",
+      decisionSamplesTitle: "Số mẫu ghép cặp hợp lệ",
+      decisionSamplesDesc:
+        "Tổng số cặp sự kiện xem → bấm đặt/đối chiếu được ghép theo mã cơ hội ẩn danh.",
+      qualifiedSavingsAriaLabel: "Cơ hội tiết kiệm đạt chuẩn",
+      qualifiedSavingsTitle: "Cơ hội tiết kiệm đạt chuẩn (Qualified Savings Opportunity)",
+      qualifiedRateSuffix: "đạt chuẩn",
+      noObservedData: "Chưa có dữ liệu quan sát",
+      qualifiedCountTitle: "Deal đạt chuẩn (Live verified)",
+      qualifiedCountDescPrefix: "Chỉ tính nguồn",
+      qualifiedCountDescMiddle: "/",
+      qualifiedCountDescSuffix: "còn hạn tươi, độ tin cậy ≥ 60% và baseline hợp lệ.",
+      qualifiedTotalTitle: "Tổng tiết kiệm đạt chuẩn (VND)",
+      qualifiedTotalDesc:
+        "Tổng mức tiết kiệm so với baseline của các deal đạt chuẩn (tách biệt hoàn toàn khỏi deal tham khảo).",
+      qualifiedMedianTitle: "Trung vị tiết kiệm / deal (VND)",
+      qualifiedMedianDesc: "Trung vị mức tiết kiệm VND trên mỗi cơ hội đạt chuẩn.",
+      qualifiedBadgePrefix: "Đạt chuẩn:",
+      indicativeExcludedPrefix: "Tham khảo / Loại trừ:",
+      indicativeExcludedSuffix: "không cộng vào tổng đạt chuẩn",
+      dealUnit: "deal",
+      reasonIndicativeLabel: "Indicative/Chưa xác thực:",
+      reasonStaleLabel: "Quá hạn (Stale):",
+      reasonSuspiciousLabel: "Baseline bất thường (Suspicious):",
+      reasonLowConfidenceLabel: "Độ tin cậy thấp:",
+      webVitalsAriaLabel: "Core Web Vitals p75",
+      webVitalsTitle: "Hiệu năng thực tế (Core Web Vitals p75)",
+      webVitalStatus: {
+        pass: "Đạt chuẩn",
+        warn: "Vượt ngưỡng",
+        insufficient_data: "Chưa đủ dữ liệu",
+      },
+      targetPrefix: "Mục tiêu:",
+      samplesUnit: "mẫu",
+      productionHealthAriaLabel: "Sức khỏe hệ thống và độ tươi tuyến bay",
+      productionHealthTitle: "Sức khỏe hệ thống & Độ tươi dữ liệu tuyến bay",
+      healthStatus: {
+        GREEN: "GREEN — Ổn định",
+        AMBER: "AMBER — Cần theo dõi",
+        RED: "RED — Thiếu dữ liệu / Suy giảm",
+      },
+      capabilityLabels: {
+        SERVICE_AVAILABILITY: "Khả dụng dịch vụ",
+        OBSERVED_OPPORTUNITY_HEALTH: "Cơ hội quan sát",
+        LIVE_VERIFY_HEALTH: "Xác minh trực tiếp",
+        DATA_FRESHNESS: "Độ tươi dữ liệu",
+        ROUTE_COVERAGE: "Độ phủ tuyến bay",
+        WATCH_HEALTH: "Theo dõi giá",
+        NOTIFICATION_HEALTH: "Gửi cảnh báo",
+      },
+      routeFreshnessTitle: "Độ tươi từng tuyến bay (cô lập theo tuyến)",
+      freshnessFreshLabel: "Tươi:",
+      freshnessDegradedLabel: "Suy giảm:",
+      freshnessStaleLabel: "Quá hạn:",
+      freshnessNeverAttemptedLabel: "Chưa quét:",
+      routeFreshnessEmpty: "Chưa có quan sát tuyến bay nào trên phiên thiết bị này.",
+      minutesAgoSuffix: "phút trước",
+      noSuccessYet: "Chưa có lượt thành công",
+      b2bExportAriaLabel: "Xuất dữ liệu B2B Route Intelligence",
+      b2bExportTitle: "Xuất dữ liệu B2B Route Intelligence (Phi PII)",
+      b2bSummaryPrefix: "Tổng hợp theo tuyến bay từ các quan sát giá hiện có:",
+      b2bRoutesUnit: "tuyến bay",
+      b2bSamplesUnit: "mẫu giá hợp lệ (VND, không PII, không hoa hồng).",
+      b2bDownloadJson: "Tải JSON",
+      b2bDownloadCsv: "Tải CSV",
+      topRoutesTitle: "Tuyến bay được quan tâm nhất",
+      topRoutesEmptyPrefix: "Chưa có sự kiện gắn mã tuyến. Hãy thử mở",
+      topRoutesEmptyLink: "Lịch giá HAN-SGN",
+      eventsUnit: "sự kiện",
+      recentEventsTitle: "Nhật ký sự kiện gần nhất (tối đa 15 sự kiện)",
+      recentEventsEmpty: "Chưa có sự kiện nào được ghi nhận.",
+    },
   },
   en: {
     nav: {
@@ -3522,6 +3698,111 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         "November",
         "December",
       ],
+    },
+    metricsDashboard: {
+      heroBadge: "Product Conversion Funnel (Single Page)",
+      title: "Journey Metrics: Search → View → Book → Create Alert",
+      subtitlePrefix: "Anonymous event telemetry via",
+      subtitleMiddle: "(no email, raw IP, or PII stored). Total events recorded in this device session:",
+      subtitleSuffix: ".",
+      refreshCta: "Refresh metrics",
+      funnelSteps: {
+        search: {
+          label: "1. Search & filter flights",
+          description: "Route searches and date/budget filters across Search, Calendar & Explore",
+        },
+        view: {
+          label: "2. View fare details",
+          description: "Flight detail views with true total cost breakdown",
+        },
+        booking_click: {
+          label: "3. Click to book / verify",
+          description: "Outbound clicks to booking partners or Google Flights",
+        },
+        alert_create: {
+          label: "4. Create price alert",
+          description: "Price alerts created for target fares via Email / Telegram",
+        },
+      },
+      funnelPrevStepPrefix: "Prev step:",
+      funnelTopOfFunnel: "Top of funnel",
+      decisionAriaLabel: "Decision time",
+      decisionMedianTitle: "Median decision time",
+      decisionMedianDesc:
+        "Median time from viewing fare details to clicking book or verify.",
+      decisionAverageTitle: "Average decision time",
+      decisionAverageDesc:
+        "Mean duration across valid paired sessions (outliers excluded).",
+      decisionSamplesTitle: "Valid paired samples",
+      decisionSamplesDesc:
+        "Total view → book/verify event pairs matched by anonymous opportunity ID.",
+      qualifiedSavingsAriaLabel: "Qualified Savings Opportunity",
+      qualifiedSavingsTitle: "Qualified Savings Opportunity",
+      qualifiedRateSuffix: "qualified",
+      noObservedData: "No observed data yet",
+      qualifiedCountTitle: "Qualified deals (Live verified)",
+      qualifiedCountDescPrefix: "Includes only fresh",
+      qualifiedCountDescMiddle: "/",
+      qualifiedCountDescSuffix: "fares with confidence ≥ 60% and a valid baseline.",
+      qualifiedTotalTitle: "Total qualified savings (VND)",
+      qualifiedTotalDesc:
+        "Total savings vs. baseline across qualified deals (strictly separated from indicative fares).",
+      qualifiedMedianTitle: "Median savings / deal (VND)",
+      qualifiedMedianDesc: "Median VND savings per qualified opportunity.",
+      qualifiedBadgePrefix: "Qualified:",
+      indicativeExcludedPrefix: "Indicative / Excluded:",
+      indicativeExcludedSuffix: "excluded from qualified total",
+      dealUnit: "deals",
+      reasonIndicativeLabel: "Indicative/Unverified:",
+      reasonStaleLabel: "Stale:",
+      reasonSuspiciousLabel: "Suspicious baseline:",
+      reasonLowConfidenceLabel: "Low confidence:",
+      webVitalsAriaLabel: "Core Web Vitals p75",
+      webVitalsTitle: "Real-User Performance (Core Web Vitals p75)",
+      webVitalStatus: {
+        pass: "Passing",
+        warn: "Needs attention",
+        insufficient_data: "Insufficient data",
+      },
+      targetPrefix: "Target:",
+      samplesUnit: "samples",
+      productionHealthAriaLabel: "System health and route freshness",
+      productionHealthTitle: "System Health & Route Data Freshness",
+      healthStatus: {
+        GREEN: "GREEN — Healthy",
+        AMBER: "AMBER — Watch",
+        RED: "RED — Insufficient / Degraded",
+      },
+      capabilityLabels: {
+        SERVICE_AVAILABILITY: "Service availability",
+        OBSERVED_OPPORTUNITY_HEALTH: "Observed opportunities",
+        LIVE_VERIFY_HEALTH: "Live verification",
+        DATA_FRESHNESS: "Data freshness",
+        ROUTE_COVERAGE: "Route coverage",
+        WATCH_HEALTH: "Price watch",
+        NOTIFICATION_HEALTH: "Notifications",
+      },
+      routeFreshnessTitle: "Per-route freshness (route-isolated)",
+      freshnessFreshLabel: "Fresh:",
+      freshnessDegradedLabel: "Degraded:",
+      freshnessStaleLabel: "Stale:",
+      freshnessNeverAttemptedLabel: "Never attempted:",
+      routeFreshnessEmpty: "No route observations recorded in this device session yet.",
+      minutesAgoSuffix: "min ago",
+      noSuccessYet: "No successful run yet",
+      b2bExportAriaLabel: "Export B2B Route Intelligence",
+      b2bExportTitle: "Export B2B Route Intelligence (PII-Free)",
+      b2bSummaryPrefix: "Aggregated by route from current fare observations:",
+      b2bRoutesUnit: "routes",
+      b2bSamplesUnit: "valid fare samples (VND, no PII, no commission bias).",
+      b2bDownloadJson: "Download JSON",
+      b2bDownloadCsv: "Download CSV",
+      topRoutesTitle: "Top Observed Routes",
+      topRoutesEmptyPrefix: "No route-tagged events yet. Try opening",
+      topRoutesEmptyLink: "HAN-SGN Fare Calendar",
+      eventsUnit: "events",
+      recentEventsTitle: "Recent Event Log (up to 15 events)",
+      recentEventsEmpty: "No events recorded yet.",
     },
   },
 };
