@@ -24,7 +24,7 @@ import { buildTripMatrix, TripMatrixCombination } from "../domain/tripMatrix";
 import { compareTrueCostWithVietnamAirlines } from "../domain/costEpistemic";
 import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
-import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { usePreferredCurrency } from "../lib/preferences";
 
 const AIRPORT_CODES = [
   "HAN",
@@ -140,7 +140,7 @@ export function RouteCalendarPage({
   const navigate = useNavigate();
 
   const parsed = parseRoutePairSlug(routePair) ?? { origin: "HAN", destination: "SGN" };
-  const preferredCurrency = getPreferredCurrency(getUserPreferences());
+  const preferredCurrency = usePreferredCurrency();
   const [fares, setFares] = useState<Deal[]>(initialFares ?? []);
   const [returnFares, setReturnFares] = useState<Deal[]>(initialReturnFares ?? []);
   const [loading, setLoading] = useState(

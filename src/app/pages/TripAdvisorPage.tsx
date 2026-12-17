@@ -60,8 +60,8 @@ import {
   type VisaEntryStatus,
 } from "../domain/visaRequirements";
 import {
-  getPreferredCurrency,
   getUserPreferences,
+  usePreferredCurrency,
   type UserPreferences,
 } from "../lib/preferences";
 import {
@@ -249,7 +249,7 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
     mergeOriginOptions(undefined, DEFAULT_ORIGIN_HUBS),
   );
   const [budget, setBudget] = useState(initialParams.budget);
-  const preferredCurrency = getPreferredCurrency(preferences);
+  const preferredCurrency = usePreferredCurrency();
   const budgetDisplay = formatCurrencyDisplay(budget, preferredCurrency);
   const [days, setDays] = useState(initialParams.days);
   const [travelers, setTravelers] = useState(initialParams.travelers);

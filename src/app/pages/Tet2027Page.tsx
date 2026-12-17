@@ -11,7 +11,7 @@ import {
   readStoredLocale,
   type Locale,
 } from "../domain/i18n";
-import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { usePreferredCurrency } from "../lib/preferences";
 import {
   buildTet2027RouteBoards,
   TET_2027_WINDOW,
@@ -95,7 +95,7 @@ export function Tet2027Page({
 }: Tet2027PageProps = {}) {
   const activeLocale = useLocale(controlledLocale);
   const dict = getDictionary(activeLocale).tet2027;
-  const preferredCurrency = getPreferredCurrency(getUserPreferences());
+  const preferredCurrency = usePreferredCurrency();
   const [fares, setFares] = useState<Deal[]>(initialFares);
   const [loading, setLoading] = useState(initialLoading);
   const [loadError, setLoadError] = useState(initialLoadError);

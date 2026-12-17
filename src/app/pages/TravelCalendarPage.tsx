@@ -32,7 +32,7 @@ import {
   type TravelCalendarFilterState,
 } from "../domain/travelCalendar";
 import { trackProductEvent } from "../lib/analytics";
-import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { usePreferredCurrency } from "../lib/preferences";
 
 export interface TravelCalendarPageProps {
   locale?: Locale;
@@ -150,7 +150,7 @@ export function TravelCalendarPage({
   const [onlyConfident, setOnlyConfident] = useState<boolean>(
     () => parseTravelCalendarSearchParams(searchParams).onlyConfident,
   );
-  const preferredCurrency = getPreferredCurrency(getUserPreferences());
+  const preferredCurrency = usePreferredCurrency();
 
   const searchParamsKey = searchParams.toString();
   useEffect(() => {

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { Activity, ArrowRight, BadgeCheck, BarChart3, Clock, Download, Gauge, RefreshCw, ShieldCheck } from "lucide-react";
 import { ProductEvent, readLocalProductEvents } from "../lib/analytics";
 import { ObservedFaresCacheEntry, readObservedFaresCache } from "../lib/feedCache";
-import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { usePreferredCurrency } from "../lib/preferences";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
@@ -88,7 +88,7 @@ function readCurrentObservedCache(): ObservedFaresCacheEntry | undefined {
 export function MetricsDashboardPage({ locale: controlledLocale }: MetricsDashboardPageProps = {}) {
   const activeLocale = useLocale(controlledLocale);
   const dict = getDictionary(activeLocale).metricsDashboard;
-  const preferredCurrency = getPreferredCurrency(getUserPreferences());
+  const preferredCurrency = usePreferredCurrency();
   const [events, setEvents] = useState<ProductEvent[]>(() => readLocalProductEvents());
   const [observedCache, setObservedCache] = useState<ObservedFaresCacheEntry | undefined>(() =>
     readCurrentObservedCache(),
