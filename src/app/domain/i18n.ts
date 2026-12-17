@@ -744,6 +744,8 @@ export interface LocaleDictionary {
     roundTripAdult: string;
     oneWayAdult: string;
     calendar90d: string;
+    tripAdvisorCta: string;
+    travelCalendarCta: string;
     heroFlightAltSuffix: string;
     heroDirectBadge: string;
     heroStopsSuffix: string;
@@ -2314,6 +2316,8 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       roundTripAdult: "Khứ hồi · 1 người lớn",
       oneWayAdult: "Một chiều · 1 người lớn",
       calendar90d: "Lịch giá 90 ngày",
+      tripAdvisorCta: "Cố vấn ngân sách",
+      travelCalendarCta: "Lịch du lịch",
       heroFlightAltSuffix: "Chuyến bay",
       heroDirectBadge: "Chuyến bay thẳng",
       heroStopsSuffix: "chặng dừng",
@@ -4055,6 +4059,8 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       roundTripAdult: "Round-trip · 1 adult",
       oneWayAdult: "One-way · 1 adult",
       calendar90d: "90-day fare calendar",
+      tripAdvisorCta: "Trip Budget Advisor",
+      travelCalendarCta: "Travel Calendar",
       heroFlightAltSuffix: "Flight",
       heroDirectBadge: "Direct flight",
       heroStopsSuffix: "stop(s)",

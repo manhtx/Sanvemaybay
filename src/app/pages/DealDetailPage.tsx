@@ -22,6 +22,7 @@ import {
   Building2,
   Moon,
   Tag,
+  Compass,
 } from "lucide-react";
 import { getDealById, getPriceHistory, getObservedFares, getFareObservations } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
@@ -772,6 +773,22 @@ export function DealDetailPage({
             >
               <Calendar className="w-3.5 h-3.5" />
               <span>{dd.calendar90d}</span>
+            </Link>
+            <span>·</span>
+            <Link
+              to={`/advisor?origin=${encodeURIComponent(deal.fromCode)}`}
+              className="text-[#0068b8] font-semibold hover:underline inline-flex items-center gap-1"
+            >
+              <Compass className="w-3.5 h-3.5" />
+              <span>{dd.tripAdvisorCta}</span>
+            </Link>
+            <span>·</span>
+            <Link
+              to={`/calendar?origin=${encodeURIComponent(deal.fromCode)}`}
+              className="text-[#0068b8] font-semibold hover:underline inline-flex items-center gap-1"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>{dd.travelCalendarCta}</span>
             </Link>
           </div>
         </div>
