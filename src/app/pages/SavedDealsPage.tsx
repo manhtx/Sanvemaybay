@@ -44,6 +44,18 @@ function formatSavedPlanDate(savedAt: string, locale: Locale = "vi"): string {
   return new Date(parsed).toLocaleDateString(locale === "en" ? "en-US" : "vi-VN");
 }
 
+function buildAdvisorPlanUrl(
+  plan: Pick<SavedTripPlan, "origin" | "budget" | "days" | "travelers">,
+): string {
+  const params = new URLSearchParams({
+    origin: plan.origin,
+    budget: String(plan.budget),
+    days: String(plan.days),
+    travelers: String(plan.travelers),
+  });
+  return `/advisor?${params.toString()}`;
+}
+
 export interface SavedTripPlansSectionProps {
   plans: SavedTripPlan[];
   onDeletePlan: (id: string) => void;
@@ -207,7 +219,7 @@ export function SavedTripPlansSection({
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--color-hairline-soft)]">
                 <Link
-                  to="/advisor"
+                  to={buildAdvisorPlanUrl(plan)}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:underline"
                 >
                   {sp.continueInAdvisor}

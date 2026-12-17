@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   AlertTriangle,
   BedDouble,
@@ -45,8 +45,16 @@ import {
   inferDealConnectionType,
   type VisaEntryStatus,
 } from "../domain/visaRequirements";
-import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 import {
+  getPreferredCurrency,
+  getUserPreferences,
+  type UserPreferences,
+} from "../lib/preferences";
+import {
+  MAX_TRIP_DAYS,
+  MAX_TRIP_TRAVELERS,
+  MIN_TRIP_DAYS,
+  MIN_TRIP_TRAVELERS,
   listSavedTripPlans,
   removeSavedTripPlan,
   saveTripPlan,
@@ -114,27 +122,85 @@ function getVisaStatusBadgeClass(status: VisaEntryStatus): string {
   }
 }
 
+const ORIGIN_PARAM_REGEX = /^[A-Z0-9]{2,10}$/;
+const DEFAULT_TRIP_DAYS = 4;
+const DEFAULT_TRIP_TRAVELERS = 1;
+
+export interface TripAdvisorInitialParams {
+  origin: string;
+  budget: number;
+  days: number;
+  travelers: number;
+}
+
+function parsePositiveFiniteNumber(raw: string | null): number | null {
+  if (raw === null) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parseBoundedInteger(raw: string | null, min: number, max: number): number | null {
+  const parsed = parsePositiveFiniteNumber(raw);
+  if (parsed === null || !Number.isInteger(parsed)) return null;
+  return parsed >= min && parsed <= max ? parsed : null;
+}
+
+/**
+ * Parses and validates initial TripAdvisor parameters from URL search params,
+ * falling back to saved user preferences and safe defaults for missing or invalid values.
+ */
+export function parseTripAdvisorSearchParams(
+  searchParams: URLSearchParams,
+  preferences: Pick<UserPreferences, "homeAirport" | "budget"> = getUserPreferences(),
+): TripAdvisorInitialParams {
+  const rawOrigin = searchParams.get("origin");
+  const normalizedOrigin = rawOrigin ? rawOrigin.trim().toUpperCase() : "";
+  const origin = ORIGIN_PARAM_REGEX.test(normalizedOrigin)
+    ? normalizedOrigin
+    : preferences.homeAirport || "HAN";
+
+  const budget = parsePositiveFiniteNumber(searchParams.get("budget")) ?? preferences.budget;
+  const days =
+    parseBoundedInteger(searchParams.get("days"), MIN_TRIP_DAYS, MAX_TRIP_DAYS) ??
+    DEFAULT_TRIP_DAYS;
+  const travelers =
+    parseBoundedInteger(
+      searchParams.get("travelers"),
+      MIN_TRIP_TRAVELERS,
+      MAX_TRIP_TRAVELERS,
+    ) ?? DEFAULT_TRIP_TRAVELERS;
+
+  return { origin, budget, days, travelers };
+}
+
 export interface TripAdvisorPageProps {
   initialDeals?: Deal[];
   locale?: Locale;
 }
 
 export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) {
+  const [searchParams] = useSearchParams();
+  const preferences = getUserPreferences();
+  const [initialParams] = useState(() =>
+    parseTripAdvisorSearchParams(searchParams, preferences),
+  );
   const activeLocale = useLocale(locale);
   const dict = getDictionary(activeLocale);
   const ta = dict.tripAdvisor;
   const [deals, setDeals] = useState<Deal[]>(() => initialDeals ?? []);
   const [loading, setLoading] = useState(() => !initialDeals);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [origin, setOrigin] = useState(() => getUserPreferences().homeAirport || "HAN");
+  const [origin, setOrigin] = useState(initialParams.origin);
   const [trackedOriginOptions, setTrackedOriginOptions] = useState<OriginOption[]>(() =>
     mergeOriginOptions(undefined, DEFAULT_ORIGIN_HUBS),
   );
-  const [budget, setBudget] = useState(() => getUserPreferences().budget);
-  const preferredCurrency = getPreferredCurrency(getUserPreferences());
+  const [budget, setBudget] = useState(initialParams.budget);
+  const preferredCurrency = getPreferredCurrency(preferences);
   const budgetDisplay = formatCurrencyDisplay(budget, preferredCurrency);
-  const [days, setDays] = useState(4);
-  const [travelers, setTravelers] = useState(1);
+  const [days, setDays] = useState(initialParams.days);
+  const [travelers, setTravelers] = useState(initialParams.travelers);
   const [seasonOverride, setSeasonOverride] = useState<"auto" | HotelSeason>("auto");
   const [submitted, setSubmitted] = useState(true);
   const [savedPlans, setSavedPlans] = useState<SavedTripPlan[]>(() => listSavedTripPlans());
