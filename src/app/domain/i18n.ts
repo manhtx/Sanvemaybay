@@ -725,6 +725,8 @@ export interface LocaleDictionary {
       acceptableUseBody: string;
       thirdPartyLinksTitle: string;
       thirdPartyLinksBody: string;
+      affiliateDisclosureTitle: string;
+      affiliateDisclosureBody: string;
       supportTitle: string;
       supportPrefix: string;
       supportPeriod: string;
@@ -2304,6 +2306,8 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         acceptableUseBody: "Không tự động khai thác hoặc lạm dụng hệ thống, vượt ngưỡng giới hạn yêu cầu (rate limit), hoặc can thiệp trái phép vào dữ liệu dịch vụ.",
         thirdPartyLinksTitle: "Liên kết bên thứ ba",
         thirdPartyLinksBody: "Nhà cung cấp chịu trách nhiệm về chính sách thanh toán và điều kiện dịch vụ của họ. Farely chỉ liên kết đến các đối tác hoặc công cụ tìm kiếm đã được kiểm duyệt an toàn.",
+        affiliateDisclosureTitle: "Công bố liên kết đối tác (affiliate) & nguyên tắc xếp hạng không thiên lệch",
+        affiliateDisclosureBody: "Một số liên kết đặt vé hoặc chuyển hướng đối tác được gắn nhãn rõ ràng trên Farely là liên kết tiếp thị liên kết (affiliate). Farely có thể nhận hoa hồng từ đối tác khi bạn hoàn tất đặt vé qua các liên kết này; khoản hoa hồng này không làm tăng giá vé của bạn. Nguyên tắc dữ liệu trung thực: Farely áp dụng 0% thiên lệch hoa hồng trong Deal Score và thứ tự xếp hạng — hoa hồng đối tác không bao giờ ảnh hưởng đến Deal Score, mức độ tin cậy hay vị trí hiển thị cơ hội giá.",
         supportTitle: "Hỗ trợ",
         supportPrefix: "Mọi thắc mắc hoặc yêu cầu hỗ trợ xin liên hệ qua email: ",
         supportPeriod: ".",
@@ -4068,6 +4072,8 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         acceptableUseBody: "Do not scrape or abuse the system, bypass rate limits, or interfere with service data without authorization.",
         thirdPartyLinksTitle: "Third-party links",
         thirdPartyLinksBody: "Providers are responsible for their own payment policies and terms of service. Farely only links to vetted partners or search tools.",
+        affiliateDisclosureTitle: "Affiliate commission disclosure & unbiased ranking",
+        affiliateDisclosureBody: "Certain labeled booking or partner links on Farely are affiliate links. Farely may earn a commission from partners when you complete a booking through these links, at no extra cost to you. Data-truth principle: Farely enforces 0% affiliate commission bias in Deal Score and deal rankings — partner commissions never influence Deal Score, confidence levels, or deal placement.",
         supportTitle: "Support",
         supportPrefix: "For questions or support requests, please contact us at: ",
         supportPeriod: ".",

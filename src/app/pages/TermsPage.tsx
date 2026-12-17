@@ -59,6 +59,10 @@ export function TermsPage({ locale: controlledLocale }: TermsPageProps = {}) {
             <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.thirdPartyLinksBody}</p>
           </section>
           <section>
+            <h2 className="text-base font-bold text-[#222222]">{copy.affiliateDisclosureTitle}</h2>
+            <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.affiliateDisclosureBody}</p>
+          </section>
+          <section>
             <h2 className="text-base font-bold text-[#222222]">{copy.supportTitle}</h2>
             <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.supportPrefix}<a href="mailto:support@farely.manhtx.com" className="text-[#0084e6] hover:underline font-medium">support@farely.manhtx.com</a>{copy.supportPeriod}</p>
           </section>
