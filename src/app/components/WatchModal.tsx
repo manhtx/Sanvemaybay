@@ -1,7 +1,20 @@
 import { useState, useEffect } from "react";
 import { X, Bell, Check, ChevronDown, ChevronUp, Mail, Send, ShieldCheck } from "lucide-react";
-import { formatVND } from "../data/deals";
 import { createWatch } from "../data/watchApi";
+import { type SupportedCurrency } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
+import {
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
+import {
+  getPreferredCurrency,
+  getUserPreferences,
+  subscribeCurrencyChange,
+} from "../lib/preferences";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { trackProductEvent } from "../lib/analytics";
 
@@ -25,24 +38,26 @@ export interface WatchModalProps {
   currentPrice?: number;
   targetPrice?: number;
   sourceContext?: string;
+  locale?: Locale;
+  preferredCurrency?: SupportedCurrency;
 }
 
-const WATCH_AIRPORTS = [
-  { code: "HAN", name: "Hà Nội" },
-  { code: "SGN", name: "TP. Hồ Chí Minh" },
-  { code: "DAD", name: "Đà Nẵng" },
-  { code: "PQC", name: "Phú Quốc" },
-  { code: "CXR", name: "Nha Trang" },
-  { code: "HUI", name: "Huế" },
-  { code: "HPH", name: "Hải Phòng" },
-  { code: "BKK", name: "Bangkok" },
-  { code: "SIN", name: "Singapore" },
-  { code: "ICN", name: "Seoul" },
-  { code: "TPE", name: "Đài Bắc" },
-  { code: "KUL", name: "Kuala Lumpur" },
-  { code: "NRT", name: "Tokyo" },
-  { code: "HKG", name: "Hồng Kông" },
-];
+const WATCH_AIRPORT_CODES = [
+  "HAN",
+  "SGN",
+  "DAD",
+  "PQC",
+  "CXR",
+  "HUI",
+  "HPH",
+  "BKK",
+  "SIN",
+  "ICN",
+  "TPE",
+  "KUL",
+  "NRT",
+  "HKG",
+] as const;
 
 export function WatchModal({
   isOpen,
@@ -54,7 +69,36 @@ export function WatchModal({
   currentPrice,
   targetPrice: propTargetPrice,
   sourceContext,
+  locale: controlledLocale,
+  preferredCurrency: controlledCurrency,
 }: WatchModalProps) {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const [internalCurrency, setInternalCurrency] = useState<SupportedCurrency>(() =>
+    getPreferredCurrency(getUserPreferences()),
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    const unsubscribeCurrency = subscribeCurrencyChange((nextCurrency) => {
+      setInternalCurrency(nextCurrency);
+    });
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+      unsubscribeCurrency();
+    };
+  }, []);
+
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const activeCurrency = controlledCurrency ?? internalCurrency;
+  const copy = getDictionary(activeLocale).watchModal;
+
   const defaultOrigin = opportunity?.originCode || initialOrigin || "HAN";
   const defaultDestination = opportunity?.destinationCode || initialDestination || "SGN";
   const effectiveCurrentPrice = opportunity?.price || currentPrice || 2_500_000;
@@ -95,27 +139,30 @@ export function WatchModal({
 
   if (!isOpen) return null;
 
-  const originMeta = WATCH_AIRPORTS.find((a) => a.code === originCode);
-  const destMeta = WATCH_AIRPORTS.find((a) => a.code === destinationCode);
-  const effectiveOriginName = opportunity?.originName || originMeta?.name || originCode;
-  const effectiveDestName = opportunity?.destinationName || destMeta?.name || destinationCode;
+  const getAirportName = (code: string): string => {
+    return copy.airports[code as keyof typeof copy.airports] ?? code;
+  };
+  const effectiveOriginName = opportunity?.originName || getAirportName(originCode);
+  const effectiveDestName = opportunity?.destinationName || getAirportName(destinationCode);
+  const currentPriceDisplay = formatCurrencyDisplay(effectiveCurrentPrice, activeCurrency);
+  const targetPriceDisplay = formatCurrencyDisplay(targetPrice, activeCurrency);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email || !email.includes("@")) {
-      setError("Vui lòng nhập địa chỉ email hợp lệ.");
+      setError(copy.validationInvalidEmail);
       return;
     }
     if (originCode === destinationCode) {
-      setError("Điểm đi và điểm đến không được trùng nhau.");
+      setError(copy.validationSameAirport);
       return;
     }
     if (!(targetPrice >= 100_000)) {
-      setError("Vui lòng nhập mức giá mục tiêu hợp lệ (≥ 100.000₫).");
+      setError(copy.validationInvalidTarget);
       return;
     }
     if (channel === "telegram" && !/^-?\d{5,20}$/.test(telegramId.trim())) {
-      setError("Telegram Chat ID phải là dãy chữ số hợp lệ (5–20 chữ số).");
+      setError(copy.validationInvalidTelegram);
       return;
     }
 
@@ -164,10 +211,11 @@ export function WatchModal({
           onClose();
         }, 1500);
       } else {
-        setError(res.error || "Không thể tạo theo dõi lúc này. Vui lòng thử lại.");
+        setError(res.error || copy.submitErrorFallback);
       }
-    } catch (err: any) {
-      setError(err?.message || "Đã xảy ra lỗi khi tạo theo dõi.");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : undefined;
+      setError(message || copy.submitExceptionFallback);
     } finally {
       setSubmitting(false);
     }
@@ -185,7 +233,7 @@ export function WatchModal({
           type="button"
           onClick={onClose}
           className="absolute top-4 right-4 text-stone-400 hover:text-stone-700 p-1 rounded-lg hover:bg-stone-100 transition"
-          aria-label="Đóng"
+          aria-label={copy.closeAriaLabel}
         >
           <X className="w-5 h-5" />
         </button>
@@ -195,12 +243,16 @@ export function WatchModal({
             <div className="mx-auto w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
               <Check className="w-6 h-6" />
             </div>
-            <h3 className="text-xl font-bold text-stone-900">Đã lưu cảnh báo giá</h3>
+            <h3 className="text-xl font-bold text-stone-900">{copy.successTitle}</h3>
             <p className="text-sm text-stone-600">
-              Farely sẽ báo tới <strong className="text-stone-900">{email}</strong>
-              {channel === "telegram" ? ` & Telegram (${telegramId})` : ""} ngay khi tuyến{" "}
-              <strong>{originCode} → {destinationCode}</strong> có giá ≤{" "}
-              <strong>{formatVND(targetPrice)}</strong>.
+              {copy.successNotifyPrefix} <strong className="text-stone-900">{email}</strong>
+              {channel === "telegram" ? ` & Telegram (${telegramId})` : ""} {copy.successRoutePrefix}{" "}
+              <strong>{originCode} → {destinationCode}</strong> {copy.successPricePrefix}{" "}
+              <strong>
+                {targetPriceDisplay.vndFormatted}
+                {targetPriceDisplay.referenceText ? ` (${targetPriceDisplay.referenceText})` : ""}
+              </strong>
+              {copy.successPriceSuffix}
             </p>
           </div>
         ) : (
@@ -208,15 +260,15 @@ export function WatchModal({
             <div>
               <div className="flex items-center gap-2 text-[#0068b8] text-xs font-semibold uppercase tracking-wider mb-1">
                 <Bell className="w-4 h-4" />
-                <span>Cảnh báo đơn giản: Giá dưới ngưỡng bạn đặt</span>
+                <span>{copy.eyebrow}</span>
               </div>
               <h2 id="watch-modal-title" className="text-xl font-bold text-stone-900">
                 {effectiveOriginName} ({originCode}) → {effectiveDestName} ({destinationCode})
               </h2>
               {opportunity?.departDate && (
                 <p className="text-xs text-stone-500 mt-1">
-                  Khung ngày: {opportunity.departDate}{" "}
-                  {opportunity.returnDate ? `— ${opportunity.returnDate}` : "(Một chiều)"}
+                  {copy.dateWindowPrefix} {opportunity.departDate}{" "}
+                  {opportunity.returnDate ? `— ${opportunity.returnDate}` : copy.oneWayBadge}
                 </p>
               )}
             </div>
@@ -226,7 +278,7 @@ export function WatchModal({
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label htmlFor="watch-origin-select" className="block text-xs font-medium text-stone-600 mb-1">
-                    Điểm đi
+                    {copy.originLabel}
                   </label>
                   <select
                     id="watch-origin-select"
@@ -234,16 +286,16 @@ export function WatchModal({
                     onChange={(e) => setOriginCode(e.target.value)}
                     className="w-full py-2 px-3 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-stone-900"
                   >
-                    {WATCH_AIRPORTS.map((a) => (
-                      <option key={a.code} value={a.code}>
-                        {a.code} — {a.name}
+                    {WATCH_AIRPORT_CODES.map((code) => (
+                      <option key={code} value={code}>
+                        {code} — {getAirportName(code)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label htmlFor="watch-dest-select" className="block text-xs font-medium text-stone-600 mb-1">
-                    Điểm đến
+                    {copy.destinationLabel}
                   </label>
                   <select
                     id="watch-dest-select"
@@ -251,9 +303,9 @@ export function WatchModal({
                     onChange={(e) => setDestinationCode(e.target.value)}
                     className="w-full py-2 px-3 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-stone-900"
                   >
-                    {WATCH_AIRPORTS.map((a) => (
-                      <option key={a.code} value={a.code}>
-                        {a.code} — {a.name}
+                    {WATCH_AIRPORT_CODES.map((code) => (
+                      <option key={code} value={code}>
+                        {code} — {getAirportName(code)}
                       </option>
                     ))}
                   </select>
@@ -265,17 +317,18 @@ export function WatchModal({
             <div className="p-4 rounded-xl border border-sky-200 bg-sky-50/50 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="watch-target-number" className="text-xs font-bold text-stone-800">
-                  Báo cho tôi khi giá dưới (₫):
+                  {copy.targetLabel}
                 </label>
-                <span className="text-xs text-stone-500">
-                  Gần nhất: {formatVND(effectiveCurrentPrice)}
+                <span className="text-xs text-stone-500 text-right" data-testid="watch-current-price">
+                  {copy.latestPricePrefix} {currentPriceDisplay.vndFormatted}
+                  {currentPriceDisplay.referenceText ? ` (${currentPriceDisplay.referenceText})` : ""}
                 </span>
               </div>
 
               <div className="flex items-center gap-2">
                 <input
                   id="watch-target-number"
-                  aria-label="Giá dưới (₫)"
+                  aria-label={copy.targetInputAriaLabel}
                   type="number"
                   min={100000}
                   max={200000000}
@@ -286,33 +339,47 @@ export function WatchModal({
                 />
               </div>
 
+              {targetPriceDisplay.referenceText && (
+                <p className="text-[11px] text-stone-600" data-testid="watch-target-reference">
+                  {targetPriceDisplay.referenceText}
+                </p>
+              )}
+
               {/* Quick preset chips */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
-                  { label: "Giảm 5%", factor: 0.95 },
-                  { label: "Giảm 10%", factor: 0.9 },
-                  { label: "Giảm 15%", factor: 0.85 },
+                  { label: copy.discount5, factor: 0.95 },
+                  { label: copy.discount10, factor: 0.9 },
+                  { label: copy.discount15, factor: 0.85 },
                 ].map((preset) => {
                   const val = Math.round((effectiveCurrentPrice * preset.factor) / 10_000) * 10_000;
+                  const presetDisplay = formatCurrencyDisplay(val, activeCurrency);
                   return (
                     <button
-                      key={preset.label}
+                      key={preset.factor}
                       type="button"
                       onClick={() => setTargetPrice(val)}
                       className="px-2.5 py-1 rounded-full bg-white border border-stone-300 hover:border-[#0068b8] text-[11px] font-semibold text-stone-700 cursor-pointer"
                     >
-                      {preset.label} ({formatVND(val)})
+                      {preset.label} ({presetDisplay.vndFormatted}
+                      {presetDisplay.referenceText ? ` · ${presetDisplay.referenceText}` : ""})
                     </button>
                   );
                 })}
               </div>
+
+              {currentPriceDisplay.disclaimer && (
+                <p className="text-[11px] text-stone-500" data-testid="watch-currency-disclaimer">
+                  {currentPriceDisplay.disclaimer}
+                </p>
+              )}
             </div>
 
             {/* Channel selection: Email or Email + Telegram */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <label htmlFor="watch-email" className="block text-xs font-medium text-stone-700">
-                  Nhận thông báo qua
+                  {copy.notifyViaLabel}
                 </label>
                 <div className="inline-flex rounded-lg border border-stone-300 p-0.5 bg-stone-50 text-xs">
                   <button
@@ -322,7 +389,7 @@ export function WatchModal({
                       channel === "email" ? "bg-white text-[#0068b8] shadow-xs" : "text-stone-600"
                     }`}
                   >
-                    Email
+                    {copy.channelEmail}
                   </button>
                   <button
                     type="button"
@@ -331,7 +398,7 @@ export function WatchModal({
                       channel === "telegram" ? "bg-white text-[#0068b8] shadow-xs" : "text-stone-600"
                     }`}
                   >
-                    Email + Telegram
+                    {copy.channelEmailTelegram}
                   </button>
                 </div>
               </div>
@@ -342,7 +409,7 @@ export function WatchModal({
                   id="watch-email"
                   type="email"
                   required
-                  placeholder="traveler@example.com"
+                  placeholder={copy.emailPlaceholder}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full pl-9 pr-4 py-2.5 rounded-lg border border-stone-300 bg-white text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-[#0068b8]"
@@ -354,10 +421,10 @@ export function WatchModal({
                   <Send className="absolute left-3 top-3 w-4 h-4 text-stone-400" />
                   <input
                     id="watch-telegram-id"
-                    aria-label="Telegram Chat ID"
+                    aria-label={copy.telegramAriaLabel}
                     type="text"
                     required
-                    placeholder="Telegram Chat ID (ví dụ: 123456789)"
+                    placeholder={copy.telegramPlaceholder}
                     value={telegramId}
                     onChange={(e) => setTelegramId(e.target.value)}
                     className="w-full pl-9 pr-4 py-2.5 rounded-lg border border-stone-300 bg-white text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-[#0068b8]"
@@ -373,14 +440,14 @@ export function WatchModal({
                 onClick={() => setShowAdvanced(!showAdvanced)}
                 className="flex items-center gap-1.5 text-xs text-stone-600 hover:text-stone-900 transition cursor-pointer"
               >
-                <span>Tùy chọn nâng cao (tần suất, điểm dừng)</span>
+                <span>{copy.advancedToggle}</span>
                 {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
 
               {showAdvanced && (
                 <div className="mt-3 p-3.5 rounded-xl border border-stone-200 bg-stone-50 space-y-3">
                   <div className="space-y-1">
-                    <span className="block text-xs text-stone-600 font-medium">Tần suất gửi tin</span>
+                    <span className="block text-xs text-stone-600 font-medium">{copy.frequencyLabel}</span>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <button
                         type="button"
@@ -391,7 +458,7 @@ export function WatchModal({
                             : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
                         }`}
                       >
-                        Khi có lượt quét khớp
+                        {copy.frequencyInstant}
                       </button>
                       <button
                         type="button"
@@ -402,14 +469,14 @@ export function WatchModal({
                             : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
                         }`}
                       >
-                        Tổng hợp 1 lần/ngày
+                        {copy.frequencyDaily}
                       </button>
                     </div>
                   </div>
 
                   <div className="space-y-1">
                     <label htmlFor="watch-max-stops" className="block text-xs text-stone-600 font-medium">
-                      Số điểm dừng tối đa
+                      {copy.maxStopsLabel}
                     </label>
                     <select
                       id="watch-max-stops"
@@ -417,9 +484,9 @@ export function WatchModal({
                       onChange={(e) => setMaxStops(e.target.value === "" ? undefined : Number(e.target.value))}
                       className="w-full py-2 px-3 rounded-lg border border-stone-300 bg-white text-xs text-stone-900"
                     >
-                      <option value="">Bất kỳ số điểm dừng</option>
-                      <option value="0">Bay thẳng (0 điểm dừng)</option>
-                      <option value="1">Tối đa 1 điểm dừng</option>
+                      <option value="">{copy.maxStopsAny}</option>
+                      <option value="0">{copy.maxStopsDirect}</option>
+                      <option value="1">{copy.maxStopsOne}</option>
                     </select>
                   </div>
                 </div>
@@ -435,14 +502,14 @@ export function WatchModal({
             <div className="pt-2 flex items-center justify-between gap-3 border-t border-stone-100">
               <div className="flex items-center gap-1.5 text-[11px] text-stone-500">
                 <ShieldCheck className="w-3.5 h-3.5 text-stone-400" />
-                <span>Không spam · Hủy đăng ký 1 chạm</span>
+                <span>{copy.noSpamNote}</span>
               </div>
               <button
                 type="submit"
                 disabled={submitting}
                 className="px-5 py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 text-xs font-bold text-white transition shadow-xs cursor-pointer"
               >
-                {submitting ? "Đang lưu..." : "Bắt đầu theo dõi"}
+                {submitting ? copy.submittingButton : copy.submitButton}
               </button>
             </div>
           </form>

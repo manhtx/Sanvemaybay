@@ -869,6 +869,64 @@ export interface LocaleDictionary {
     seatsLeftPrefix: string;
     seatsLeftSuffix: string;
   };
+  watchModal: {
+    closeAriaLabel: string;
+    eyebrow: string;
+    dateWindowPrefix: string;
+    oneWayBadge: string;
+    originLabel: string;
+    destinationLabel: string;
+    targetLabel: string;
+    targetInputAriaLabel: string;
+    latestPricePrefix: string;
+    discount5: string;
+    discount10: string;
+    discount15: string;
+    notifyViaLabel: string;
+    channelEmail: string;
+    channelEmailTelegram: string;
+    emailPlaceholder: string;
+    telegramAriaLabel: string;
+    telegramPlaceholder: string;
+    advancedToggle: string;
+    frequencyLabel: string;
+    frequencyInstant: string;
+    frequencyDaily: string;
+    maxStopsLabel: string;
+    maxStopsAny: string;
+    maxStopsDirect: string;
+    maxStopsOne: string;
+    noSpamNote: string;
+    submittingButton: string;
+    submitButton: string;
+    successTitle: string;
+    successNotifyPrefix: string;
+    successRoutePrefix: string;
+    successPricePrefix: string;
+    successPriceSuffix: string;
+    validationInvalidEmail: string;
+    validationSameAirport: string;
+    validationInvalidTarget: string;
+    validationInvalidTelegram: string;
+    submitErrorFallback: string;
+    submitExceptionFallback: string;
+    airports: {
+      HAN: string;
+      SGN: string;
+      DAD: string;
+      PQC: string;
+      CXR: string;
+      HUI: string;
+      HPH: string;
+      BKK: string;
+      SIN: string;
+      ICN: string;
+      TPE: string;
+      KUL: string;
+      NRT: string;
+      HKG: string;
+    };
+  };
   tripAdvisor: {
     title: string;
     subtitle: string;
@@ -2125,6 +2183,64 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       expiresPrefix: "Deal hết hạn trong",
       seatsLeftPrefix: "Còn",
       seatsLeftSuffix: "ghế",
+    },
+    watchModal: {
+      closeAriaLabel: "Đóng",
+      eyebrow: "Cảnh báo đơn giản: Giá dưới ngưỡng bạn đặt",
+      dateWindowPrefix: "Khung ngày:",
+      oneWayBadge: "(Một chiều)",
+      originLabel: "Điểm đi",
+      destinationLabel: "Điểm đến",
+      targetLabel: "Báo cho tôi khi giá dưới (₫):",
+      targetInputAriaLabel: "Giá dưới (₫)",
+      latestPricePrefix: "Gần nhất:",
+      discount5: "Giảm 5%",
+      discount10: "Giảm 10%",
+      discount15: "Giảm 15%",
+      notifyViaLabel: "Nhận thông báo qua",
+      channelEmail: "Email",
+      channelEmailTelegram: "Email + Telegram",
+      emailPlaceholder: "traveler@example.com",
+      telegramAriaLabel: "Telegram Chat ID",
+      telegramPlaceholder: "Telegram Chat ID (ví dụ: 123456789)",
+      advancedToggle: "Tùy chọn nâng cao (tần suất, điểm dừng)",
+      frequencyLabel: "Tần suất gửi tin",
+      frequencyInstant: "Khi có lượt quét khớp",
+      frequencyDaily: "Tổng hợp 1 lần/ngày",
+      maxStopsLabel: "Số điểm dừng tối đa",
+      maxStopsAny: "Bất kỳ số điểm dừng",
+      maxStopsDirect: "Bay thẳng (0 điểm dừng)",
+      maxStopsOne: "Tối đa 1 điểm dừng",
+      noSpamNote: "Không spam · Hủy đăng ký 1 chạm",
+      submittingButton: "Đang lưu...",
+      submitButton: "Bắt đầu theo dõi",
+      successTitle: "Đã lưu cảnh báo giá",
+      successNotifyPrefix: "Farely sẽ báo tới",
+      successRoutePrefix: "ngay khi tuyến",
+      successPricePrefix: "có giá ≤",
+      successPriceSuffix: ".",
+      validationInvalidEmail: "Vui lòng nhập địa chỉ email hợp lệ.",
+      validationSameAirport: "Điểm đi và điểm đến không được trùng nhau.",
+      validationInvalidTarget: "Vui lòng nhập mức giá mục tiêu hợp lệ (≥ 100.000₫).",
+      validationInvalidTelegram: "Telegram Chat ID phải là dãy chữ số hợp lệ (5–20 chữ số).",
+      submitErrorFallback: "Không thể tạo theo dõi lúc này. Vui lòng thử lại.",
+      submitExceptionFallback: "Đã xảy ra lỗi khi tạo theo dõi.",
+      airports: {
+        HAN: "Hà Nội",
+        SGN: "TP. Hồ Chí Minh",
+        DAD: "Đà Nẵng",
+        PQC: "Phú Quốc",
+        CXR: "Nha Trang",
+        HUI: "Huế",
+        HPH: "Hải Phòng",
+        BKK: "Bangkok",
+        SIN: "Singapore",
+        ICN: "Seoul",
+        TPE: "Đài Bắc",
+        KUL: "Kuala Lumpur",
+        NRT: "Tokyo",
+        HKG: "Hồng Kông",
+      },
     },
     tripAdvisor: {
       title: "Cố Vấn Hành Trình",
@@ -3507,6 +3623,64 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       expiresPrefix: "Deal expires in",
       seatsLeftPrefix: "Only",
       seatsLeftSuffix: "seats left",
+    },
+    watchModal: {
+      closeAriaLabel: "Close",
+      eyebrow: "Simple alert: Price below your threshold",
+      dateWindowPrefix: "Date window:",
+      oneWayBadge: "(One-way)",
+      originLabel: "From",
+      destinationLabel: "To",
+      targetLabel: "Notify me when price is under (₫):",
+      targetInputAriaLabel: "Price under (₫)",
+      latestPricePrefix: "Latest:",
+      discount5: "5% off",
+      discount10: "10% off",
+      discount15: "15% off",
+      notifyViaLabel: "Notify via",
+      channelEmail: "Email",
+      channelEmailTelegram: "Email + Telegram",
+      emailPlaceholder: "traveler@example.com",
+      telegramAriaLabel: "Telegram Chat ID",
+      telegramPlaceholder: "Telegram Chat ID (e.g. 123456789)",
+      advancedToggle: "Advanced options (frequency, stops)",
+      frequencyLabel: "Notification frequency",
+      frequencyInstant: "When a matching scan is found",
+      frequencyDaily: "Daily summary (once/day)",
+      maxStopsLabel: "Maximum stops",
+      maxStopsAny: "Any number of stops",
+      maxStopsDirect: "Nonstop (0 stops)",
+      maxStopsOne: "Up to 1 stop",
+      noSpamNote: "No spam · One-tap unsubscribe",
+      submittingButton: "Saving...",
+      submitButton: "Start watching",
+      successTitle: "Price alert saved",
+      successNotifyPrefix: "Farely will notify",
+      successRoutePrefix: "as soon as",
+      successPricePrefix: "drops to ≤",
+      successPriceSuffix: ".",
+      validationInvalidEmail: "Please enter a valid email address.",
+      validationSameAirport: "Departure and arrival airports must be different.",
+      validationInvalidTarget: "Please enter a valid target price (≥ 100,000₫).",
+      validationInvalidTelegram: "Telegram Chat ID must be a valid numeric ID (5–20 digits).",
+      submitErrorFallback: "Unable to create price alert right now. Please try again.",
+      submitExceptionFallback: "An error occurred while creating the price alert.",
+      airports: {
+        HAN: "Hanoi",
+        SGN: "Ho Chi Minh City",
+        DAD: "Da Nang",
+        PQC: "Phu Quoc",
+        CXR: "Nha Trang",
+        HUI: "Hue",
+        HPH: "Hai Phong",
+        BKK: "Bangkok",
+        SIN: "Singapore",
+        ICN: "Seoul",
+        TPE: "Taipei",
+        KUL: "Kuala Lumpur",
+        NRT: "Tokyo",
+        HKG: "Hong Kong",
+      },
     },
     tripAdvisor: {
       title: "Trip Advisor",
