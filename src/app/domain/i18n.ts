@@ -613,6 +613,161 @@ export interface LocaleDictionary {
       privacyLink: string;
     };
   };
+  dealDetail: {
+    notFoundTitle: string;
+    backToDeals: string;
+    flightPrefix: string;
+    toConnector: string;
+    shareAction: string;
+    saveAction: string;
+    savedAction: string;
+    directFlight: string;
+    stopsSuffix: string;
+    roundTripAdult: string;
+    oneWayAdult: string;
+    calendar90d: string;
+    heroFlightAltSuffix: string;
+    heroDirectBadge: string;
+    heroStopsSuffix: string;
+    operatedBy: string;
+    cabinEconomy: string;
+    roundTrip: string;
+    oneWay: string;
+    cheaperAltTitle: string;
+    cheaperAltLowerPrefix: string;
+    cheaperAltCta: string;
+    amenitiesTitle: string;
+    carryOn7kg: string;
+    durationPrefix: string;
+    instantConfirm: string;
+    itineraryTitle: string;
+    sameDayArrival: string;
+    matchedPromosTitle: string;
+    matchedPromosSubtitle: string;
+    estimatedSavingPrefix: string;
+    validUntilPrefix: string;
+    minFarePrefix: string;
+    sourcePrefix: string;
+    userPromoTitle: string;
+    userPromoBadgeSuffix: string;
+    userPromoSubtitle: string;
+    userPromoReset: string;
+    userPromoLabelField: string;
+    userPromoLabelPlaceholder: string;
+    userPromoKindField: string;
+    userPromoKindFixed: string;
+    userPromoKindPercent: string;
+    userPromoAmountPercentField: string;
+    userPromoAmountFixedField: string;
+    userPromoAmountPercentPlaceholder: string;
+    userPromoAmountFixedPlaceholder: string;
+    userPromoCapField: string;
+    userPromoCapPlaceholder: string;
+    userPromoMinFareField: string;
+    userPromoObservedFareLabel: string;
+    userPromoSavingLabel: string;
+    userPromoAdjustedTotalLabel: string;
+    budgetTitlePrefix: string;
+    nightsLabel: string;
+    daysLabel: string;
+    budgetSubtitlePrefix: string;
+    budgetReset: string;
+    observedFlightTitle: string;
+    observedFlightBadge: string;
+    observedFlightNotePrefix: string;
+    observedFlightNoteTravelers: string;
+    observedFlightNoteSuffix: string;
+    unknownLabel: string;
+    nightsInputLabel: string;
+    decreaseNightsAria: string;
+    increaseNightsAria: string;
+    travelersInputLabel: string;
+    decreaseTravelersAria: string;
+    increaseTravelersAria: string;
+    accommodationField: string;
+    mealsTransportField: string;
+    visaFeeField: string;
+    insuranceField: string;
+    assumptionPlaceholder: string;
+    contingencyField: string;
+    epistemicBadges: {
+      OBSERVED_FLIGHT: string;
+      USER_ADJUSTED: string;
+      UNKNOWN: string;
+      ASSUMED_REFERENCE: string;
+    };
+    summaryFlightLabel: string;
+    summaryDestinationPrefix: string;
+    summaryTotalPrefix: string;
+    insufficientData: string;
+    hotelTitlePrefix: string;
+    roomsLabel: string;
+    hotelSubtitlePrefix: string;
+    hotelEpistemicBadgeText: string;
+    hotelSeasons: {
+      flight_date: string;
+      low: string;
+      shoulder: string;
+      peak: string;
+    };
+    hotelBalancedBadge: string;
+    hotelPerNightSuffix: string;
+    hotelTransitSingleNightPrefix: string;
+    hotelTotalPrefix: string;
+    hotelTransitTitle: string;
+    transitStatuses: {
+      RECOMMENDED: string;
+      CHECK_LAYOVER: string;
+      NOT_NEEDED: string;
+    };
+    hotelTransitCostPrefix: string;
+    visaTitle: string;
+    visaDestinationPrefix: string;
+    visaStatuses: {
+      DOMESTIC: string;
+      VISA_EXEMPT: string;
+      EVISA_OR_CONDITIONAL: string;
+      VISA_REQUIRED: string;
+      UNKNOWN: string;
+    };
+    visaFeeSuffix: string;
+    visaConnectionPrompt: string;
+    connectionTypes: {
+      DIRECT: string;
+      PROTECTED_LAYOVER: string;
+      SELF_TRANSFER: string;
+      SEPARATE_TICKET: string;
+    };
+    transitWarningSelfTransfer: string;
+    transitWarningLayover: string;
+    transitChecklistHeading: string;
+    priceHistoryTitle: string;
+    priceHistorySubtitle: string;
+    priceHistoryEmpty: string;
+    perPassenger: string;
+    discountPrefix: string;
+    routeLabel: string;
+    departDateLabel: string;
+    affiliateBadge: string;
+    ctaAffiliate: string;
+    ctaGoogleFlights: string;
+    disclosureAffiliate: string;
+    disclosureNonAffiliate: string;
+    baseFareLabel: string;
+    taxesFeesLabel: string;
+    includedLabel: string;
+    estimatedSavingLabel: string;
+    totalPaymentLabel: string;
+    referenceSuffix: string;
+    watchButton: string;
+    evidenceHeading: string;
+    evidencePrinciple: string;
+    mobileDiscountPrefix: string;
+    mobileObservedFare: string;
+    mobileWatchAria: string;
+    mobileCtaAffiliate: string;
+    mobileCtaDefault: string;
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -1256,6 +1411,171 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         privacyLink: "Xem chính sách quyền riêng tư",
       },
     },
+    dealDetail: {
+      notFoundTitle: "Không tìm thấy cơ hội này",
+      backToDeals: "Quay lại danh sách cơ hội",
+      flightPrefix: "Chuyến bay",
+      toConnector: "đến",
+      shareAction: "Chia sẻ",
+      saveAction: "Lưu",
+      savedAction: "Đã lưu",
+      directFlight: "Bay thẳng",
+      stopsSuffix: "điểm dừng",
+      roundTripAdult: "Khứ hồi · 1 người lớn",
+      oneWayAdult: "Một chiều · 1 người lớn",
+      calendar90d: "Lịch giá 90 ngày",
+      heroFlightAltSuffix: "Chuyến bay",
+      heroDirectBadge: "Chuyến bay thẳng",
+      heroStopsSuffix: "chặng dừng",
+      operatedBy: "Khai thác bởi",
+      cabinEconomy: "Hạng vé Phổ thông (Economy)",
+      roundTrip: "Khứ hồi",
+      oneWay: "Một chiều",
+      cheaperAltTitle: "Lựa chọn vé rẻ hơn cho hành trình này",
+      cheaperAltLowerPrefix: "Thấp hơn",
+      cheaperAltCta: "Xem ngay",
+      amenitiesTitle: "Tiện ích chuyến bay",
+      carryOn7kg: "Hành lý xách tay 7kg",
+      durationPrefix: "Thời gian",
+      instantConfirm: "Xác nhận vé tức thì",
+      itineraryTitle: "Lịch trình chi tiết",
+      sameDayArrival: "Hạ cánh cùng ngày",
+      matchedPromosTitle: "Ưu đãi áp dụng",
+      matchedPromosSubtitle:
+        "Chỉ hiển thị ưu đãi còn hiệu lực, có nguồn xác thực và đáp ứng điều kiện giá vé tối thiểu.",
+      estimatedSavingPrefix: "Tiết kiệm ước tính",
+      validUntilPrefix: "Hiệu lực đến",
+      minFarePrefix: "Giá vé tối thiểu",
+      sourcePrefix: "Nguồn:",
+      userPromoTitle: "Áp dụng ưu đãi thẻ ngân hàng / mã giảm giá của bạn",
+      userPromoBadgeSuffix: "Bạn tự nhập",
+      userPromoSubtitle:
+        "Thử quy tắc giảm cố định (VND) hoặc giảm theo % có trần và giá vé tối thiểu mà không thay đổi giá vé quan sát.",
+      userPromoReset: "Xóa ưu đãi",
+      userPromoLabelField: "Tên thẻ / mã hãng",
+      userPromoLabelPlaceholder: "VD: Thẻ VIB / Voucher",
+      userPromoKindField: "Hình thức giảm",
+      userPromoKindFixed: "Giảm cố định (VND)",
+      userPromoKindPercent: "Giảm theo % (có trần)",
+      userPromoAmountPercentField: "Mức giảm (%)",
+      userPromoAmountFixedField: "Số tiền giảm (VND)",
+      userPromoAmountPercentPlaceholder: "VD: 15",
+      userPromoAmountFixedPlaceholder: "VD: 300000",
+      userPromoCapField: "Giảm tối đa (VND)",
+      userPromoCapPlaceholder: "Không giới hạn",
+      userPromoMinFareField: "Giá vé tối thiểu (VND)",
+      userPromoObservedFareLabel: "Giá vé quan sát gốc (giữ nguyên)",
+      userPromoSavingLabel: "Giảm ước tính từ ưu đãi bạn nhập",
+      userPromoAdjustedTotalLabel: "Tổng chi phí thật sau ưu đãi tự nhập",
+      budgetTitlePrefix: "Dự toán tổng ngân sách chuyến đi",
+      nightsLabel: "đêm",
+      daysLabel: "ngày",
+      budgetSubtitlePrefix:
+        "Tách bạch giá vé máy bay quan sát và giả định chi phí tại",
+      budgetReset: "Khôi phục tham chiếu",
+      observedFlightTitle: "Giá vé máy bay quan sát",
+      observedFlightBadge: "Quan sát thực tế",
+      observedFlightNotePrefix: "Dữ liệu vé của chặng",
+      observedFlightNoteTravelers: "khách",
+      observedFlightNoteSuffix: "không bị thay đổi bởi giả định điểm đến.",
+      unknownLabel: "Chưa rõ",
+      nightsInputLabel: "Số đêm lưu trú (N đêm)",
+      decreaseNightsAria: "Giảm số đêm",
+      increaseNightsAria: "Tăng số đêm",
+      travelersInputLabel: "Số hành khách",
+      decreaseTravelersAria: "Giảm số khách",
+      increaseTravelersAria: "Tăng số khách",
+      accommodationField: "Lưu trú / đêm (VND)",
+      mealsTransportField: "Ăn uống & đi lại / ngày (VND)",
+      visaFeeField: "Visa / nhập cảnh / khách (VND)",
+      insuranceField: "Bảo hiểm / khách (VND)",
+      assumptionPlaceholder: "Chưa rõ — tự nhập",
+      contingencyField: "Dự phòng phát sinh (%)",
+      epistemicBadges: {
+        OBSERVED_FLIGHT: "Quan sát thực tế",
+        USER_ADJUSTED: "Bạn tự chỉnh",
+        UNKNOWN: "Chưa rõ",
+        ASSUMED_REFERENCE: "Giả định tham chiếu",
+      },
+      summaryFlightLabel: "Vé máy bay quan sát",
+      summaryDestinationPrefix: "Chi phí giả định tại điểm đến",
+      summaryTotalPrefix: "Tổng ngân sách ước tính",
+      insufficientData: "Chưa đủ dữ liệu",
+      hotelTitlePrefix: "Ước tính lưu trú theo hạng phòng",
+      roomsLabel: "phòng",
+      hotelSubtitlePrefix: "Tham chiếu tại",
+      hotelEpistemicBadgeText: "Giả định tham chiếu · Không phải giá trực tiếp",
+      hotelSeasons: {
+        flight_date: "Theo ngày bay",
+        low: "Thấp điểm",
+        shoulder: "Trung bình",
+        peak: "Cao điểm",
+      },
+      hotelBalancedBadge: "Mức cân bằng",
+      hotelPerNightSuffix: "/ đêm",
+      hotelTransitSingleNightPrefix: "1 đêm quá cảnh:",
+      hotelTotalPrefix: "Tổng",
+      hotelTransitTitle: "Hướng dẫn khách sạn quá cảnh qua đêm",
+      transitStatuses: {
+        RECOMMENDED: "Nên dự trù khách sạn quá cảnh",
+        CHECK_LAYOVER: "Kiểm tra giờ quá cảnh",
+        NOT_NEEDED: "Không cần khách sạn quá cảnh",
+      },
+      hotelTransitCostPrefix: "Chi phí 1 đêm quá cảnh tham chiếu:",
+      visaTitle: "Quy định visa & nối chuyến (Hộ chiếu Việt Nam)",
+      visaDestinationPrefix: "Điểm đến:",
+      visaStatuses: {
+        DOMESTIC: "Nội địa",
+        VISA_EXEMPT: "Miễn thị thực",
+        EVISA_OR_CONDITIONAL: "E-visa / Có điều kiện",
+        VISA_REQUIRED: "Cần xin visa",
+        UNKNOWN: "Chưa rõ",
+      },
+      visaFeeSuffix: "lệ phí",
+      visaConnectionPrompt:
+        "Kiểm tra rủi ro visa quá cảnh theo hình thức nối chuyến:",
+      connectionTypes: {
+        DIRECT: "Bay thẳng",
+        PROTECTED_LAYOVER: "Nối chuyến cùng vé",
+        SELF_TRANSFER: "Tự nối chuyến",
+        SEPARATE_TICKET: "Tách vé",
+      },
+      transitWarningSelfTransfer:
+        "Cảnh báo visa quá cảnh cho hành trình tự nối chuyến / tách vé",
+      transitWarningLayover: "Lưu ý visa quá cảnh cho chặng dừng",
+      transitChecklistHeading: "Cần kiểm tra trước khi đặt:",
+      priceHistoryTitle: "Lịch sử biến động giá",
+      priceHistorySubtitle:
+        "So sánh mức giá quan sát hiện tại với đường trung vị 30 ngày gần nhất của thị trường.",
+      priceHistoryEmpty:
+        "Chưa ghi nhận đủ chu kỳ mẫu độc lập cho chặng bay này.",
+      perPassenger: "/ khách",
+      discountPrefix: "Giảm",
+      routeLabel: "Hành trình",
+      departDateLabel: "Ngày bay",
+      affiliateBadge: "Liên kết đối tác",
+      ctaAffiliate: "Kiểm tra & đặt vé đối tác",
+      ctaGoogleFlights: "Kiểm tra giá trên Google Flights",
+      disclosureAffiliate:
+        "Liên kết đối tác: Farely có thể nhận hoa hồng từ đối tác khi bạn hoàn tất đặt vé, không làm tăng giá vé của bạn.",
+      disclosureNonAffiliate:
+        "Bạn sẽ không bị trừ tiền trên trang này. Farely chuyển hướng bạn tới trang đối chiếu giá đã kiểm chứng.",
+      baseFareLabel: "Giá vé cơ sở",
+      taxesFeesLabel: "Thuế & phụ phí sân bay",
+      includedLabel: "Đã bao gồm",
+      estimatedSavingLabel: "Tiết kiệm ước tính",
+      totalPaymentLabel: "Tổng thanh toán",
+      referenceSuffix: "(tham chiếu)",
+      watchButton: "Theo dõi khi giá giảm thêm",
+      evidenceHeading: "Căn cứ đánh dấu cơ hội",
+      evidencePrinciple:
+        'Nguyên tắc Farely: Giá vé máy bay biến động theo từng đợt mở bán của hãng hàng không. Bấm "Kiểm tra giá hiện tại" để xác minh tình trạng chỗ và giá thực tế trực tiếp với đơn vị bán trước khi tiến hành thanh toán.',
+      mobileDiscountPrefix: "Tiết kiệm",
+      mobileObservedFare: "Giá quan sát",
+      mobileWatchAria: "Theo dõi biến động giá",
+      mobileCtaAffiliate: "Kiểm tra giá chuyến này",
+      mobileCtaDefault: "Kiểm tra giá",
+    },
   },
   en: {
     nav: {
@@ -1896,6 +2216,171 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         supportPeriod: ".",
         privacyLink: "View Privacy Policy",
       },
+    },
+    dealDetail: {
+      notFoundTitle: "Deal not found",
+      backToDeals: "Back to deals",
+      flightPrefix: "Flight",
+      toConnector: "to",
+      shareAction: "Share",
+      saveAction: "Save",
+      savedAction: "Saved",
+      directFlight: "Direct",
+      stopsSuffix: "stop(s)",
+      roundTripAdult: "Round-trip · 1 adult",
+      oneWayAdult: "One-way · 1 adult",
+      calendar90d: "90-day fare calendar",
+      heroFlightAltSuffix: "Flight",
+      heroDirectBadge: "Direct flight",
+      heroStopsSuffix: "stop(s)",
+      operatedBy: "Operated by",
+      cabinEconomy: "Economy class",
+      roundTrip: "Round-trip",
+      oneWay: "One-way",
+      cheaperAltTitle: "Cheaper option for this route",
+      cheaperAltLowerPrefix: "Lower by",
+      cheaperAltCta: "View deal",
+      amenitiesTitle: "Flight amenities",
+      carryOn7kg: "7kg carry-on baggage",
+      durationPrefix: "Duration",
+      instantConfirm: "Instant ticket confirmation",
+      itineraryTitle: "Itinerary details",
+      sameDayArrival: "Same-day arrival",
+      matchedPromosTitle: "Applicable promotions",
+      matchedPromosSubtitle:
+        "Only active, source-cited offers meeting the minimum fare condition are shown.",
+      estimatedSavingPrefix: "Estimated saving",
+      validUntilPrefix: "Valid until",
+      minFarePrefix: "Minimum fare",
+      sourcePrefix: "Source:",
+      userPromoTitle: "Apply your bank card or promo code",
+      userPromoBadgeSuffix: "User-entered",
+      userPromoSubtitle:
+        "Test a fixed VND or capped percentage rule with a minimum fare without altering the observed fare.",
+      userPromoReset: "Clear promo",
+      userPromoLabelField: "Card / promo label",
+      userPromoLabelPlaceholder: "e.g. VIB Card / Voucher",
+      userPromoKindField: "Discount type",
+      userPromoKindFixed: "Fixed amount (VND)",
+      userPromoKindPercent: "Percentage (with cap)",
+      userPromoAmountPercentField: "Discount (%)",
+      userPromoAmountFixedField: "Discount amount (VND)",
+      userPromoAmountPercentPlaceholder: "e.g. 15",
+      userPromoAmountFixedPlaceholder: "e.g. 300000",
+      userPromoCapField: "Max discount (VND)",
+      userPromoCapPlaceholder: "No cap",
+      userPromoMinFareField: "Minimum fare (VND)",
+      userPromoObservedFareLabel: "Observed base fare (unchanged)",
+      userPromoSavingLabel: "Estimated user-promo saving",
+      userPromoAdjustedTotalLabel: "Adjusted true cost after user promo",
+      budgetTitlePrefix: "Total trip budget estimator",
+      nightsLabel: "nights",
+      daysLabel: "days",
+      budgetSubtitlePrefix:
+        "Separates observed flight fare from destination cost assumptions in",
+      budgetReset: "Reset to reference",
+      observedFlightTitle: "Observed flight fare",
+      observedFlightBadge: "Observed fact",
+      observedFlightNotePrefix: "Fare data for route",
+      observedFlightNoteTravelers: "traveler(s)",
+      observedFlightNoteSuffix: "unchanged by destination assumptions.",
+      unknownLabel: "Unknown",
+      nightsInputLabel: "Length of stay (nights)",
+      decreaseNightsAria: "Decrease nights",
+      increaseNightsAria: "Increase nights",
+      travelersInputLabel: "Travelers",
+      decreaseTravelersAria: "Decrease travelers",
+      increaseTravelersAria: "Increase travelers",
+      accommodationField: "Accommodation / night (VND)",
+      mealsTransportField: "Meals & local transport / day (VND)",
+      visaFeeField: "Visa / entry fee / traveler (VND)",
+      insuranceField: "Travel insurance / traveler (VND)",
+      assumptionPlaceholder: "Unknown — enter estimate",
+      contingencyField: "Contingency buffer (%)",
+      epistemicBadges: {
+        OBSERVED_FLIGHT: "Observed flight",
+        USER_ADJUSTED: "User-adjusted",
+        UNKNOWN: "Unknown",
+        ASSUMED_REFERENCE: "Assumed reference",
+      },
+      summaryFlightLabel: "Observed flight fare",
+      summaryDestinationPrefix: "Assumed destination costs",
+      summaryTotalPrefix: "Estimated total trip budget",
+      insufficientData: "Insufficient data",
+      hotelTitlePrefix: "Stay estimate by room tier",
+      roomsLabel: "room(s)",
+      hotelSubtitlePrefix: "Reference for",
+      hotelEpistemicBadgeText: "Assumed reference · Non-live",
+      hotelSeasons: {
+        flight_date: "By flight date",
+        low: "Low season",
+        shoulder: "Shoulder",
+        peak: "Peak",
+      },
+      hotelBalancedBadge: "Balanced",
+      hotelPerNightSuffix: "/ night",
+      hotelTransitSingleNightPrefix: "1 transit night:",
+      hotelTotalPrefix: "Total",
+      hotelTransitTitle: "Overnight-transit hotel guidance",
+      transitStatuses: {
+        RECOMMENDED: "Transit hotel recommended",
+        CHECK_LAYOVER: "Check layover hours",
+        NOT_NEEDED: "Transit hotel not needed",
+      },
+      hotelTransitCostPrefix: "Reference 1-night transit cost:",
+      visaTitle: "Visa & transit rules (Vietnamese passport)",
+      visaDestinationPrefix: "Destination:",
+      visaStatuses: {
+        DOMESTIC: "Domestic",
+        VISA_EXEMPT: "Visa-exempt",
+        EVISA_OR_CONDITIONAL: "E-visa / Conditional",
+        VISA_REQUIRED: "Visa required",
+        UNKNOWN: "Unknown",
+      },
+      visaFeeSuffix: "fee",
+      visaConnectionPrompt:
+        "Check transit-visa risk by connection type:",
+      connectionTypes: {
+        DIRECT: "Direct",
+        PROTECTED_LAYOVER: "Protected layover",
+        SELF_TRANSFER: "Self-transfer",
+        SEPARATE_TICKET: "Separate ticket",
+      },
+      transitWarningSelfTransfer:
+        "Transit-visa warning for self-transfer / separate-ticket itinerary",
+      transitWarningLayover: "Transit-visa note for layover",
+      transitChecklistHeading: "Check before booking:",
+      priceHistoryTitle: "Price history",
+      priceHistorySubtitle:
+        "Compares the current observed fare against the market's recent 30-day median.",
+      priceHistoryEmpty:
+        "Not enough independent sample cycles recorded for this route yet.",
+      perPassenger: "/ passenger",
+      discountPrefix: "Save",
+      routeLabel: "Route",
+      departDateLabel: "Departure",
+      affiliateBadge: "Partner link",
+      ctaAffiliate: "Check & book with partner",
+      ctaGoogleFlights: "Check price on Google Flights",
+      disclosureAffiliate:
+        "Partner link: Farely may earn a commission from the partner when you complete a booking, at no extra cost to you.",
+      disclosureNonAffiliate:
+        "You will not be charged on this page. Farely redirects you to a verified fare comparison page.",
+      baseFareLabel: "Base fare",
+      taxesFeesLabel: "Taxes & airport fees",
+      includedLabel: "Included",
+      estimatedSavingLabel: "Estimated saving",
+      totalPaymentLabel: "Total price",
+      referenceSuffix: "(reference)",
+      watchButton: "Watch for further price drops",
+      evidenceHeading: "Deal qualification evidence",
+      evidencePrinciple:
+        'Farely principle: Airfares fluctuate by airline inventory bucket. Click "Check current price" to verify live seat availability and final price directly with the seller before paying.',
+      mobileDiscountPrefix: "Save",
+      mobileObservedFare: "Observed fare",
+      mobileWatchAria: "Watch price changes",
+      mobileCtaAffiliate: "Check this flight",
+      mobileCtaDefault: "Check price",
     },
   },
 };

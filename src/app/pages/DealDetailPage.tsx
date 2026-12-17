@@ -23,7 +23,7 @@ import {
   Moon,
   Tag,
 } from "lucide-react";
-import { getDealById, getPriceHistory, getObservedFares, getFareObservations, formatFreshnessAgeVi } from "../data/api";
+import { getDealById, getPriceHistory, getObservedFares, getFareObservations } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
 import { getDestinationVisual, getDestinationWebpPath } from "../data/destinations";
 import { getConfidenceBadgeInfo } from "../components/DealCard";
@@ -68,76 +68,121 @@ import {
 } from "../domain/hotelIntelligence";
 import { convertFromVnd, REFERENCE_RATE_DISCLAIMER, type SupportedCurrency } from "../domain/currency";
 import { getPreferredCurrency, getUserPreferences, subscribeCurrencyChange } from "../lib/preferences";
+import {
+  formatFreshnessLabel,
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+  type LocaleDictionary,
+} from "../domain/i18n";
 
-function getVisaStatusBadge(status: VisaEntryStatus): { label: string; className: string } {
+type DealDetailCopy = LocaleDictionary["dealDetail"];
+
+function useLocale(controlledLocale?: Locale): Locale {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+  return controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+}
+
+function resolveFreshnessMinutes(freshnessMinutes: unknown, observedAt?: unknown): number {
+  const minutes = Number(freshnessMinutes);
+  if (Number.isFinite(minutes) && minutes >= 0) {
+    return minutes;
+  }
+  const parsed = Date.parse(String(observedAt ?? ""));
+  return Number.isFinite(parsed) ? Math.max(0, Math.round((Date.now() - parsed) / 60_000)) : Number.NaN;
+}
+
+function getVisaStatusBadge(
+  status: VisaEntryStatus,
+  dd: DealDetailCopy,
+): { label: string; className: string } {
   switch (status) {
     case "DOMESTIC":
     case "VISA_EXEMPT":
       return {
-        label: status === "DOMESTIC" ? "Nội địa" : "Miễn thị thực",
+        label: status === "DOMESTIC" ? dd.visaStatuses.DOMESTIC : dd.visaStatuses.VISA_EXEMPT,
         className: "bg-emerald-50 text-emerald-700 border-emerald-200",
       };
     case "EVISA_OR_CONDITIONAL":
       return {
-        label: "E-visa / Có điều kiện",
+        label: dd.visaStatuses.EVISA_OR_CONDITIONAL,
         className: "bg-sky-50 text-[#0068b8] border-sky-200",
       };
     case "VISA_REQUIRED":
       return {
-        label: "Cần xin visa",
+        label: dd.visaStatuses.VISA_REQUIRED,
         className: "bg-amber-50 text-amber-800 border-amber-200",
       };
     case "UNKNOWN":
     default:
       return {
-        label: "Chưa rõ",
+        label: dd.visaStatuses.UNKNOWN,
         className: "bg-stone-100 text-stone-700 border-stone-200",
       };
   }
 }
 
-function getBudgetEpistemicBadge(epistemic: TripBudgetEpistemic): { label: string; className: string } {
+function getBudgetEpistemicBadge(
+  epistemic: TripBudgetEpistemic,
+  dd: DealDetailCopy,
+): { label: string; className: string } {
   switch (epistemic) {
     case "OBSERVED_FLIGHT":
       return {
-        label: "Quan sát thực tế",
+        label: dd.epistemicBadges.OBSERVED_FLIGHT,
         className: "bg-sky-50 text-[#0068b8] border-sky-200",
       };
     case "USER_ADJUSTED":
       return {
-        label: "Bạn tự chỉnh",
+        label: dd.epistemicBadges.USER_ADJUSTED,
         className: "bg-emerald-50 text-emerald-700 border-emerald-200",
       };
     case "UNKNOWN":
       return {
-        label: "Chưa rõ",
+        label: dd.epistemicBadges.UNKNOWN,
         className: "bg-amber-50 text-amber-800 border-amber-200",
       };
     case "ASSUMED_REFERENCE":
     default:
       return {
-        label: "Giả định tham chiếu",
+        label: dd.epistemicBadges.ASSUMED_REFERENCE,
         className: "bg-stone-100 text-stone-700 border-stone-200",
       };
   }
 }
 
-function getTransitHotelBadge(status: TransitHotelStatus): { label: string; className: string } {
+function getTransitHotelBadge(
+  status: TransitHotelStatus,
+  dd: DealDetailCopy,
+): { label: string; className: string } {
   switch (status) {
     case "RECOMMENDED":
       return {
-        label: "Nên dự trù khách sạn quá cảnh",
+        label: dd.transitStatuses.RECOMMENDED,
         className: "bg-amber-50 text-amber-800 border-amber-200",
       };
     case "CHECK_LAYOVER":
       return {
-        label: "Kiểm tra giờ quá cảnh",
+        label: dd.transitStatuses.CHECK_LAYOVER,
         className: "bg-sky-50 text-[#0068b8] border-sky-200",
       };
     case "NOT_NEEDED":
     default:
       return {
-        label: "Không cần khách sạn quá cảnh",
+        label: dd.transitStatuses.NOT_NEEDED,
         className: "bg-emerald-50 text-emerald-700 border-emerald-200",
       };
   }
@@ -150,6 +195,7 @@ const PriceHistoryChart = React.lazy(async () => ({
 export interface DealDetailPageProps {
   initialDeal?: Deal | null;
   initialUserPromotion?: Partial<UserPromotionInput>;
+  locale?: Locale;
 }
 
 function createInitialUserPromoDraft(
@@ -174,12 +220,17 @@ function createInitialUserPromoDraft(
 }
 
 export function DealDetailPage({
-  initialDeal = null,
+  initialDeal,
   initialUserPromotion,
+  locale: controlledLocale,
 }: DealDetailPageProps) {
+  const activeLocale = useLocale(controlledLocale);
+  const dict = getDictionary(activeLocale);
+  const dd = dict.dealDetail;
+  const dateLocale = activeLocale === "en" ? "en-US" : "vi-VN";
   const { id } = useParams();
-  const [deal, setDeal] = useState<Deal | null>(initialDeal);
-  const [loading, setLoading] = useState(!initialDeal);
+  const [deal, setDeal] = useState<Deal | null>(() => initialDeal ?? null);
+  const [loading, setLoading] = useState(() => initialDeal === undefined);
   const [bookmarked, setBookmarked] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
   const [priceHistory, setPriceHistory] = useState<Awaited<ReturnType<typeof getPriceHistory>>>([]);
@@ -288,7 +339,10 @@ export function DealDetailPage({
 
   useEffect(() => {
     async function loadDeal() {
-      if (!id) return;
+      if (!id) {
+        setLoading(false);
+        return;
+      }
       const data = await getDealById(id);
       if (data) {
         setDeal(data);
@@ -392,9 +446,9 @@ export function DealDetailPage({
   if (!deal) {
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4 pt-20">
-        <h2 className="text-xl font-bold text-[#222222] mb-4">Không tìm thấy cơ hội này</h2>
+        <h2 className="text-xl font-bold text-[#222222] mb-4">{dd.notFoundTitle}</h2>
         <Link to="/deals" className="text-[#0084e6] flex items-center gap-2 hover:underline font-semibold text-sm">
-          <ChevronLeft className="w-4 h-4" /> Quay lại danh sách cơ hội
+          <ChevronLeft className="w-4 h-4" /> {dd.backToDeals}
         </Link>
       </div>
     );
@@ -464,14 +518,14 @@ export function DealDetailPage({
     rawCohortObservations
   );
 
-  const formattedDepartTime = new Date(deal.departDate).toLocaleDateString("vi-VN", {
+  const formattedDepartTime = new Date(deal.departDate).toLocaleDateString(dateLocale, {
     weekday: "long",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
   });
   const formattedReturnTime = deal.returnDate
-    ? new Date(deal.returnDate).toLocaleDateString("vi-VN", {
+    ? new Date(deal.returnDate).toLocaleDateString(dateLocale, {
         weekday: "long",
         day: "2-digit",
         month: "2-digit",
@@ -479,8 +533,11 @@ export function DealDetailPage({
       })
     : null;
 
-  const confBadge = getConfidenceBadgeInfo(deal.confidence);
-  const freshnessText = formatFreshnessAgeVi(deal.freshnessMinutes, deal.observedAt);
+  const confBadge = getConfidenceBadgeInfo(deal.confidence, activeLocale);
+  const freshnessText = formatFreshnessLabel(
+    resolveFreshnessMinutes(deal.freshnessMinutes, deal.observedAt),
+    activeLocale,
+  );
   const matchedPromotions = matchPromotions(deal, PROMOTION_CATALOG);
   const visual = getDestinationVisual(deal.toCode, deal.to, deal.country);
   const heroWebp =
@@ -500,7 +557,7 @@ export function DealDetailPage({
                 {deal.fromCode} <span className="text-[#0084e6] font-light">→</span> {deal.toCode}
               </h1>
               <p className="text-sm text-[#6a6a6a] mt-0.5">
-                Chuyến bay {deal.from} ({deal.fromCode}) đến {deal.to} ({deal.toCode}) · {deal.country}
+                {dd.flightPrefix} {deal.from} ({deal.fromCode}) {dd.toConnector} {deal.to} ({deal.toCode}) · {deal.country}
               </p>
             </div>
 
@@ -512,7 +569,7 @@ export function DealDetailPage({
                 className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold text-[#222222] hover:bg-[#f7f7f7] underline"
               >
                 <Share2 className="w-4 h-4" />
-                <span>Chia sẻ</span>
+                <span>{dd.shareAction}</span>
               </button>
 
               <button
@@ -527,7 +584,7 @@ export function DealDetailPage({
                 className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold text-[#222222] hover:bg-[#f7f7f7] underline"
               >
                 <Heart className={`w-4 h-4 ${bookmarked ? "fill-[#0084e6] text-[#0084e6]" : "text-[#222222]"}`} />
-                <span>{bookmarked ? "Đã lưu" : "Lưu"}</span>
+                <span>{bookmarked ? dd.savedAction : dd.saveAction}</span>
               </button>
             </div>
           </div>
@@ -541,9 +598,9 @@ export function DealDetailPage({
             <span>·</span>
             <span className="text-[#222222] font-semibold">{deal.airline}</span>
             <span>·</span>
-            <span>{deal.stops === 0 ? "Bay thẳng" : `${deal.stops} điểm dừng`}</span>
+            <span>{deal.stops === 0 ? dd.directFlight : `${deal.stops} ${dd.stopsSuffix}`}</span>
             <span>·</span>
-            <span>{deal.returnDate ? "Khứ hồi · 1 người lớn" : "Một chiều · 1 người lớn"}</span>
+            <span>{deal.returnDate ? dd.roundTripAdult : dd.oneWayAdult}</span>
             <span>·</span>
             <span className="text-[#0068b8] font-medium flex items-center gap-1">
               <Clock className="w-4 h-4" />
@@ -555,7 +612,7 @@ export function DealDetailPage({
               className="text-[#0068b8] font-semibold hover:underline inline-flex items-center gap-1"
             >
               <Calendar className="w-3.5 h-3.5" />
-              <span>Lịch giá 90 ngày</span>
+              <span>{dd.calendar90d}</span>
             </Link>
           </div>
         </div>
@@ -565,7 +622,7 @@ export function DealDetailPage({
           {heroWebp ? (
             <img
               src={heroWebp}
-              alt={`${visual.city} (${deal.toCode}) - Chuyến bay`}
+              alt={`${visual.city} (${deal.toCode}) - ${dd.heroFlightAltSuffix}`}
               className="w-full h-full object-cover"
             />
           ) : (
@@ -587,7 +644,7 @@ export function DealDetailPage({
           <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent flex items-end p-6">
             <div className="text-white">
               <span className="px-3 py-1 rounded-full bg-[#0068b8] text-xs font-bold shadow-xs">
-                {deal.stops === 0 ? "Chuyến bay thẳng" : `${deal.stops} chặng dừng`}
+                {deal.stops === 0 ? dd.heroDirectBadge : `${deal.stops} ${dd.heroStopsSuffix}`}
               </span>
               <p className="text-sm font-medium mt-1 text-white/90">
                 {deal.from} ({deal.fromCode}) → {deal.to} ({deal.toCode}) · {deal.duration}
@@ -607,10 +664,10 @@ export function DealDetailPage({
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xl font-bold text-[#222222]">
-                    Khai thác bởi {deal.airline} {deal.airlineCode && `(${deal.airlineCode})`}
+                    {dd.operatedBy} {deal.airline} {deal.airlineCode && `(${deal.airlineCode})`}
                   </h2>
                   <p className="text-sm text-[#6a6a6a] mt-1">
-                    Hạng vé Phổ thông (Economy) · {deal.returnDate ? "Khứ hồi" : "Một chiều"}
+                    {dd.cabinEconomy} · {deal.returnDate ? dd.roundTrip : dd.oneWay}
                   </p>
                 </div>
                 <div className="w-12 h-12 rounded-full bg-[#f7f7f7] border border-[#dddddd] flex items-center justify-center text-[#0084e6] shrink-0">
@@ -625,44 +682,44 @@ export function DealDetailPage({
                 <div>
                   <div className="text-sm font-bold text-[#0369a1] flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-[#0084e6]" />
-                    <span>Lựa chọn vé rẻ hơn cho hành trình này</span>
+                    <span>{dd.cheaperAltTitle}</span>
                   </div>
                   <p className="text-xs text-[#0284c7] mt-1">
-                    {cheaperAlternative.airline} ({cheaperAlternative.stops === 0 ? "Bay thẳng" : `${cheaperAlternative.stops} điểm dừng`}) ·{" "}
-                    <span className="font-bold">{formatVND(cheaperAlternative.price)}</span> (Thấp hơn {formatVND(deal.price - cheaperAlternative.price)})
+                    {cheaperAlternative.airline} ({cheaperAlternative.stops === 0 ? dd.directFlight : `${cheaperAlternative.stops} ${dd.stopsSuffix}`}) ·{" "}
+                    <span className="font-bold">{formatVND(cheaperAlternative.price)}</span> ({dd.cheaperAltLowerPrefix} {formatVND(deal.price - cheaperAlternative.price)})
                   </p>
                 </div>
                 <Link
                   to={`/deals/${cheaperAlternative.id}`}
                   className="px-4 py-2 rounded-xl bg-[#0084e6] hover:bg-[#006ec4] text-white text-xs font-bold shrink-0 transition-colors"
                 >
-                  Xem ngay
+                  {dd.cheaperAltCta}
                 </Link>
               </div>
             )}
 
             {/* Flight Amenities Row (Airbnb Amenity Style) */}
             <div className="py-6 border-b border-[#ebebeb]">
-              <h3 className="text-base font-bold text-[#222222] mb-4">Tiện ích chuyến bay</h3>
+              <h3 className="text-base font-bold text-[#222222] mb-4">{dd.amenitiesTitle}</h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm text-[#222222]">
                 <div className="flex items-center gap-3">
                   <Luggage className="w-5 h-5 text-[#6a6a6a]" />
-                  <span>Hành lý xách tay 7kg</span>
+                  <span>{dd.carryOn7kg}</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <Clock className="w-5 h-5 text-[#6a6a6a]" />
-                  <span>Thời gian {deal.duration}</span>
+                  <span>{dd.durationPrefix} {deal.duration}</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <CheckCircle2 className="w-5 h-5 text-[#0084e6]" />
-                  <span>Xác nhận vé tức thì</span>
+                  <span>{dd.instantConfirm}</span>
                 </div>
               </div>
             </div>
 
             {/* Timeline Segment Card */}
             <div className="py-6 border-b border-[#ebebeb]">
-              <h3 className="text-base font-bold text-[#222222] mb-4">Lịch trình chi tiết</h3>
+              <h3 className="text-base font-bold text-[#222222] mb-4">{dd.itineraryTitle}</h3>
               <div className="rounded-[14px] border border-[#dddddd] p-5 space-y-4 bg-white">
                 <div className="flex items-start gap-4">
                   <div className="flex flex-col items-center">
@@ -677,7 +734,7 @@ export function DealDetailPage({
                     </div>
                     <div>
                       <span className="font-bold text-[#222222]">{deal.to} ({deal.toCode})</span>
-                      <p className="text-xs text-[#6a6a6a]">{formattedReturnTime || "Hạ cánh cùng ngày"}</p>
+                      <p className="text-xs text-[#6a6a6a]">{formattedReturnTime || dd.sameDayArrival}</p>
                     </div>
                   </div>
                 </div>
@@ -687,13 +744,13 @@ export function DealDetailPage({
             {/* Matched Promotions (only rendered when active, source-cited offers match) */}
             {matchedPromotions.length > 0 && (
               <div className="py-6 border-b border-[#ebebeb]" data-testid="matched-promotions-section">
-                <h3 className="text-base font-bold text-[#222222] mb-1">Ưu đãi áp dụng</h3>
+                <h3 className="text-base font-bold text-[#222222] mb-1">{dd.matchedPromosTitle}</h3>
                 <p className="text-xs text-[#6a6a6a] mb-4">
-                  Chỉ hiển thị ưu đãi còn hiệu lực, có nguồn xác thực và đáp ứng điều kiện giá vé tối thiểu.
+                  {dd.matchedPromosSubtitle}
                 </p>
                 <div className="space-y-3">
                   {matchedPromotions.map(({ promotion, estimatedSaving }) => {
-                    const validUntilLabel = new Date(promotion.validUntil).toLocaleDateString("vi-VN");
+                    const validUntilLabel = new Date(promotion.validUntil).toLocaleDateString(dateLocale);
                     return (
                       <div
                         key={promotion.id}
@@ -710,14 +767,14 @@ export function DealDetailPage({
                             )}
                           </div>
                           <span className="text-sm font-bold text-[#0068b8] tabular-nums">
-                            Tiết kiệm ước tính -{formatVND(estimatedSaving)}
+                            {dd.estimatedSavingPrefix} -{formatVND(estimatedSaving)}
                           </span>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#0284c7]">
-                          <span>Hiệu lực đến {validUntilLabel}</span>
+                          <span>{dd.validUntilPrefix} {validUntilLabel}</span>
                           {promotion.minimumFare != null && promotion.minimumFare > 0 && (
-                            <span>· Giá vé tối thiểu {formatVND(promotion.minimumFare)}</span>
+                            <span>· {dd.minFarePrefix} {formatVND(promotion.minimumFare)}</span>
                           )}
                         </div>
 
@@ -737,7 +794,7 @@ export function DealDetailPage({
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-xs font-semibold text-[#0068b8] hover:underline"
                             >
-                              <span>Nguồn: {promotion.sourceLabel}</span>
+                              <span>{dd.sourcePrefix} {promotion.sourceLabel}</span>
                               <ExternalLink className="w-3 h-3" />
                             </a>
                           </div>
@@ -766,17 +823,17 @@ export function DealDetailPage({
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-stone-900 font-bold text-sm">
-                            Áp dụng ưu đãi thẻ ngân hàng / mã giảm giá của bạn
+                            {dd.userPromoTitle}
                           </h3>
                           <span
                             data-testid="user-promo-epistemic-badge"
                             className="inline-flex items-center px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-700"
                           >
-                            {userPromotionEvaluation.epistemic} · Bạn tự nhập
+                            {userPromotionEvaluation.epistemic} · {dd.userPromoBadgeSuffix}
                           </span>
                         </div>
                         <p className="text-stone-500 text-xs">
-                          Thử quy tắc giảm cố định (VND) hoặc giảm theo % có trần và giá vé tối thiểu mà không thay đổi giá vé quan sát.
+                          {dd.userPromoSubtitle}
                         </p>
                       </div>
                     </div>
@@ -792,7 +849,7 @@ export function DealDetailPage({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Xóa ưu đãi</span>
+                        <span>{dd.userPromoReset}</span>
                       </button>
                     )}
                   </div>
@@ -800,7 +857,7 @@ export function DealDetailPage({
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                     <label className="block space-y-1">
                       <span className="text-[11px] font-semibold text-stone-600">
-                        Tên thẻ / mã hãng
+                        {dd.userPromoLabelField}
                       </span>
                       <input
                         type="text"
@@ -809,14 +866,14 @@ export function DealDetailPage({
                         onChange={(e) =>
                           setUserPromoDraft((prev) => ({ ...prev, label: e.target.value }))
                         }
-                        placeholder="VD: Thẻ VIB / Voucher"
+                        placeholder={dd.userPromoLabelPlaceholder}
                         className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#0068b8]/30 focus:border-[#0068b8]"
                       />
                     </label>
 
                     <label className="block space-y-1">
                       <span className="text-[11px] font-semibold text-stone-600">
-                        Hình thức giảm
+                        {dd.userPromoKindField}
                       </span>
                       <select
                         data-testid="user-promo-kind-select"
@@ -829,14 +886,14 @@ export function DealDetailPage({
                         }
                         className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs text-stone-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#0068b8]/30 focus:border-[#0068b8]"
                       >
-                        <option value="fixed">Giảm cố định (VND)</option>
-                        <option value="percent">Giảm theo % (có trần)</option>
+                        <option value="fixed">{dd.userPromoKindFixed}</option>
+                        <option value="percent">{dd.userPromoKindPercent}</option>
                       </select>
                     </label>
 
                     <label className="block space-y-1">
                       <span className="text-[11px] font-semibold text-stone-600">
-                        {userPromoDraft.kind === "percent" ? "Mức giảm (%)" : "Số tiền giảm (VND)"}
+                        {userPromoDraft.kind === "percent" ? dd.userPromoAmountPercentField : dd.userPromoAmountFixedField}
                       </span>
                       <input
                         type="number"
@@ -847,14 +904,14 @@ export function DealDetailPage({
                         onChange={(e) =>
                           setUserPromoDraft((prev) => ({ ...prev, amountText: e.target.value }))
                         }
-                        placeholder={userPromoDraft.kind === "percent" ? "VD: 15" : "VD: 300000"}
+                        placeholder={userPromoDraft.kind === "percent" ? dd.userPromoAmountPercentPlaceholder : dd.userPromoAmountFixedPlaceholder}
                         className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0068b8]/30 focus:border-[#0068b8]"
                       />
                     </label>
 
                     <label className="block space-y-1">
                       <span className="text-[11px] font-semibold text-stone-600">
-                        Giảm tối đa (VND)
+                        {dd.userPromoCapField}
                       </span>
                       <input
                         type="number"
@@ -868,14 +925,14 @@ export function DealDetailPage({
                             maxDiscountText: e.target.value,
                           }))
                         }
-                        placeholder="Không giới hạn"
+                        placeholder={dd.userPromoCapPlaceholder}
                         className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0068b8]/30 focus:border-[#0068b8]"
                       />
                     </label>
 
                     <label className="block space-y-1">
                       <span className="text-[11px] font-semibold text-stone-600">
-                        Giá vé tối thiểu (VND)
+                        {dd.userPromoMinFareField}
                       </span>
                       <input
                         type="number"
@@ -911,7 +968,7 @@ export function DealDetailPage({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 text-xs">
                     <div>
                       <span className="text-[11px] text-stone-500 block">
-                        Giá vé quan sát gốc (giữ nguyên)
+                        {dd.userPromoObservedFareLabel}
                       </span>
                       <span
                         data-testid="user-promo-observed-fare"
@@ -923,7 +980,7 @@ export function DealDetailPage({
 
                     <div>
                       <span className="text-[11px] text-stone-500 block">
-                        Giảm ước tính từ ưu đãi bạn nhập
+                        {dd.userPromoSavingLabel}
                       </span>
                       <span
                         data-testid="user-promo-saving"
@@ -935,7 +992,7 @@ export function DealDetailPage({
 
                     <div>
                       <span className="text-[11px] text-stone-500 block">
-                        Tổng chi phí thật sau ưu đãi tự nhập
+                        {dd.userPromoAdjustedTotalLabel}
                       </span>
                       <span
                         data-testid="user-promo-adjusted-true-cost"
@@ -968,10 +1025,10 @@ export function DealDetailPage({
                       </div>
                       <div>
                         <h3 className="text-stone-900 font-bold text-sm">
-                          Dự toán tổng ngân sách chuyến đi ({tripBudget.nights} đêm · {tripBudget.days} ngày)
+                          {dd.budgetTitlePrefix} ({tripBudget.nights} {dd.nightsLabel} · {tripBudget.days} {dd.daysLabel})
                         </h3>
                         <p className="text-stone-500 text-xs">
-                          Tách bạch giá vé máy bay quan sát và giả định chi phí tại {tripBudget.reference.labelVi}
+                          {dd.budgetSubtitlePrefix} {tripBudget.reference.labelVi}
                         </p>
                       </div>
                     </div>
@@ -983,7 +1040,7 @@ export function DealDetailPage({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Khôi phục tham chiếu</span>
+                        <span>{dd.budgetReset}</span>
                       </button>
                     )}
                   </div>
@@ -992,19 +1049,19 @@ export function DealDetailPage({
                   <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-[#0369a1]">Giá vé máy bay quan sát</span>
+                        <span className="text-xs font-bold text-[#0369a1]">{dd.observedFlightTitle}</span>
                         <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-white text-[#0068b8] border-sky-200">
-                          Quan sát thực tế
+                          {dd.observedFlightBadge}
                         </span>
                       </div>
                       <p className="text-[11px] text-[#0284c7] mt-0.5">
-                        Dữ liệu vé của chặng {deal.fromCode} → {deal.toCode} ({tripBudget.travelers} khách), không bị thay đổi bởi giả định điểm đến.
+                        {dd.observedFlightNotePrefix} {deal.fromCode} → {deal.toCode} ({tripBudget.travelers} {dd.observedFlightNoteTravelers}), {dd.observedFlightNoteSuffix}
                       </p>
                     </div>
                     <div className="text-base font-bold text-[#0369a1] tabular-nums">
                       {tripBudget.observedFlightTotalVnd !== null
                         ? formatVND(tripBudget.observedFlightTotalVnd)
-                        : "Chưa rõ"}
+                        : dd.unknownLabel}
                     </div>
                   </div>
 
@@ -1013,14 +1070,14 @@ export function DealDetailPage({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="rounded-xl border border-stone-200 p-3 bg-stone-50/60">
                         <label htmlFor="budget-nights-input" className="block text-xs font-semibold text-stone-700 mb-1.5">
-                          Số đêm lưu trú (N đêm)
+                          {dd.nightsInputLabel}
                         </label>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setBudgetNights((n) => Math.max(1, n - 1))}
                             className="w-8 h-8 rounded-lg border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-100"
-                            aria-label="Giảm số đêm"
+                            aria-label={dd.decreaseNightsAria}
                           >
                             -
                           </button>
@@ -1042,7 +1099,7 @@ export function DealDetailPage({
                             type="button"
                             onClick={() => setBudgetNights((n) => Math.min(60, n + 1))}
                             className="w-8 h-8 rounded-lg border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-100"
-                            aria-label="Tăng số đêm"
+                            aria-label={dd.increaseNightsAria}
                           >
                             +
                           </button>
@@ -1051,14 +1108,14 @@ export function DealDetailPage({
 
                       <div className="rounded-xl border border-stone-200 p-3 bg-stone-50/60">
                         <label htmlFor="budget-travelers-input" className="block text-xs font-semibold text-stone-700 mb-1.5">
-                          Số hành khách
+                          {dd.travelersInputLabel}
                         </label>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setBudgetTravelers((t) => Math.max(1, t - 1))}
                             className="w-8 h-8 rounded-lg border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-100"
-                            aria-label="Giảm số khách"
+                            aria-label={dd.decreaseTravelersAria}
                           >
                             -
                           </button>
@@ -1080,7 +1137,7 @@ export function DealDetailPage({
                             type="button"
                             onClick={() => setBudgetTravelers((t) => Math.min(20, t + 1))}
                             className="w-8 h-8 rounded-lg border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-100"
-                            aria-label="Tăng số khách"
+                            aria-label={dd.increaseTravelersAria}
                           >
                             +
                           </button>
@@ -1093,7 +1150,7 @@ export function DealDetailPage({
                         [
                           {
                             key: "accommodationPerNightVnd",
-                            label: "Lưu trú / đêm (VND)",
+                            label: dd.accommodationField,
                             value:
                               "accommodationPerNightVnd" in budgetAssumptions
                                 ? budgetAssumptions.accommodationPerNightVnd
@@ -1101,7 +1158,7 @@ export function DealDetailPage({
                           },
                           {
                             key: "dailyMealsAndTransportVnd",
-                            label: "Ăn uống & đi lại / ngày (VND)",
+                            label: dd.mealsTransportField,
                             value:
                               "dailyMealsAndTransportVnd" in budgetAssumptions
                                 ? budgetAssumptions.dailyMealsAndTransportVnd
@@ -1109,7 +1166,7 @@ export function DealDetailPage({
                           },
                           {
                             key: "visaOrEntryFeeVnd",
-                            label: "Visa / nhập cảnh / khách (VND)",
+                            label: dd.visaFeeField,
                             value:
                               "visaOrEntryFeeVnd" in budgetAssumptions
                                 ? budgetAssumptions.visaOrEntryFeeVnd
@@ -1117,7 +1174,7 @@ export function DealDetailPage({
                           },
                           {
                             key: "travelInsurancePerTripVnd",
-                            label: "Bảo hiểm / khách (VND)",
+                            label: dd.insuranceField,
                             value:
                               "travelInsurancePerTripVnd" in budgetAssumptions
                                 ? budgetAssumptions.travelInsurancePerTripVnd
@@ -1138,7 +1195,7 @@ export function DealDetailPage({
                             min={0}
                             step={50000}
                             value={field.value ?? ""}
-                            placeholder="Chưa rõ — tự nhập"
+                            placeholder={dd.assumptionPlaceholder}
                             onChange={(e) => {
                               const raw = e.target.value.trim();
                               if (raw === "") {
@@ -1160,7 +1217,7 @@ export function DealDetailPage({
                           htmlFor="budget-contingencyPercent"
                           className="block text-[11px] font-semibold text-stone-600 mb-1"
                         >
-                          Dự phòng phát sinh (%)
+                          {dd.contingencyField}
                         </label>
                         <input
                           id="budget-contingencyPercent"
@@ -1187,7 +1244,7 @@ export function DealDetailPage({
                   {/* Itemized Breakdown */}
                   <div className="rounded-xl border border-stone-200 divide-y divide-stone-100 overflow-hidden">
                     {tripBudget.items.map((item) => {
-                      const badge = getBudgetEpistemicBadge(item.epistemic);
+                      const badge = getBudgetEpistemicBadge(item.epistemic, dd);
                       return (
                         <div
                           key={item.category}
@@ -1206,7 +1263,7 @@ export function DealDetailPage({
                           </div>
                           <div className="font-bold text-stone-900 tabular-nums shrink-0">
                             {item.amountVnd !== null ? formatVND(item.amountVnd) : (
-                              <span className="text-amber-700 font-semibold">Chưa rõ</span>
+                              <span className="text-amber-700 font-semibold">{dd.unknownLabel}</span>
                             )}
                           </div>
                         </div>
@@ -1217,23 +1274,23 @@ export function DealDetailPage({
                   {/* Totals Summary */}
                   <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 space-y-2 text-sm">
                     <div className="flex justify-between text-stone-700">
-                      <span>Vé máy bay quan sát</span>
+                      <span>{dd.summaryFlightLabel}</span>
                       <span className="font-semibold tabular-nums">
-                        {tripBudget.observedFlightTotalVnd !== null ? formatVND(tripBudget.observedFlightTotalVnd) : "Chưa rõ"}
+                        {tripBudget.observedFlightTotalVnd !== null ? formatVND(tripBudget.observedFlightTotalVnd) : dd.unknownLabel}
                       </span>
                     </div>
                     <div className="flex justify-between text-stone-700">
-                      <span>Chi phí giả định tại điểm đến ({tripBudget.nights} đêm)</span>
+                      <span>{dd.summaryDestinationPrefix} ({tripBudget.nights} {dd.nightsLabel})</span>
                       <span className="font-semibold tabular-nums">
-                        {tripBudget.estimatedDestinationTotalVnd !== null ? formatVND(tripBudget.estimatedDestinationTotalVnd) : "Chưa rõ"}
+                        {tripBudget.estimatedDestinationTotalVnd !== null ? formatVND(tripBudget.estimatedDestinationTotalVnd) : dd.unknownLabel}
                       </span>
                     </div>
                     <div className="pt-2 border-t border-stone-200 flex justify-between items-baseline text-base font-bold text-stone-900">
-                      <span>Tổng ngân sách ước tính ({tripBudget.nights} đêm)</span>
+                      <span>{dd.summaryTotalPrefix} ({tripBudget.nights} {dd.nightsLabel})</span>
                       <span className="text-[#0068b8] tabular-nums">
                         {tripBudget.estimatedTotalTripBudgetVnd !== null
                           ? formatVND(tripBudget.estimatedTotalTripBudgetVnd)
-                          : "Chưa đủ dữ liệu"}
+                          : dd.insufficientData}
                       </span>
                     </div>
                   </div>
@@ -1261,10 +1318,10 @@ export function DealDetailPage({
                       </div>
                       <div>
                         <h3 className="text-stone-900 font-bold text-sm">
-                          Ước tính lưu trú theo hạng phòng ({hotelIntelligence.nights} đêm · {hotelIntelligence.rooms} phòng)
+                          {dd.hotelTitlePrefix} ({hotelIntelligence.nights} {dd.nightsLabel} · {hotelIntelligence.rooms} {dd.roomsLabel})
                         </h3>
                         <p className="text-stone-500 text-xs">
-                          Tham chiếu tại {hotelIntelligence.reference.labelVi} · {hotelIntelligence.seasonAdjustment.labelVi} ({hotelIntelligence.seasonAdjustment.adjustmentLabelVi})
+                          {dd.hotelSubtitlePrefix} {hotelIntelligence.reference.labelVi} · {hotelIntelligence.seasonAdjustment.labelVi} ({hotelIntelligence.seasonAdjustment.adjustmentLabelVi})
                         </p>
                       </div>
                     </div>
@@ -1277,7 +1334,7 @@ export function DealDetailPage({
                         {hotelIntelligence.epistemic}
                       </span>
                       <span>·</span>
-                      <span>Giả định tham chiếu · Không phải giá trực tiếp</span>
+                      <span>{dd.hotelEpistemicBadgeText}</span>
                     </span>
                   </div>
 
@@ -1287,10 +1344,10 @@ export function DealDetailPage({
                     <div className="flex flex-wrap items-center gap-1.5">
                       {(
                         [
-                          { id: undefined, label: "Theo ngày bay" },
-                          { id: "low", label: "Thấp điểm" },
-                          { id: "shoulder", label: "Trung bình" },
-                          { id: "peak", label: "Cao điểm" },
+                          { id: undefined, label: dd.hotelSeasons.flight_date },
+                          { id: "low", label: dd.hotelSeasons.low },
+                          { id: "shoulder", label: dd.hotelSeasons.shoulder },
+                          { id: "peak", label: dd.hotelSeasons.peak },
                         ] as const
                       ).map((opt) => {
                         const active = hotelSeasonOverride === opt.id;
@@ -1332,7 +1389,7 @@ export function DealDetailPage({
                                 <span className="text-xs font-bold text-stone-900">{tier.labelVi}</span>
                                 {isRecommended && (
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 text-[#0068b8]">
-                                    Mức cân bằng
+                                    {dd.hotelBalancedBadge}
                                   </span>
                                 )}
                               </div>
@@ -1345,12 +1402,12 @@ export function DealDetailPage({
                           <div className="flex items-baseline justify-between gap-2 pt-1 border-t border-stone-100">
                             <span className="text-sm font-bold text-stone-900 tabular-nums">
                               {formatVND(tier.adjustedNightlyVnd)}
-                              <span className="text-[11px] font-normal text-stone-500"> / đêm</span>
+                              <span className="text-[11px] font-normal text-stone-500"> {dd.hotelPerNightSuffix}</span>
                             </span>
                             <span className="text-xs font-semibold text-[#0068b8] tabular-nums">
                               {tier.tier === "overnight_transit"
-                                ? `1 đêm quá cảnh: ${formatVND(tier.singleTransitNightVnd)}`
-                                : `Tổng ${hotelIntelligence.nights} đêm: ${formatVND(tier.totalForNightsVnd)}`}
+                                ? `${dd.hotelTransitSingleNightPrefix} ${formatVND(tier.singleTransitNightVnd)}`
+                                : `${dd.hotelTotalPrefix} ${hotelIntelligence.nights} ${dd.nightsLabel}: ${formatVND(tier.totalForNightsVnd)}`}
                             </span>
                           </div>
 
@@ -1376,14 +1433,14 @@ export function DealDetailPage({
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2 font-bold">
                         <Moon className="w-4 h-4 shrink-0" />
-                        <span>Hướng dẫn khách sạn quá cảnh qua đêm</span>
+                        <span>{dd.hotelTransitTitle}</span>
                       </div>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                          getTransitHotelBadge(hotelIntelligence.overnightTransitGuidance.status).className
+                          getTransitHotelBadge(hotelIntelligence.overnightTransitGuidance.status, dd).className
                         }`}
                       >
-                        {getTransitHotelBadge(hotelIntelligence.overnightTransitGuidance.status).label}
+                        {getTransitHotelBadge(hotelIntelligence.overnightTransitGuidance.status, dd).label}
                       </span>
                     </div>
                     <p className="font-medium">{hotelIntelligence.overnightTransitGuidance.reasonVi}</p>
@@ -1393,7 +1450,7 @@ export function DealDetailPage({
                     {hotelIntelligence.overnightTransitGuidance.mayNeedTransitHotel && (
                       <div className="pt-1 border-t border-current/10 flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold tabular-nums">
-                          Chi phí 1 đêm quá cảnh tham chiếu:{" "}
+                          {dd.hotelTransitCostPrefix}{" "}
                           {formatVND(hotelIntelligence.overnightTransitGuidance.estimatedTransitNightCostVnd)}
                         </span>
                         <span className="text-[11px] text-stone-500">
@@ -1432,10 +1489,10 @@ export function DealDetailPage({
                       </div>
                       <div>
                         <h3 className="text-stone-900 font-bold text-sm">
-                          Quy định visa &amp; nối chuyến (Hộ chiếu Việt Nam)
+                          {dd.visaTitle}
                         </h3>
                         <p className="text-stone-500 text-xs">
-                          Điểm đến: {visaGuidance.countryNameVi} ({visaGuidance.destinationCode})
+                          {dd.visaDestinationPrefix} {visaGuidance.countryNameVi} ({visaGuidance.destinationCode})
                         </p>
                       </div>
                     </div>
@@ -1443,10 +1500,12 @@ export function DealDetailPage({
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                          getVisaStatusBadge(visaGuidance.entryStatus).className
+                          getVisaStatusBadge(visaGuidance.entryStatus, dd).className
                         }`}
                       >
-                        {visaGuidance.entryStatusLabelVi}
+                        {activeLocale === "en"
+                          ? getVisaStatusBadge(visaGuidance.entryStatus, dd).label
+                          : visaGuidance.entryStatusLabelVi}
                       </span>
                       <span
                         className={`px-2.5 py-1 rounded-full text-xs font-semibold border tabular-nums ${
@@ -1456,8 +1515,8 @@ export function DealDetailPage({
                         }`}
                       >
                         {visaGuidance.referenceFeeVnd !== null
-                          ? `${visaGuidance.feeEpistemicLabelVi}: ${formatVND(visaGuidance.referenceFeeVnd)}`
-                          : `${visaGuidance.feeEpistemicLabelVi} lệ phí`}
+                          ? `${activeLocale === "en" ? dd.epistemicBadges.ASSUMED_REFERENCE : visaGuidance.feeEpistemicLabelVi}: ${formatVND(visaGuidance.referenceFeeVnd)}`
+                          : `${activeLocale === "en" ? dd.unknownLabel : visaGuidance.feeEpistemicLabelVi} ${dd.visaFeeSuffix}`}
                       </span>
                     </div>
                   </div>
@@ -1477,15 +1536,15 @@ export function DealDetailPage({
                   <div className="pt-2 border-t border-stone-100 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-stone-700">
-                        Kiểm tra rủi ro visa quá cảnh theo hình thức nối chuyến:
+                        {dd.visaConnectionPrompt}
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {(
                           [
-                            { id: "DIRECT", label: "Bay thẳng" },
-                            { id: "PROTECTED_LAYOVER", label: "Nối chuyến cùng vé" },
-                            { id: "SELF_TRANSFER", label: "Tự nối chuyến" },
-                            { id: "SEPARATE_TICKET", label: "Tách vé" },
+                            { id: "DIRECT", label: dd.connectionTypes.DIRECT },
+                            { id: "PROTECTED_LAYOVER", label: dd.connectionTypes.PROTECTED_LAYOVER },
+                            { id: "SELF_TRANSFER", label: dd.connectionTypes.SELF_TRANSFER },
+                            { id: "SEPARATE_TICKET", label: dd.connectionTypes.SEPARATE_TICKET },
                           ] as const
                         ).map((opt) => {
                           const active = visaGuidance.transit.connectionType === opt.id;
@@ -1520,8 +1579,8 @@ export function DealDetailPage({
                           <AlertTriangle className="w-4 h-4 shrink-0" />
                           <span>
                             {visaGuidance.transit.isSelfTransferOrSeparateTicket
-                              ? "Cảnh báo visa quá cảnh cho hành trình tự nối chuyến / tách vé"
-                              : "Lưu ý visa quá cảnh cho chặng dừng"}
+                              ? dd.transitWarningSelfTransfer
+                              : dd.transitWarningLayover}
                             {visaGuidance.transit.transitHubLabel
                               ? ` · ${visaGuidance.transit.transitHubLabel}`
                               : ""}
@@ -1534,7 +1593,7 @@ export function DealDetailPage({
                         </ul>
                         {visaGuidance.transit.checklistVi.length > 0 && (
                           <div className="pt-1 border-t border-current/15">
-                            <p className="font-semibold mb-1">Cần kiểm tra trước khi đặt:</p>
+                            <p className="font-semibold mb-1">{dd.transitChecklistHeading}</p>
                             <ul className="list-disc list-inside space-y-0.5 opacity-90">
                               {visaGuidance.transit.checklistVi.map((item, idx) => (
                                 <li key={`transit-check-${idx}`}>{item}</li>
@@ -1556,9 +1615,9 @@ export function DealDetailPage({
 
             {/* Price History Chart */}
             <div className="py-6 border-b border-[#ebebeb]">
-              <h3 className="text-base font-bold text-[#222222] mb-2">Lịch sử biến động giá</h3>
+              <h3 className="text-base font-bold text-[#222222] mb-2">{dd.priceHistoryTitle}</h3>
               <p className="text-xs text-[#6a6a6a] mb-4">
-                So sánh mức giá quan sát hiện tại với đường trung vị 30 ngày gần nhất của thị trường.
+                {dd.priceHistorySubtitle}
               </p>
               {priceHistory.length > 0 ? (
                 <React.Suspense fallback={<div className="h-48 rounded-[14px] bg-[#f7f7f7] animate-pulse" />}>
@@ -1570,7 +1629,7 @@ export function DealDetailPage({
                 </React.Suspense>
               ) : (
                 <div className="rounded-[14px] border border-[#ebebeb] bg-[#f7f7f7] p-6 text-center text-xs text-[#6a6a6a]">
-                  Chưa ghi nhận đủ chu kỳ mẫu độc lập cho chặng bay này.
+                  {dd.priceHistoryEmpty}
                 </div>
               )}
             </div>
@@ -1588,12 +1647,12 @@ export function DealDetailPage({
                     <span className="text-2xl font-bold text-[#222222] tabular-nums">
                       {formatVND(deal.price)}
                     </span>
-                    <span className="text-sm text-[#6a6a6a]"> / khách</span>
+                    <span className="text-sm text-[#6a6a6a]"> {dd.perPassenger}</span>
                   </div>
                   {cohort.isDiscounted && (
                     <span className="text-xs font-bold text-[#0084e6] flex items-center gap-1">
                       <TrendingDown className="w-3.5 h-3.5" />
-                      <span>Giảm {cohort.deltaPercent}%</span>
+                      <span>{dd.discountPrefix} {cohort.deltaPercent}%</span>
                     </span>
                   )}
                 </div>
@@ -1610,11 +1669,11 @@ export function DealDetailPage({
               {/* Segmented Reservation Input Box */}
               <div className="rounded-xl border border-[#c1c1c1] overflow-hidden text-xs">
                 <div className="p-3 border-b border-[#c1c1c1] bg-white">
-                  <span className="block text-[10px] font-bold text-[#222222] uppercase tracking-wider">Hành trình</span>
+                  <span className="block text-[10px] font-bold text-[#222222] uppercase tracking-wider">{dd.routeLabel}</span>
                   <span className="text-sm font-semibold text-[#222222]">{deal.fromCode} → {deal.toCode}</span>
                 </div>
                 <div className="p-3 bg-white">
-                  <span className="block text-[10px] font-bold text-[#222222] uppercase tracking-wider">Ngày bay</span>
+                  <span className="block text-[10px] font-bold text-[#222222] uppercase tracking-wider">{dd.departDateLabel}</span>
                   <span className="text-xs text-[#222222]">{formattedDepartTime}</span>
                 </div>
               </div>
@@ -1625,7 +1684,7 @@ export function DealDetailPage({
                   data-testid="affiliate-disclosure-badge"
                   className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-950"
                 >
-                  <span className="font-bold">Liên kết đối tác</span>
+                  <span className="font-bold">{dd.affiliateBadge}</span>
                   <span className="text-[11px] text-amber-900">
                     {deal.affiliateNetwork === "travelpayouts" ? "Travelpayouts / Aviasales" : deal.affiliateNetwork}
                   </span>
@@ -1640,41 +1699,41 @@ export function DealDetailPage({
               >
                 <span>
                   {isPartnerAffiliateDeal(deal)
-                    ? "Kiểm tra & đặt vé đối tác"
-                    : "Kiểm tra giá trên Google Flights"}
+                    ? dd.ctaAffiliate
+                    : dd.ctaGoogleFlights}
                 </span>
                 <ExternalLink className="w-4 h-4" />
               </button>
 
               <p className="text-center text-xs text-[#6a6a6a]">
                 {isPartnerAffiliateDeal(deal)
-                  ? "Liên kết đối tác: Farely có thể nhận hoa hồng từ đối tác khi bạn hoàn tất đặt vé, không làm tăng giá vé của bạn."
-                  : "Bạn sẽ không bị trừ tiền trên trang này. Farely chuyển hướng bạn tới trang đối chiếu giá đã kiểm chứng."}
+                  ? dd.disclosureAffiliate
+                  : dd.disclosureNonAffiliate}
               </p>
 
               {/* Price Calculation Breakdown */}
               <div className="space-y-3 pt-4 border-t border-[#ebebeb] text-sm text-[#222222]">
                 <div className="flex justify-between">
-                  <span className="underline text-[#6a6a6a]">Giá vé cơ sở</span>
+                  <span className="underline text-[#6a6a6a]">{dd.baseFareLabel}</span>
                   <span>{formatVND(deal.price)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="underline text-[#6a6a6a]">Thuế & phụ phí sân bay</span>
-                  <span className="text-emerald-700 font-medium">Đã bao gồm</span>
+                  <span className="underline text-[#6a6a6a]">{dd.taxesFeesLabel}</span>
+                  <span className="text-emerald-700 font-medium">{dd.includedLabel}</span>
                 </div>
                 {deal.normalPrice > deal.price && (
                   <div className="flex justify-between text-[#0084e6]">
-                    <span>Tiết kiệm ước tính</span>
+                    <span>{dd.estimatedSavingLabel}</span>
                     <span className="font-semibold">-{formatVND(deal.normalPrice - deal.price)}</span>
                   </div>
                 )}
                 <div className="pt-3 border-t border-[#ebebeb] flex justify-between font-bold text-base">
-                  <span>Tổng thanh toán</span>
+                  <span>{dd.totalPaymentLabel}</span>
                   <span className="text-right tabular-nums">
                     <span>{formatVND(deal.price)}</span>
                     {convertedDealPrice && (
                       <span className="block text-xs font-normal text-[#6a6a6a]">
-                        ≈ {convertedDealPrice.formatted} (tham chiếu)
+                        ≈ {convertedDealPrice.formatted} {dd.referenceSuffix}
                       </span>
                     )}
                   </span>
@@ -1688,7 +1747,7 @@ export function DealDetailPage({
                 className="w-full py-2.5 px-4 rounded-xl border border-[#dddddd] text-xs font-semibold text-[#222222] hover:bg-[#f7f7f7] transition-colors flex items-center justify-center gap-2"
               >
                 <Bell className="w-3.5 h-3.5 text-[#0084e6]" />
-                <span>Theo dõi khi giá giảm thêm</span>
+                <span>{dd.watchButton}</span>
               </button>
 
             </div>
@@ -1700,13 +1759,13 @@ export function DealDetailPage({
         <section className="mt-12 rounded-[14px] border border-[#dddddd] bg-[#f7f7f7] p-6 space-y-4">
           <div className="flex items-center gap-2 text-[#222222]">
             <ShieldCheck className="w-5 h-5 text-[#0084e6]" />
-            <h3 className="text-sm font-bold uppercase tracking-wider text-[#222222]">Căn cứ đánh dấu cơ hội</h3>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-[#222222]">{dd.evidenceHeading}</h3>
           </div>
           <p className="text-[#3f3f3f] text-sm leading-relaxed">
             {deal.aiReasoning || deal.aiInsight?.reason || cohort.comparisonExplanation}
           </p>
           <div className="text-xs text-[#6a6a6a] border-t border-[#dddddd] pt-3 leading-relaxed">
-            Nguyên tắc Farely: Giá vé máy bay biến động theo từng đợt mở bán của hãng hàng không. Bấm &quot;Kiểm tra giá hiện tại&quot; để xác minh tình trạng chỗ và giá thực tế trực tiếp với đơn vị bán trước khi tiến hành thanh toán.
+            {dd.evidencePrinciple}
           </div>
         </section>
 
@@ -1715,7 +1774,7 @@ export function DealDetailPage({
             data-testid="deal-detail-currency-disclaimer"
             className="mt-6 text-[11px] text-[#6a6a6a] leading-relaxed"
           >
-            {REFERENCE_RATE_DISCLAIMER}
+            {activeLocale === "en" ? dict.disclosures.currencyDisclaimer : REFERENCE_RATE_DISCLAIMER}
           </p>
         )}
 
@@ -1726,15 +1785,15 @@ export function DealDetailPage({
         <div>
           <div className="text-lg font-bold text-[#222222] tabular-nums">
             {formatVND(deal.price)}
-            <span className="text-xs font-normal text-[#6a6a6a]"> / khách</span>
+            <span className="text-xs font-normal text-[#6a6a6a]"> {dd.perPassenger}</span>
           </div>
           {convertedDealPrice && (
             <div className="text-[11px] text-[#6a6a6a] tabular-nums">
-              ≈ {convertedDealPrice.formatted} (tham chiếu)
+              ≈ {convertedDealPrice.formatted} {dd.referenceSuffix}
             </div>
           )}
           <div className="text-[11px] text-[#0084e6] font-medium">
-            {cohort.isDiscounted ? `Tiết kiệm ${cohort.deltaPercent}%` : "Giá quan sát"}
+            {cohort.isDiscounted ? `${dd.mobileDiscountPrefix} ${cohort.deltaPercent}%` : dd.mobileObservedFare}
           </div>
         </div>
 
@@ -1743,7 +1802,7 @@ export function DealDetailPage({
             type="button"
             onClick={() => setWatchOpen(true)}
             className="p-3 rounded-xl border border-[#dddddd] text-[#222222] hover:bg-[#f7f7f7]"
-            aria-label="Theo dõi biến động giá"
+            aria-label={dd.mobileWatchAria}
           >
             <Bell className="w-4 h-4 text-[#0084e6]" />
           </button>
@@ -1754,7 +1813,7 @@ export function DealDetailPage({
             className="px-5 py-3 rounded-xl bg-[#0084e6] hover:bg-[#006ec4] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs"
           >
             <span>
-              {deal.linkKind === "live_affiliate" ? "Kiểm tra giá chuyến này" : "Kiểm tra giá"}
+              {deal.linkKind === "live_affiliate" ? dd.mobileCtaAffiliate : dd.mobileCtaDefault}
             </span>
             <ExternalLink className="w-3.5 h-3.5" />
           </button>
