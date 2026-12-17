@@ -17,49 +17,123 @@ import { formatOriginLabel } from "../data/origins";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+  type LocaleDictionary,
+} from "../domain/i18n";
+import {
   buildTravelCalendar,
   ConfidenceTier,
 } from "../domain/travelCalendar";
 import { trackProductEvent } from "../lib/analytics";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 
-const BUDGET_OPTIONS = [
-  { value: 0, label: "Không giới hạn ngân sách" },
-  { value: 2_000_000, label: "Dưới 2.000.000₫" },
-  { value: 3_500_000, label: "Dưới 3.500.000₫" },
-  { value: 5_000_000, label: "Dưới 5.000.000₫" },
-  { value: 10_000_000, label: "Dưới 10.000.000₫" },
-];
+export interface TravelCalendarPageProps {
+  locale?: Locale;
+  initialFares?: Deal[];
+  initialLoading?: boolean;
+}
 
-function getConfidenceBadge(tier: ConfidenceTier): { label: string; className: string } {
+type TravelCalendarDict = LocaleDictionary["travelCalendar"];
+
+function useLocale(controlledLocale?: Locale): Locale {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+  return controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+}
+
+function getBudgetOptions(dict: TravelCalendarDict) {
+  return [
+    { value: 0, label: dict.budgetOptions.unlimited },
+    { value: 2_000_000, label: dict.budgetOptions.under2m },
+    { value: 3_500_000, label: dict.budgetOptions.under3_5m },
+    { value: 5_000_000, label: dict.budgetOptions.under5m },
+    { value: 10_000_000, label: dict.budgetOptions.under10m },
+  ];
+}
+
+function getConfidenceBadge(
+  tier: ConfidenceTier,
+  dict: TravelCalendarDict,
+): { label: string; className: string } {
   switch (tier) {
     case "high":
       return {
-        label: "Độ tin cậy cao",
+        label: dict.confidenceHigh,
         className: "bg-emerald-50 text-emerald-800 border-emerald-200",
       };
     case "medium":
       return {
-        label: "Độ tin cậy trung bình",
+        label: dict.confidenceMedium,
         className: "bg-amber-50 text-amber-800 border-amber-200",
       };
     case "low":
       return {
-        label: "Ít mẫu / Cần xác minh",
+        label: dict.confidenceLow,
         className: "bg-stone-100 text-stone-700 border-stone-200",
       };
   }
 }
 
-function formatFreshness(hours: number | null): string {
-  if (hours === null) return "Chưa rõ độ mới";
-  if (hours < 1) return "Mới cập nhật (<1h)";
-  return `Quan sát ${Math.round(hours)}h trước`;
+function formatFreshness(hours: number | null, dict: TravelCalendarDict): string {
+  if (hours === null) return dict.freshnessUnknown;
+  if (hours < 1) return dict.freshnessUnderOneHour;
+  return `${dict.freshnessHoursPrefix} ${Math.round(hours)}${dict.freshnessHoursSuffix}`;
 }
 
-export function TravelCalendarPage() {
-  const [fares, setFares] = useState<Deal[]>([]);
-  const [loading, setLoading] = useState(true);
+function formatMonthLabel(
+  monthKey: string,
+  monthLabelVi: string,
+  locale: Locale,
+  monthNames: string[],
+): string {
+  if (locale === "vi") {
+    return monthLabelVi;
+  }
+  const [yearStr, monthStr] = monthKey.split("-");
+  const monthIdx = Number(monthStr) - 1;
+  const monthName = monthNames[monthIdx] ?? monthStr;
+  return `${monthName} ${yearStr}`;
+}
+
+function getHolidayCopy(
+  holidayId: string,
+  fallbackName: string,
+  fallbackDescription: string,
+  locale: Locale,
+  dict: TravelCalendarDict,
+): { name: string; description: string } {
+  if (locale === "vi") {
+    return { name: fallbackName, description: fallbackDescription };
+  }
+  return dict.holidayLabels[holidayId] ?? { name: fallbackName, description: fallbackDescription };
+}
+
+export function TravelCalendarPage({
+  locale: controlledLocale,
+  initialFares,
+  initialLoading,
+}: TravelCalendarPageProps = {}) {
+  const locale = useLocale(controlledLocale);
+  const dict = getDictionary(locale).travelCalendar;
+  const budgetOptions = useMemo(() => getBudgetOptions(dict), [dict]);
+  const [fares, setFares] = useState<Deal[]>(() => initialFares ?? []);
+  const [loading, setLoading] = useState<boolean>(() =>
+    initialLoading ?? (initialFares ? false : true),
+  );
   const [originCode, setOriginCode] = useState("ALL");
   const [maxBudget, setMaxBudget] = useState<number>(0);
   const [include20kg, setInclude20kg] = useState(false);
@@ -67,6 +141,9 @@ export function TravelCalendarPage() {
   const preferredCurrency = getPreferredCurrency(getUserPreferences());
 
   useEffect(() => {
+    if (initialFares) {
+      return;
+    }
     let cancelled = false;
     async function load() {
       setLoading(true);
@@ -92,7 +169,7 @@ export function TravelCalendarPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialFares]);
 
   const calendar = useMemo(
     () =>
@@ -112,25 +189,25 @@ export function TravelCalendarPage() {
         <section className="rounded-2xl border border-[var(--color-hairline)] bg-gradient-to-br from-emerald-50/70 via-white to-sky-50/60 p-6 sm:p-8 space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-700 text-white text-xs font-bold">
             <Calendar className="w-3.5 h-3.5" />
-            <span>Lịch du lịch &amp; Mùa lễ Việt Nam</span>
+            <span>{dict.heroBadge}</span>
           </div>
           <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-[var(--color-ink)]">
-            Lịch săn vé theo tháng &amp; dịp lễ Việt Nam
+            {dict.title}
           </h1>
           <p className="text-sm text-[var(--color-body)] max-w-3xl leading-relaxed">
-            Tổng hợp dữ liệu giá vé quan sát còn hiệu lực (tối đa 48 giờ) theo điểm xuất phát, điểm đến, từng tháng và các kỳ nghỉ lễ lớn tại Việt Nam. Độ mạnh của deal và độ tin cậy dữ liệu được tách bạch rõ ràng.
+            {dict.subtitle}
           </p>
 
           <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--color-muted)] pt-1">
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-emerald-700" />
-              Loại bỏ dữ liệu quá hạn (&gt;48h) và giá không hợp lệ
+              {dict.freshnessRule}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Clock className="w-4 h-4 text-sky-700" />
-              Đang hiển thị {calendar.summary.includedFares} quan sát hợp lệ
+              {dict.showingPrefix} {calendar.summary.includedFares} {dict.showingSuffix}
               {calendar.summary.staleExcludedCount > 0 &&
-                ` · Đã lọc ${calendar.summary.staleExcludedCount} giá quá hạn`}
+                ` · ${dict.staleFilteredPrefix} ${calendar.summary.staleExcludedCount} ${dict.staleFilteredSuffix}`}
             </span>
           </div>
           {preferredCurrency !== "VND" && (
@@ -145,22 +222,22 @@ export function TravelCalendarPage() {
 
         {/* Filters */}
         <section
-          aria-label="Bộ lọc lịch du lịch"
+          aria-label={dict.filtersAriaLabel}
           className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 space-y-4"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <label className="block space-y-1.5">
               <span className="text-xs font-semibold text-[var(--color-muted)] flex items-center gap-1.5">
                 <Plane className="w-3.5 h-3.5" />
-                Điểm xuất phát
+                {dict.originLabel}
               </span>
               <select
-                aria-label="Điểm xuất phát"
+                aria-label={dict.originAriaLabel}
                 value={originCode}
                 onChange={(e) => setOriginCode(e.target.value)}
                 className="w-full min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 text-sm font-medium text-[var(--color-ink)]"
               >
-                <option value="ALL">Mọi sân bay xuất phát</option>
+                <option value="ALL">{dict.allOriginsOption}</option>
                 {calendar.origins.map((origin) => (
                   <option key={origin.code} value={origin.code}>
                     {formatOriginLabel(origin)}
@@ -172,15 +249,15 @@ export function TravelCalendarPage() {
             <label className="block space-y-1.5">
               <span className="text-xs font-semibold text-[var(--color-muted)] flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5" />
-                Ngân sách tối đa
+                {dict.maxBudgetLabel}
               </span>
               <select
-                aria-label="Ngân sách tối đa"
+                aria-label={dict.maxBudgetAriaLabel}
                 value={maxBudget}
                 onChange={(e) => setMaxBudget(Number(e.target.value))}
                 className="w-full min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 text-sm font-medium text-[var(--color-ink)]"
               >
-                {BUDGET_OPTIONS.map((opt) => (
+                {budgetOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -197,7 +274,7 @@ export function TravelCalendarPage() {
               />
               <span className="text-xs sm:text-sm font-medium text-[var(--color-ink)] inline-flex items-center gap-1.5">
                 <Luggage className="w-4 h-4 text-[var(--color-muted)]" />
-                Gồm 20kg ký gửi
+                {dict.include20kgLabel}
               </span>
             </label>
 
@@ -210,7 +287,7 @@ export function TravelCalendarPage() {
               />
               <span className="text-xs sm:text-sm font-medium text-[var(--color-ink)] inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                Lọc độ tin cậy ≥ 50
+                {dict.onlyConfidentLabel}
               </span>
             </label>
           </div>
@@ -232,13 +309,13 @@ export function TravelCalendarPage() {
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2">
                   <TrendingDown className="w-5 h-5 text-emerald-700" />
-                  <span>Cửa sổ giá tốt nhất (Xếp hạng theo giá trị &amp; độ tin cậy)</span>
+                  <span>{dict.bestWindowsTitle}</span>
                 </h2>
               </div>
 
               {calendar.bestValueWindows.length === 0 ? (
                 <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-8 text-center text-sm text-[var(--color-muted)]">
-                  Không có quan sát còn hạn phù hợp với bộ lọc hiện tại. Hãy thử mở rộng ngân sách hoặc chọn mọi sân bay xuất phát.
+                  {dict.bestWindowsEmpty}
                 </div>
               ) : (
                 <div
@@ -246,7 +323,13 @@ export function TravelCalendarPage() {
                   className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
                 >
                   {calendar.bestValueWindows.slice(0, 6).map((win) => {
-                    const badge = getConfidenceBadge(win.confidenceTier);
+                    const badge = getConfidenceBadge(win.confidenceTier, dict);
+                    const winLabel =
+                      locale === "vi"
+                        ? win.labelVi
+                        : win.kind === "holiday"
+                          ? (dict.holidayLabels[win.key]?.name ?? win.labelVi)
+                          : formatMonthLabel(win.key, win.labelVi, locale, dict.monthNames);
                     return (
                       <article
                         key={`${win.kind}-${win.key}`}
@@ -255,17 +338,17 @@ export function TravelCalendarPage() {
                         <div className="space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-stone-900 text-white">
-                              #{win.valueRank} · {win.kind === "holiday" ? "Dịp lễ" : "Theo tháng"}
+                              #{win.valueRank} · {win.kind === "holiday" ? dict.kindHoliday : dict.kindMonth}
                             </span>
                             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badge.className}`}>
                               {badge.label}
                             </span>
                           </div>
                           <h3 className="text-base font-bold text-[var(--color-ink)]">
-                            {win.labelVi}
+                            {winLabel}
                           </h3>
                           <p className="text-xs text-[var(--color-muted)]">
-                            {win.bestDeal.from} ({win.bestDeal.fromCode}) → {win.bestDeal.to} ({win.bestDeal.toCode}) · {win.fareCount} quan sát
+                            {win.bestDeal.from} ({win.bestDeal.fromCode}) → {win.bestDeal.to} ({win.bestDeal.toCode}) · {win.fareCount} {dict.observationsUnit}
                           </p>
                         </div>
 
@@ -286,8 +369,8 @@ export function TravelCalendarPage() {
                             );
                           })()}
                           <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-muted)]">
-                            <span>Điểm cơ hội: {win.dealStrengthScore}/100</span>
-                            <span>{formatFreshness(win.freshnessHours)}</span>
+                            <span>{dict.dealStrengthPrefix} {win.dealStrengthScore}/100</span>
+                            <span>{formatFreshness(win.freshnessHours, dict)}</span>
                           </div>
                         </div>
 
@@ -296,13 +379,13 @@ export function TravelCalendarPage() {
                             to={`/route/${win.routePair}`}
                             className="inline-flex items-center justify-center min-h-[40px] px-3 py-1.5 rounded-xl border border-[var(--color-hairline)] text-xs font-semibold text-[var(--color-ink)] hover:bg-stone-50"
                           >
-                            Lịch giá {win.routePair}
+                            {dict.routeCalendarCtaPrefix} {win.routePair}
                           </Link>
                           <Link
                             to={`/deal/${win.bestDeal.id}`}
                             className="inline-flex items-center justify-center min-h-[40px] px-3 py-1.5 rounded-xl bg-[var(--color-primary)] text-white text-xs font-semibold hover:opacity-95"
                           >
-                            Xem chi tiết deal
+                            {dict.viewDealDetailCta}
                           </Link>
                         </div>
                       </article>
@@ -316,14 +399,21 @@ export function TravelCalendarPage() {
             <section className="space-y-4">
               <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-rose-700" />
-                <span>Các kỳ nghỉ lễ Việt Nam</span>
+                <span>{dict.holidaysTitle}</span>
               </h2>
               <div
                 data-testid="travel-calendar-holidays"
                 className="grid grid-cols-1 md:grid-cols-2 gap-4"
               >
                 {calendar.holidayWindows.map((item) => {
-                  const badge = getConfidenceBadge(item.confidenceTier);
+                  const badge = getConfidenceBadge(item.confidenceTier, dict);
+                  const holidayCopy = getHolidayCopy(
+                    item.window.id,
+                    item.window.nameVi,
+                    item.window.descriptionVi,
+                    locale,
+                    dict,
+                  );
                   return (
                     <article
                       key={item.window.id}
@@ -332,10 +422,10 @@ export function TravelCalendarPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <h3 className="text-base font-bold text-[var(--color-ink)]">
-                            {item.window.nameVi}
+                            {holidayCopy.name}
                           </h3>
                           <p className="text-xs text-[var(--color-muted)]">
-                            {item.window.startDate} → {item.window.endDate} · {item.window.descriptionVi}
+                            {item.window.startDate} → {item.window.endDate} · {holidayCopy.description}
                           </p>
                         </div>
                         {item.hasObservedFares && (
@@ -353,7 +443,7 @@ export function TravelCalendarPage() {
                               return (
                                 <>
                                   <div className="text-lg font-bold text-[var(--color-primary)] tabular-nums">
-                                    Từ {holidayDisplay.vndFormatted}
+                                    {dict.fromPricePrefix} {holidayDisplay.vndFormatted}
                                   </div>
                                   {holidayDisplay.referenceText && (
                                     <div className="text-[11px] text-[var(--color-muted)] tabular-nums">
@@ -364,7 +454,7 @@ export function TravelCalendarPage() {
                               );
                             })()}
                             <div className="text-xs text-[var(--color-muted)]">
-                              {item.bestDeal.fromCode} → {item.bestDeal.to} ({item.bestDeal.toCode}) · {item.fareCount} giá quan sát
+                              {item.bestDeal.fromCode} → {item.bestDeal.to} ({item.bestDeal.toCode}) · {item.fareCount} {dict.observedFaresUnit}
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
@@ -372,19 +462,19 @@ export function TravelCalendarPage() {
                               to={`/route/${item.bestDeal.fromCode.toUpperCase()}-${item.bestDeal.toCode.toUpperCase()}`}
                               className="inline-flex items-center justify-center min-h-[38px] px-3 py-1.5 rounded-xl border border-[var(--color-hairline)] text-xs font-semibold hover:bg-stone-50"
                             >
-                              Xem chặng
+                              {dict.viewRouteCta}
                             </Link>
                             <Link
                               to={`/deal/${item.bestDeal.id}`}
                               className="inline-flex items-center justify-center min-h-[38px] px-3 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-semibold hover:bg-stone-800"
                             >
-                              Chi tiết
+                              {dict.detailsCta}
                             </Link>
                           </div>
                         </div>
                       ) : (
                         <div className="pt-2 border-t border-stone-100 text-xs text-[var(--color-muted)]">
-                          Chưa có dữ liệu quan sát còn hạn (&le;48h) cho kỳ nghỉ này theo bộ lọc hiện tại.
+                          {dict.holidayEmpty}
                         </div>
                       )}
                     </article>
@@ -397,11 +487,11 @@ export function TravelCalendarPage() {
             <section className="space-y-4">
               <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2">
                 <Compass className="w-5 h-5 text-sky-700" />
-                <span>Tổng hợp theo tháng khởi hành</span>
+                <span>{dict.monthsTitle}</span>
               </h2>
               {calendar.months.length === 0 ? (
                 <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-8 text-center text-sm text-[var(--color-muted)]">
-                  Chưa có dữ liệu tháng phù hợp bộ lọc.
+                  {dict.monthsEmpty}
                 </div>
               ) : (
                 <div
@@ -409,7 +499,13 @@ export function TravelCalendarPage() {
                   className="space-y-4"
                 >
                   {calendar.months.map((month) => {
-                    const badge = getConfidenceBadge(month.confidenceTier);
+                    const badge = getConfidenceBadge(month.confidenceTier, dict);
+                    const monthHeading = formatMonthLabel(
+                      month.monthKey,
+                      month.monthLabelVi,
+                      locale,
+                      dict.monthNames,
+                    );
                     return (
                       <article
                         key={month.monthKey}
@@ -423,10 +519,10 @@ export function TravelCalendarPage() {
                               <>
                                 <div>
                                   <h3 className="text-lg font-bold text-[var(--color-ink)]">
-                                    {month.monthLabelVi}
+                                    {monthHeading}
                                   </h3>
                                   <p className="text-xs text-[var(--color-muted)] tabular-nums">
-                                    {month.fareCount} quan sát · {month.destinationCount} điểm đến · Trung vị {medianDisplay.vndFormatted}
+                                    {month.fareCount} {dict.observationsUnit} · {month.destinationCount} {dict.destinationsUnit} · {dict.medianPrefix} {medianDisplay.vndFormatted}
                                     {medianDisplay.referenceText && ` (${medianDisplay.referenceText})`}
                                   </p>
                                 </div>
@@ -436,7 +532,7 @@ export function TravelCalendarPage() {
                                   </span>
                                   <span className="text-right">
                                     <span className="block text-base font-bold text-[var(--color-primary)] tabular-nums">
-                                      Thấp nhất {lowestDisplay.vndFormatted}
+                                      {dict.lowestPrefix} {lowestDisplay.vndFormatted}
                                     </span>
                                     {lowestDisplay.referenceText && (
                                       <span className="block text-[11px] text-[var(--color-muted)] tabular-nums">
@@ -462,7 +558,7 @@ export function TravelCalendarPage() {
                                     {dest.flag} {dest.originCode} → {dest.destinationName} ({dest.destinationCode})
                                   </div>
                                   <div className="text-[11px] text-[var(--color-muted)]">
-                                    {dest.hasDirectFlight ? "Có bay thẳng" : "Có nối chuyến"} · {dest.fareCount} mẫu
+                                    {dest.hasDirectFlight ? dict.directFlight : dict.connectingFlight} · {dest.fareCount} {dict.samplesUnit}
                                   </div>
                                 </div>
                                 {(() => {
@@ -487,14 +583,14 @@ export function TravelCalendarPage() {
                                   to={`/route/${dest.routePair}`}
                                   className="text-xs font-semibold text-sky-700 hover:underline"
                                 >
-                                  Lịch 90 ngày ({dest.routePair})
+                                  {dict.calendar90dCta} ({dest.routePair})
                                 </Link>
                                 <span className="text-stone-300">·</span>
                                 <Link
                                   to={`/deal/${dest.bestDeal.id}`}
                                   className="text-xs font-semibold text-[var(--color-primary)] hover:underline"
                                 >
-                                  Xem deal
+                                  {dict.viewDealShortCta}
                                 </Link>
                               </div>
                             </div>

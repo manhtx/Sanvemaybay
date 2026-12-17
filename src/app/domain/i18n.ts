@@ -1031,6 +1031,64 @@ export interface LocaleDictionary {
     emptyCtaPrefix: string;
     airportLabels: Record<string, string>;
   };
+  travelCalendar: {
+    heroBadge: string;
+    title: string;
+    subtitle: string;
+    freshnessRule: string;
+    showingPrefix: string;
+    showingSuffix: string;
+    staleFilteredPrefix: string;
+    staleFilteredSuffix: string;
+    filtersAriaLabel: string;
+    originLabel: string;
+    originAriaLabel: string;
+    allOriginsOption: string;
+    maxBudgetLabel: string;
+    maxBudgetAriaLabel: string;
+    budgetOptions: {
+      unlimited: string;
+      under2m: string;
+      under3_5m: string;
+      under5m: string;
+      under10m: string;
+    };
+    include20kgLabel: string;
+    onlyConfidentLabel: string;
+    confidenceHigh: string;
+    confidenceMedium: string;
+    confidenceLow: string;
+    freshnessUnknown: string;
+    freshnessUnderOneHour: string;
+    freshnessHoursPrefix: string;
+    freshnessHoursSuffix: string;
+    bestWindowsTitle: string;
+    bestWindowsEmpty: string;
+    kindHoliday: string;
+    kindMonth: string;
+    observationsUnit: string;
+    dealStrengthPrefix: string;
+    routeCalendarCtaPrefix: string;
+    viewDealDetailCta: string;
+    holidaysTitle: string;
+    fromPricePrefix: string;
+    observedFaresUnit: string;
+    viewRouteCta: string;
+    detailsCta: string;
+    holidayEmpty: string;
+    holidayLabels: Record<string, { name: string; description: string }>;
+    monthsTitle: string;
+    monthsEmpty: string;
+    destinationsUnit: string;
+    medianPrefix: string;
+    lowestPrefix: string;
+    directFlight: string;
+    connectingFlight: string;
+    samplesUnit: string;
+    calendar90dCta: string;
+    viewDealShortCta: string;
+    monthNames: string[];
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -2146,6 +2204,109 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         HKG: "HKG — Hồng Kông",
       },
     },
+    travelCalendar: {
+      heroBadge: "Lịch du lịch & Mùa lễ Việt Nam",
+      title: "Lịch săn vé theo tháng & dịp lễ Việt Nam",
+      subtitle:
+        "Tổng hợp dữ liệu giá vé quan sát còn hiệu lực (tối đa 48 giờ) theo điểm xuất phát, điểm đến, từng tháng và các kỳ nghỉ lễ lớn tại Việt Nam. Độ mạnh của deal và độ tin cậy dữ liệu được tách bạch rõ ràng.",
+      freshnessRule: "Loại bỏ dữ liệu quá hạn (>48h) và giá không hợp lệ",
+      showingPrefix: "Đang hiển thị",
+      showingSuffix: "quan sát hợp lệ",
+      staleFilteredPrefix: "Đã lọc",
+      staleFilteredSuffix: "giá quá hạn",
+      filtersAriaLabel: "Bộ lọc lịch du lịch",
+      originLabel: "Điểm xuất phát",
+      originAriaLabel: "Điểm xuất phát",
+      allOriginsOption: "Mọi sân bay xuất phát",
+      maxBudgetLabel: "Ngân sách tối đa",
+      maxBudgetAriaLabel: "Ngân sách tối đa",
+      budgetOptions: {
+        unlimited: "Không giới hạn ngân sách",
+        under2m: "Dưới 2.000.000₫",
+        under3_5m: "Dưới 3.500.000₫",
+        under5m: "Dưới 5.000.000₫",
+        under10m: "Dưới 10.000.000₫",
+      },
+      include20kgLabel: "Gồm 20kg ký gửi",
+      onlyConfidentLabel: "Lọc độ tin cậy ≥ 50",
+      confidenceHigh: "Độ tin cậy cao",
+      confidenceMedium: "Độ tin cậy trung bình",
+      confidenceLow: "Ít mẫu / Cần xác minh",
+      freshnessUnknown: "Chưa rõ độ mới",
+      freshnessUnderOneHour: "Mới cập nhật (<1h)",
+      freshnessHoursPrefix: "Quan sát",
+      freshnessHoursSuffix: "h trước",
+      bestWindowsTitle: "Cửa sổ giá tốt nhất (Xếp hạng theo giá trị & độ tin cậy)",
+      bestWindowsEmpty:
+        "Không có quan sát còn hạn phù hợp với bộ lọc hiện tại. Hãy thử mở rộng ngân sách hoặc chọn mọi sân bay xuất phát.",
+      kindHoliday: "Dịp lễ",
+      kindMonth: "Theo tháng",
+      observationsUnit: "quan sát",
+      dealStrengthPrefix: "Điểm cơ hội:",
+      routeCalendarCtaPrefix: "Lịch giá",
+      viewDealDetailCta: "Xem chi tiết deal",
+      holidaysTitle: "Các kỳ nghỉ lễ Việt Nam",
+      fromPricePrefix: "Từ",
+      observedFaresUnit: "giá quan sát",
+      viewRouteCta: "Xem chặng",
+      detailsCta: "Chi tiết",
+      holidayEmpty:
+        "Chưa có dữ liệu quan sát còn hạn (≤48h) cho kỳ nghỉ này theo bộ lọc hiện tại.",
+      holidayLabels: {
+        "giang-sinh-2026": {
+          name: "Giáng Sinh & Cuối năm 2026",
+          description: "Kỳ nghỉ cuối tuần Giáng Sinh 2026.",
+        },
+        "tet-duong-lich-2027": {
+          name: "Tết Dương Lịch 2027",
+          description: "Kỳ nghỉ lễ đầu năm mới 2027.",
+        },
+        "tet-nguyen-dan-2027": {
+          name: "Tết Nguyên Đán Đinh Mùi 2027",
+          description: "Cao điểm Tết Âm lịch Đinh Mùi (Mùng 1 Tết: 06/02/2027).",
+        },
+        "gio-to-hung-vuong-2027": {
+          name: "Giỗ Tổ Hùng Vương 2027",
+          description: "Kỳ nghỉ Giỗ Tổ Hùng Vương (10/3 Âm lịch).",
+        },
+        "thong-nhat-lao-dong-2027": {
+          name: "Lễ 30/4 – 01/05/2027",
+          description: "Kỳ nghỉ Ngày Giải phóng miền Nam & Quốc tế Lao động.",
+        },
+        "he-2027": {
+          name: "Cao điểm Du lịch Hè 2027",
+          description: "Mùa du lịch hè gia đình và nghỉ phép dài ngày.",
+        },
+        "quoc-khanh-2027": {
+          name: "Lễ Quốc Khánh 02/09/2027",
+          description: "Kỳ nghỉ lễ Quốc Khánh 02/09.",
+        },
+      },
+      monthsTitle: "Tổng hợp theo tháng khởi hành",
+      monthsEmpty: "Chưa có dữ liệu tháng phù hợp bộ lọc.",
+      destinationsUnit: "điểm đến",
+      medianPrefix: "Trung vị",
+      lowestPrefix: "Thấp nhất",
+      directFlight: "Có bay thẳng",
+      connectingFlight: "Có nối chuyến",
+      samplesUnit: "mẫu",
+      calendar90dCta: "Lịch 90 ngày",
+      viewDealShortCta: "Xem deal",
+      monthNames: [
+        "Tháng 1",
+        "Tháng 2",
+        "Tháng 3",
+        "Tháng 4",
+        "Tháng 5",
+        "Tháng 6",
+        "Tháng 7",
+        "Tháng 8",
+        "Tháng 9",
+        "Tháng 10",
+        "Tháng 11",
+        "Tháng 12",
+      ],
+    },
   },
   en: {
     nav: {
@@ -3258,6 +3419,109 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         NRT: "NRT — Tokyo",
         HKG: "HKG — Hong Kong",
       },
+    },
+    travelCalendar: {
+      heroBadge: "Travel Calendar & Vietnam Holidays",
+      title: "Monthly & Vietnam Holiday Fare Calendar",
+      subtitle:
+        "Aggregates valid observed airfare data (up to 48 hours) by origin, destination, month, and major Vietnam holiday windows. Deal strength and data confidence are kept strictly separate.",
+      freshnessRule: "Excludes expired data (>48h) and invalid fares",
+      showingPrefix: "Showing",
+      showingSuffix: "valid observations",
+      staleFilteredPrefix: "Filtered",
+      staleFilteredSuffix: "stale fares",
+      filtersAriaLabel: "Travel calendar filters",
+      originLabel: "Origin",
+      originAriaLabel: "Origin",
+      allOriginsOption: "All departure airports",
+      maxBudgetLabel: "Max budget",
+      maxBudgetAriaLabel: "Max budget",
+      budgetOptions: {
+        unlimited: "Unlimited budget",
+        under2m: "Under 2,000,000₫",
+        under3_5m: "Under 3,500,000₫",
+        under5m: "Under 5,000,000₫",
+        under10m: "Under 10,000,000₫",
+      },
+      include20kgLabel: "Include 20kg checked bag",
+      onlyConfidentLabel: "Confidence ≥ 50 only",
+      confidenceHigh: "High confidence",
+      confidenceMedium: "Medium confidence",
+      confidenceLow: "Low sample / Needs verification",
+      freshnessUnknown: "Freshness unknown",
+      freshnessUnderOneHour: "Just updated (<1h)",
+      freshnessHoursPrefix: "Observed",
+      freshnessHoursSuffix: "h ago",
+      bestWindowsTitle: "Best-Value Windows (Ranked by value & confidence)",
+      bestWindowsEmpty:
+        "No valid observations match the current filters. Try expanding your budget or selecting all departure airports.",
+      kindHoliday: "Holiday",
+      kindMonth: "Monthly",
+      observationsUnit: "observations",
+      dealStrengthPrefix: "Deal strength:",
+      routeCalendarCtaPrefix: "Fare calendar",
+      viewDealDetailCta: "View deal details",
+      holidaysTitle: "Vietnam Holiday Windows",
+      fromPricePrefix: "From",
+      observedFaresUnit: "observed fares",
+      viewRouteCta: "View route",
+      detailsCta: "Details",
+      holidayEmpty:
+        "No valid observations (≤48h) for this holiday under the current filters.",
+      holidayLabels: {
+        "giang-sinh-2026": {
+          name: "Christmas & Year-End 2026",
+          description: "Christmas 2026 weekend holiday window.",
+        },
+        "tet-duong-lich-2027": {
+          name: "New Year 2027",
+          description: "2027 New Year holiday window.",
+        },
+        "tet-nguyen-dan-2027": {
+          name: "Tet Holiday 2027 (Lunar New Year)",
+          description: "Peak Lunar New Year window (1st day of Tet: 06/02/2027).",
+        },
+        "gio-to-hung-vuong-2027": {
+          name: "Hung Kings' Commemoration 2027",
+          description: "Hung Kings' Commemoration holiday (10th day of 3rd lunar month).",
+        },
+        "thong-nhat-lao-dong-2027": {
+          name: "Reunification & Labor Day 2027",
+          description: "Reunification Day (Apr 30) & International Workers' Day (May 1).",
+        },
+        "he-2027": {
+          name: "Summer 2027 Peak Travel",
+          description: "Family summer travel season and extended breaks.",
+        },
+        "quoc-khanh-2027": {
+          name: "National Day 2027 (Sep 2)",
+          description: "Vietnam National Day holiday window (Sep 2).",
+        },
+      },
+      monthsTitle: "Summary by Departure Month",
+      monthsEmpty: "No monthly data matches the current filters.",
+      destinationsUnit: "destinations",
+      medianPrefix: "Median",
+      lowestPrefix: "Lowest",
+      directFlight: "Direct flights",
+      connectingFlight: "Connecting flights",
+      samplesUnit: "samples",
+      calendar90dCta: "90-day calendar",
+      viewDealShortCta: "View deal",
+      monthNames: [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+      ],
     },
   },
 };
