@@ -29,6 +29,7 @@ import {
   readStoredLocale,
 } from "../domain/i18n";
 import { formatWatchStatusLabel, WatchIntent } from "../domain/watch";
+import { evaluateWatchQuota } from "../domain/planTiers";
 import {
   evaluateWatchesAgainstDeals,
   WatchEvaluationStatus,
@@ -117,6 +118,9 @@ export function WatchPage({
   const [consentError, setConsentError] = useState<string | null>(null);
   const [include20kgBaggage, setInclude20kgBaggage] = useState<boolean>(initialInclude20kgBaggage);
 
+  const watchQuota = evaluateWatchQuota(watches, "free");
+  const isWatchLimitReached = !watchQuota.canCreateWatch;
+
   useEffect(() => {
     const handleLocaleEvent = (event: Event) => {
       const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
@@ -173,6 +177,10 @@ export function WatchPage({
   }
 
   function handleOpenCreateWatch() {
+    if (isWatchLimitReached) {
+      setIsCreateOpen(false);
+      return;
+    }
     const err = validateExplicitConsent(consentAccepted, "watch");
     if (err) {
       setConsentError(err);
@@ -195,19 +203,49 @@ export function WatchPage({
               {wp.subtitle}
             </p>
             <div className="text-xs text-stone-500 mt-1">{wp.totalRoutesLabel} {watches.length}</div>
+            {watchQuota.maxActiveWatchAlerts !== null && (
+              <div
+                data-testid="watch-quota-status"
+                className={`text-xs mt-1 font-medium ${
+                  isWatchLimitReached ? "text-amber-700" : "text-stone-500"
+                }`}
+              >
+                {wp.quotaStatusPrefix} {watchQuota.activeCount}/{watchQuota.maxActiveWatchAlerts}
+              </div>
+            )}
           </div>
 
           <div>
             <button
               type="button"
+              data-testid="create-watch-button"
               onClick={handleOpenCreateWatch}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0084e6] hover:bg-[#006ec4] text-xs font-semibold text-white transition shadow-xs cursor-pointer"
+              disabled={isWatchLimitReached}
+              aria-disabled={isWatchLimitReached}
+              aria-describedby={isWatchLimitReached ? "watch-quota-notice" : undefined}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition shadow-xs ${
+                isWatchLimitReached
+                  ? "bg-stone-200 text-stone-500 cursor-not-allowed"
+                  : "bg-[#0084e6] hover:bg-[#006ec4] text-white cursor-pointer"
+              }`}
             >
               <Plus className="w-4 h-4" />
               <span>{wp.createWatchCta}</span>
             </button>
           </div>
         </div>
+
+        {isWatchLimitReached && (
+          <div
+            id="watch-quota-notice"
+            role="alert"
+            data-testid="watch-quota-notice"
+            className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 shadow-xs space-y-1"
+          >
+            <p className="text-xs sm:text-sm font-bold">{wp.quotaLimitNoticeTitle}</p>
+            <p className="text-xs text-amber-900 leading-relaxed">{wp.quotaLimitNoticeBody}</p>
+          </div>
+        )}
 
         {/* Explicit consent control for watch creation */}
         <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-xs space-y-2">
@@ -531,7 +569,7 @@ export function WatchPage({
         )}
 
         {/* Read-only Free vs Premium capability matrix & 0% commission-bias guarantee */}
-        <PlanTiersSummary activeWatchCount={watches.length} />
+        <PlanTiersSummary activeWatchCount={watchQuota.activeCount} />
 
         {/* Modal for manual adding */}
         <WatchModal

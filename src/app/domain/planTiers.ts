@@ -1,3 +1,5 @@
+import type { WatchStatus } from "./watch";
+
 /**
  * Milestone 8 sustainable monetization architecture:
  * - Deterministic Free vs Premium capability matrix (retaining core opportunity
@@ -287,4 +289,93 @@ export function verifyDealScoreCommissionInvariance<
     const variantScore = computeScore(combined);
     return Object.is(variantScore, baselineScore);
   });
+}
+
+const INACTIVE_WATCH_STATUSES: ReadonlySet<WatchStatus> = new Set<WatchStatus>([
+  "paused",
+  "expired",
+]);
+
+/**
+ * Returns true if a watch counts toward active alert quota (excludes paused
+ * and expired watches).
+ */
+export function isWatchActiveForQuota(watch: {
+  readonly status: WatchStatus;
+}): boolean {
+  return !INACTIVE_WATCH_STATUSES.has(watch.status);
+}
+
+/**
+ * Deterministically counts active watches (excluding paused and expired).
+ */
+export function countActiveWatches(
+  watches: readonly { readonly status: WatchStatus }[],
+): number {
+  let count = 0;
+  for (const watch of watches) {
+    if (isWatchActiveForQuota(watch)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+export interface WatchQuotaEvaluation {
+  readonly tier: PlanTier;
+  readonly activeCount: number;
+  readonly maxActiveWatchAlerts: number | null;
+  readonly remainingSlots: number | null;
+  readonly isAtLimit: boolean;
+  readonly canCreateWatch: boolean;
+}
+
+/**
+ * Evaluates active watch quota against the tier's deterministic
+ * maxActiveWatchAlerts limit (5 for Free, null/unlimited for Premium).
+ */
+export function evaluateWatchQuota(
+  watchesOrCount: readonly { readonly status: WatchStatus }[] | number,
+  tier: PlanTier = "free",
+): WatchQuotaEvaluation {
+  const activeCount =
+    typeof watchesOrCount === "number"
+      ? Number.isFinite(watchesOrCount)
+        ? Math.max(0, Math.floor(watchesOrCount))
+        : 0
+      : countActiveWatches(watchesOrCount);
+  const maxActiveWatchAlerts = PLAN_TIER_MATRIX[tier].maxActiveWatchAlerts;
+
+  if (maxActiveWatchAlerts === null) {
+    return {
+      tier,
+      activeCount,
+      maxActiveWatchAlerts: null,
+      remainingSlots: null,
+      isAtLimit: false,
+      canCreateWatch: true,
+    };
+  }
+
+  const remainingSlots = Math.max(0, maxActiveWatchAlerts - activeCount);
+  const isAtLimit = activeCount >= maxActiveWatchAlerts;
+
+  return {
+    tier,
+    activeCount,
+    maxActiveWatchAlerts,
+    remainingSlots,
+    isAtLimit,
+    canCreateWatch: !isAtLimit,
+  };
+}
+
+/**
+ * Returns whether a new watch can be created under the given plan tier.
+ */
+export function canCreateWatchForTier(
+  watchesOrCount: readonly { readonly status: WatchStatus }[] | number,
+  tier: PlanTier = "free",
+): boolean {
+  return evaluateWatchQuota(watchesOrCount, tier).canCreateWatch;
 }

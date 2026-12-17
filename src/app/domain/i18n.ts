@@ -475,6 +475,9 @@ export interface LocaleDictionary {
     lowestObservedWithBaggageLabel: string;
     baggageFeeIncludedPrefix: string;
     baggageIncludedZeroLabel: string;
+    quotaStatusPrefix: string;
+    quotaLimitNoticeTitle: string;
+    quotaLimitNoticeBody: string;
   };
   savedPage: {
     title: string;
@@ -1914,6 +1917,10 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       lowestObservedWithBaggageLabel: "Giá thực gồm 20kg ký gửi",
       baggageFeeIncludedPrefix: "Đã gồm phí 20kg:",
       baggageIncludedZeroLabel: "Đã gồm ký gửi (0₫)",
+      quotaStatusPrefix: "Cảnh báo đang hoạt động (gói Free):",
+      quotaLimitNoticeTitle: "Đã đạt giới hạn 5 tuyến theo dõi đang hoạt động của gói Free",
+      quotaLimitNoticeBody:
+        "Bạn đang có tối đa số tuyến theo dõi hoạt động cho phép trên gói Free. Hãy tạm dừng hoặc xóa bớt tuyến hiện có để tạo tuyến mới, hoặc xem bảng so sánh gói Free và Premium bên dưới.",
     },
     savedPage: {
       title: "Cơ hội đã lưu",
@@ -3516,6 +3523,10 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       lowestObservedWithBaggageLabel: "Effective fare w/ 20kg",
       baggageFeeIncludedPrefix: "Incl. 20kg fee:",
       baggageIncludedZeroLabel: "Baggage included (0₫)",
+      quotaStatusPrefix: "Active alerts (Free tier):",
+      quotaLimitNoticeTitle: "Free-tier limit of 5 active watch alerts reached",
+      quotaLimitNoticeBody:
+        "You have reached the maximum number of active watch alerts included in the Free tier. Pause or delete an existing watch to create a new one, or review the Free vs Premium tier comparison below.",
     },
     savedPage: {
       title: "Saved Opportunities",
