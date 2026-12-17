@@ -924,6 +924,12 @@ export interface LocaleDictionary {
     validationSameAirport: string;
     validationInvalidTarget: string;
     validationInvalidTelegram: string;
+    consentPrefix: string;
+    consentMiddle: string;
+    consentAnd: string;
+    privacyPolicyLink: string;
+    termsOfServiceLink: string;
+    validationConsentRequired: string;
     submitErrorFallback: string;
     submitExceptionFallback: string;
     airports: {
@@ -2328,6 +2334,14 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       validationSameAirport: "Điểm đi và điểm đến không được trùng nhau.",
       validationInvalidTarget: "Vui lòng nhập mức giá mục tiêu hợp lệ (≥ 100.000₫).",
       validationInvalidTelegram: "Telegram Chat ID phải là dãy chữ số hợp lệ (5–20 chữ số).",
+      consentPrefix: "Tôi xác nhận mình từ ",
+      consentMiddle:
+        " tuổi trở lên, đồng ý nhận cảnh báo giá qua email/Telegram và chấp thuận ",
+      consentAnd: " cùng ",
+      privacyPolicyLink: "Chính sách quyền riêng tư",
+      termsOfServiceLink: "Điều khoản sử dụng",
+      validationConsentRequired:
+        "Vui lòng xác nhận bạn từ 16 tuổi trở lên và đồng ý với Chính sách quyền riêng tư cùng Điều khoản sử dụng trước khi đăng ký nhận cảnh báo.",
       submitErrorFallback: "Không thể tạo theo dõi lúc này. Vui lòng thử lại.",
       submitExceptionFallback: "Đã xảy ra lỗi khi tạo theo dõi.",
       airports: {
@@ -3875,6 +3889,14 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       validationSameAirport: "Departure and arrival airports must be different.",
       validationInvalidTarget: "Please enter a valid target price (≥ 100,000₫).",
       validationInvalidTelegram: "Telegram Chat ID must be a valid numeric ID (5–20 digits).",
+      consentPrefix: "I confirm I am ",
+      consentMiddle:
+        " years or older, agree to receive price alerts via email/Telegram, and accept the ",
+      consentAnd: " and ",
+      privacyPolicyLink: "Privacy Policy",
+      termsOfServiceLink: "Terms of Service",
+      validationConsentRequired:
+        "Please confirm you are 16 or older and agree to the Privacy Policy and Terms of Service before subscribing to alerts.",
       submitErrorFallback: "Unable to create price alert right now. Please try again.",
       submitExceptionFallback: "An error occurred while creating the price alert.",
       airports: {

@@ -1,6 +1,12 @@
 import { useState, useEffect } from "react";
 import { X, Bell, Check, ChevronDown, ChevronUp, Mail, Send, ShieldCheck } from "lucide-react";
 import { createWatch } from "../data/watchApi";
+import {
+  MINIMUM_USER_AGE,
+  PRIVACY_POLICY_PATH,
+  TERMS_OF_SERVICE_PATH,
+  validateExplicitConsent,
+} from "../domain/consentPolicy";
 import { type SupportedCurrency } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
@@ -115,12 +121,14 @@ export function WatchModal({
   const [maxStops, setMaxStops] = useState<number | undefined>(opportunity?.stops);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setIsSuccess(false);
+      setConsentAccepted(false);
       setError(null);
       setOriginCode(opportunity?.originCode || initialOrigin || "HAN");
       setDestinationCode(opportunity?.destinationCode || initialDestination || "SGN");
@@ -163,6 +171,11 @@ export function WatchModal({
     }
     if (channel === "telegram" && !/^-?\d{5,20}$/.test(telegramId.trim())) {
       setError(copy.validationInvalidTelegram);
+      return;
+    }
+    const consentError = validateExplicitConsent(consentAccepted, "alert");
+    if (consentError) {
+      setError(activeLocale === "en" ? copy.validationConsentRequired : consentError);
       return;
     }
 
@@ -491,6 +504,50 @@ export function WatchModal({
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Explicit Decree 13 consent and minimum-age notice */}
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+              <label
+                htmlFor="watch-modal-consent"
+                className="flex items-start gap-2.5 cursor-pointer text-xs text-stone-700 leading-relaxed"
+              >
+                <input
+                  id="watch-modal-consent"
+                  type="checkbox"
+                  checked={consentAccepted}
+                  onChange={(e) => {
+                    setConsentAccepted(e.target.checked);
+                    if (e.target.checked) {
+                      setError(null);
+                    }
+                  }}
+                  className="mt-0.5 h-4 w-4 rounded border-stone-300 text-[#0068b8] focus:ring-[#0068b8] shrink-0"
+                />
+                <span>
+                  {copy.consentPrefix}
+                  {MINIMUM_USER_AGE}
+                  {copy.consentMiddle}
+                  <a
+                    href={PRIVACY_POLICY_PATH}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#0068b8] hover:underline font-medium"
+                  >
+                    {copy.privacyPolicyLink}
+                  </a>
+                  {copy.consentAnd}
+                  <a
+                    href={TERMS_OF_SERVICE_PATH}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#0068b8] hover:underline font-medium"
+                  >
+                    {copy.termsOfServiceLink}
+                  </a>
+                  .
+                </span>
+              </label>
             </div>
 
             {error && (
