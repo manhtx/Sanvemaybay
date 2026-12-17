@@ -1,5 +1,9 @@
 import type { Deal } from "../data/deals";
 import { defaultPreferences, type UserPreferences } from "../lib/preferences";
+import {
+  compareTrueCostWithVietnamAirlines,
+  getCarrier20kgBaggageTariff,
+} from "./costEpistemic";
 import { isSourceCitedPromotion, PROMOTION_CATALOG } from "./promotionCatalog";
 import { matchPromotions, type MatchedPromotion, type Promotion } from "./promotionMatching";
 import { rankPersonalizedFeed } from "./travelFeed";
@@ -19,11 +23,24 @@ export interface CatalogPromotionDisclosure {
   sourceLabel?: string;
 }
 
+export interface CatalogBaggage20kgComparison {
+  hasKnownTariff: boolean;
+  feeVnd: number | null;
+  effectiveTotalVnd: number;
+  isInternational: boolean;
+  tripLegs: 1 | 2;
+  tariffSourceName: string;
+  tariffSourceUrl: string;
+  tariffUpdatedAt: string;
+  tariffNote: string;
+}
+
 export interface DealsCatalogEntry {
   deal: Deal;
   matchedPromotions: CatalogPromotionDisclosure[];
   bestPromotion: CatalogPromotionDisclosure | null;
   bestEstimatedSaving: number;
+  baggage20kg: CatalogBaggage20kgComparison | null;
 }
 
 export interface BuildDealsCatalogViewOptions {
@@ -31,6 +48,7 @@ export interface BuildDealsCatalogViewOptions {
   preferences?: UserPreferences;
   promotions?: Promotion[];
   now?: Date;
+  include20kgBaggage?: boolean;
 }
 
 function toCatalogPromotionDisclosure(match: MatchedPromotion): CatalogPromotionDisclosure {
@@ -54,11 +72,53 @@ function toCatalogPromotionDisclosure(match: MatchedPromotion): CatalogPromotion
   };
 }
 
+function computeBaggage20kgComparison(deal: Deal): CatalogBaggage20kgComparison {
+  const isInternational =
+    deal.tripType === "international" ||
+    (deal.region !== "domestic" &&
+      deal.country !== "Việt Nam" &&
+      deal.country !== "Vietnam");
+  const tripLegs: 1 | 2 = deal.returnDate ? 2 : 1;
+  const tariff = getCarrier20kgBaggageTariff(deal.airlineCode || deal.airline);
+  const hasKnownTariff = tariff !== null;
+
+  const comparison = compareTrueCostWithVietnamAirlines({
+    basePrice: deal.price,
+    airlineCode: deal.airlineCode,
+    airline: deal.airline,
+    isInternational,
+    tripLegs,
+  });
+
+  // Never treat an unknown carrier's baggage fee as 0 VND.
+  const feeVnd = hasKnownTariff
+    ? comparison.candidateBaggage20kgVnd
+    : comparison.candidateBaggage20kgVnd > 0
+      ? comparison.candidateBaggage20kgVnd
+      : null;
+
+  const effectiveTotalVnd =
+    feeVnd !== null ? deal.price + feeVnd : deal.price;
+
+  return {
+    hasKnownTariff,
+    feeVnd,
+    effectiveTotalVnd,
+    isInternational,
+    tripLegs,
+    tariffSourceName: comparison.tariffSourceName,
+    tariffSourceUrl: comparison.tariffSourceUrl,
+    tariffUpdatedAt: comparison.tariffUpdatedAt,
+    tariffNote: comparison.tariffNote,
+  };
+}
+
 /**
  * Builds a pure catalog view for DealsPage by optionally applying transparent
- * preference-based ranking (`rankPersonalizedFeed`) and attaching active,
- * source-cited promotion disclosures (`matchPromotions`) without mutating input
- * deals or altering Deal Score / observed price facts.
+ * preference-based ranking (`rankPersonalizedFeed`), optional 20kg checked-baggage
+ * true-cost comparison (`compareTrueCostWithVietnamAirlines`) for fair `price_asc`
+ * sorting, and attaching active, source-cited promotion disclosures (`matchPromotions`)
+ * without mutating input deals or altering Deal Score / observed price facts.
  */
 export function buildDealsCatalogView(
   deals: readonly Deal[],
@@ -72,21 +132,34 @@ export function buildDealsCatalogView(
   const preferences = options.preferences ?? defaultPreferences;
   const promotions = options.promotions ?? PROMOTION_CATALOG;
   const now = options.now ?? new Date();
+  const include20kgBaggage = options.include20kgBaggage ?? false;
 
   const baseDeals = [...deals];
   const orderedDeals =
     sort === "personalized" ? rankPersonalizedFeed(baseDeals, preferences) : baseDeals;
 
-  return orderedDeals.map((deal) => {
+  const entries: DealsCatalogEntry[] = orderedDeals.map((deal) => {
     const matches = matchPromotions(deal, promotions, now);
     const matchedPromotions = matches.map(toCatalogPromotionDisclosure);
     const bestPromotion = matchedPromotions[0] ?? null;
+    const baggage20kg = include20kgBaggage ? computeBaggage20kgComparison(deal) : null;
 
     return {
       deal,
       matchedPromotions,
       bestPromotion,
       bestEstimatedSaving: bestPromotion ? bestPromotion.estimatedSaving : 0,
+      baggage20kg,
     };
   });
+
+  if (sort === "price_asc") {
+    entries.sort((a, b) => {
+      const aPrice = a.baggage20kg ? a.baggage20kg.effectiveTotalVnd : a.deal.price;
+      const bPrice = b.baggage20kg ? b.baggage20kg.effectiveTotalVnd : b.deal.price;
+      return aPrice - bPrice;
+    });
+  }
+
+  return entries;
 }

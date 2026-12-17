@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Tag,
+  Luggage,
 } from "lucide-react";
 import { Deal } from "../data/deals";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
@@ -43,6 +44,7 @@ export interface DealsPageProps {
   initialFeedStatus?: string;
   initialFeedAgeMinutes?: number;
   initialSort?: SortType;
+  initialInclude20kgBaggage?: boolean;
 }
 
 export function DealsPage({
@@ -52,6 +54,7 @@ export function DealsPage({
   initialFeedStatus = "healthy",
   initialFeedAgeMinutes,
   initialSort = "score",
+  initialInclude20kgBaggage = false,
 }: DealsPageProps = {}) {
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
@@ -82,6 +85,7 @@ export function DealsPage({
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [maxBudget, setMaxBudget] = useState<number | "all">("all");
   const [directOnly, setDirectOnly] = useState<boolean>(false);
+  const [include20kgBaggage, setInclude20kgBaggage] = useState<boolean>(initialInclude20kgBaggage);
   const [showFilters, setShowFilters] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
   const [selectedWatchDeal, setSelectedWatchDeal] = useState<Deal | null>(null);
@@ -171,8 +175,9 @@ export function DealsPage({
       buildDealsCatalogView(opportunities, {
         sort,
         preferences,
+        include20kgBaggage,
       }),
-    [opportunities, sort, preferences],
+    [opportunities, sort, preferences, include20kgBaggage],
   );
 
   const qualifiedCount = useMemo(
@@ -350,6 +355,33 @@ export function DealsPage({
           </div>
         </div>
 
+        {/* 20kg Checked-Baggage True-Cost Toggle & Tariff Disclosure */}
+        <div className="rounded-[var(--radius-md)] border border-[var(--color-hairline)] bg-white px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={include20kgBaggage}
+            data-testid="toggle-20kg-baggage"
+            onClick={() => setInclude20kgBaggage((prev) => !prev)}
+            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 min-h-[40px] text-xs font-semibold transition-colors shrink-0 ${
+              include20kgBaggage
+                ? "bg-sky-50 border-sky-300 text-sky-900"
+                : "bg-white border-[var(--color-hairline)] text-[var(--color-ink)] hover:bg-[var(--color-surface-soft)]"
+            }`}
+          >
+            <Luggage className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" />
+            <span>{include20kgBaggage ? dp.baggageToggleActive : dp.baggageToggleLabel}</span>
+          </button>
+          {include20kgBaggage && (
+            <p
+              data-testid="baggage-tariff-note"
+              className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+            >
+              {dp.baggageTariffNote}
+            </p>
+          )}
+        </div>
+
         {/* Stale-only transparency banner */}
         {!isLoading && feedStatus === "stale_only" && (
           <div
@@ -434,13 +466,21 @@ export function DealsPage({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {catalogEntries.map(({ deal, matchedPromotions, bestPromotion }) => {
+            {catalogEntries.map(({ deal, matchedPromotions, bestPromotion, baggage20kg }) => {
               const savingDisplay = bestPromotion
                 ? formatCurrencyDisplay(bestPromotion.estimatedSaving, preferredCurrency)
                 : null;
               const minFareDisplay =
                 bestPromotion?.minimumFare != null && bestPromotion.minimumFare > 0
                   ? formatCurrencyDisplay(bestPromotion.minimumFare, preferredCurrency)
+                  : null;
+              const baggageFeeDisplay =
+                baggage20kg && baggage20kg.feeVnd !== null && baggage20kg.feeVnd > 0
+                  ? formatCurrencyDisplay(baggage20kg.feeVnd, preferredCurrency)
+                  : null;
+              const baggageTotalDisplay =
+                baggage20kg && baggage20kg.feeVnd !== null
+                  ? formatCurrencyDisplay(baggage20kg.effectiveTotalVnd, preferredCurrency)
                   : null;
               return (
               <div key={deal.id} className="flex flex-col gap-2">
@@ -453,6 +493,42 @@ export function DealsPage({
                     setWatchOpen(true);
                   }}
                 />
+                {baggage20kg && (
+                  <div
+                    data-testid={`deal-baggage-badge-${deal.id}`}
+                    className={`rounded-xl border px-3 py-2 text-[11px] space-y-1 ${
+                      baggage20kg.feeVnd === null
+                        ? "border-amber-200 bg-amber-50 text-amber-950"
+                        : "border-emerald-200 bg-emerald-50 text-emerald-950"
+                    }`}
+                  >
+                    {baggage20kg.feeVnd === null ? (
+                      <div className="font-semibold text-amber-900">
+                        {dp.baggageUnknownLabel}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between gap-2 font-semibold text-emerald-900">
+                          <span>
+                            {baggage20kg.feeVnd === 0 && baggage20kg.hasKnownTariff
+                              ? dp.baggageIncludedLabel
+                              : baggageFeeDisplay
+                                ? `${baggage20kg.hasKnownTariff ? dp.baggageFeePrefix : dp.baggageEstimatedPrefix} +${baggageFeeDisplay.vndFormatted}`
+                                : dp.baggageIncludedLabel}
+                          </span>
+                          {baggageTotalDisplay && (
+                            <span className="shrink-0 tabular-nums font-bold">
+                              {`${dp.baggageTotalPrefix} ${baggageTotalDisplay.vndFormatted}`}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-emerald-800">
+                          {`${dp.baggageSourcePrefix} ${baggage20kg.tariffSourceName} · ${dp.baggageUpdatedPrefix} ${baggage20kg.tariffUpdatedAt}`}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
                 {bestPromotion && savingDisplay && (
                   <div
                     data-testid={`deal-promo-badge-${deal.id}`}
