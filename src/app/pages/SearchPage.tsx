@@ -627,8 +627,12 @@ export function SearchPage({
                       )}
 
                       {item.requiresVisaTransit && (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-red-50 border border-red-300 text-[11px] font-semibold text-red-900">
-                          {sp.visaTransitBadge}
+                        <span
+                          data-testid="visa-transit-warning"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-50 border border-red-300 text-[11px] font-semibold text-red-900"
+                        >
+                          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                          <span>{sp.visaTransitBadge}</span>
                         </span>
                       )}
                     </div>

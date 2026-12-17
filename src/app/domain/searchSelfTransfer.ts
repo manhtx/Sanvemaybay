@@ -5,6 +5,7 @@ import {
   type OptimizedRoute,
   type RouteOption,
 } from "./routeOptimization";
+import { evaluateVisaRequirements } from "./visaRequirements";
 
 export const MIN_SELF_TRANSFER_BUFFER_MINUTES = 120;
 export const SEPARATE_TICKET_WARNING =
@@ -227,9 +228,34 @@ export function buildSelfTransferItineraries(
       continue;
     }
 
+    const hub = firstLeg.destination;
+    const airportChange = Boolean(candidate.airportChange);
+    const visaAssessment = evaluateVisaRequirements({
+      destinationCode: lastLeg.destination,
+      stops: 1,
+      transitAirportCode: hub,
+      connectionType: "SELF_TRANSFER",
+      isSelfTransfer: true,
+      isSeparateTicket: true,
+      airportChange,
+    });
+    const hubEntryStatus =
+      visaAssessment.transit.transitHubEntryStatus ?? "UNKNOWN";
+    const hubRequiresVisaTransit =
+      hubEntryStatus === "VISA_REQUIRED" ||
+      hubEntryStatus === "EVISA_OR_CONDITIONAL" ||
+      hubEntryStatus === "UNKNOWN" ||
+      airportChange;
+    const requiresVisaTransit = Boolean(
+      candidate.requiresVisaTransit || hubRequiresVisaTransit,
+    );
+
     let assessed: OptimizedRoute;
     try {
-      assessed = assessRoute(candidate);
+      assessed = assessRoute({
+        ...candidate,
+        requiresVisaTransit,
+      });
     } catch {
       continue;
     }
