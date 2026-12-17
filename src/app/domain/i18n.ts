@@ -340,6 +340,28 @@ export interface LocaleDictionary {
     promoMoreSuffix: string;
     promoSourcePrefix: string;
     promoDisclaimer: string;
+    userPromoTitle: string;
+    userPromoAssumptionBadge: string;
+    userPromoLabelField: string;
+    userPromoLabelPlaceholder: string;
+    userPromoKindField: string;
+    userPromoKindFixed: string;
+    userPromoKindPercent: string;
+    userPromoAmountField: string;
+    userPromoAmountPlaceholderFixed: string;
+    userPromoAmountPlaceholderPercent: string;
+    userPromoMaxField: string;
+    userPromoMinFareField: string;
+    userPromoClearButton: string;
+    userPromoDefaultProvider: string;
+    userPromoPostFarePrefix: string;
+    userPromoAdjustedWith20kgPrefix: string;
+    userPromoAdjustedTrueCostPrefix: string;
+    userPromoNotMatchedLabel: string;
+    userPromoMinFareUnmatchedLabel: string;
+    userPromoInvalidPrefix: string;
+    userPromoInvalidGeneric: string;
+    userPromoDisclosure: string;
   };
   explorePage: {
     heroBadge: string;
@@ -1780,6 +1802,32 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       promoSourcePrefix: "Nguồn:",
       promoDisclaimer:
         "Ưu đãi hãng bay và thẻ ngân hàng chỉ mang tính tham khảo theo điều kiện nhà cung cấp, không làm thay đổi Deal Score hay thứ tự xếp hạng giá vé quan sát.",
+      userPromoTitle: "Tính thử ưu đãi thẻ / mã giảm giá của bạn",
+      userPromoAssumptionBadge: "Ước tính bạn tự nhập",
+      userPromoLabelField: "Tên thẻ / mã (tùy chọn)",
+      userPromoLabelPlaceholder: "VD: Techcombank / VNPAY100",
+      userPromoKindField: "Loại giảm",
+      userPromoKindFixed: "Cố định (VND)",
+      userPromoKindPercent: "Phần trăm (%)",
+      userPromoAmountField: "Mức giảm",
+      userPromoAmountPlaceholderFixed: "VD: 200000",
+      userPromoAmountPlaceholderPercent: "VD: 10",
+      userPromoMaxField: "Giảm tối đa (VND)",
+      userPromoMinFareField: "Giá vé tối thiểu (VND)",
+      userPromoClearButton: "Xóa ưu đãi",
+      userPromoDefaultProvider: "Ưu đãi thẻ / mã bạn tự nhập",
+      userPromoPostFarePrefix: "Giá vé sau ưu đãi (ước tính):",
+      userPromoAdjustedWith20kgPrefix: "Tổng gồm 20kg sau ưu đãi (ước tính):",
+      userPromoAdjustedTrueCostPrefix: "Tổng thực tế sau ưu đãi (ước tính):",
+      userPromoNotMatchedLabel:
+        "Ưu đãi bạn tự nhập chưa áp dụng được cho mức giá hoặc điều kiện vé này.",
+      userPromoMinFareUnmatchedLabel:
+        "Giá vé quan sát chưa đạt mức tối thiểu của ưu đãi bạn nhập.",
+      userPromoInvalidPrefix: "Thông tin ưu đãi chưa hợp lệ:",
+      userPromoInvalidGeneric:
+        "Vui lòng nhập mức giảm dương hợp lệ (tối đa 100% nếu giảm theo phần trăm) và trần/giá tối thiểu hợp lệ.",
+      userPromoDisclosure:
+        "Ước tính do bạn tự nhập (user_entered), không phải ưu đãi xác thực từ danh mục đối tác. Deal Score, thứ tự xếp hạng và giá vé quan sát gốc được giữ nguyên.",
     },
     explorePage: {
       heroBadge: "Khám phá theo ngân sách thực tế",
@@ -3392,6 +3440,32 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       promoSourcePrefix: "Source:",
       promoDisclaimer:
         "Airline and bank offers are subject to provider eligibility terms and do not alter Deal Score or observed-fare ranking.",
+      userPromoTitle: "Apply your bank-card or airline promo",
+      userPromoAssumptionBadge: "User-entered estimate",
+      userPromoLabelField: "Card / promo label (optional)",
+      userPromoLabelPlaceholder: "e.g. Visa Platinum / SAVE10",
+      userPromoKindField: "Discount type",
+      userPromoKindFixed: "Fixed (VND)",
+      userPromoKindPercent: "Percent (%)",
+      userPromoAmountField: "Discount amount",
+      userPromoAmountPlaceholderFixed: "e.g. 200000",
+      userPromoAmountPlaceholderPercent: "e.g. 10",
+      userPromoMaxField: "Max cap (VND)",
+      userPromoMinFareField: "Min fare (VND)",
+      userPromoClearButton: "Clear promo",
+      userPromoDefaultProvider: "User-entered card / promo",
+      userPromoPostFarePrefix: "Est. fare after promo:",
+      userPromoAdjustedWith20kgPrefix: "Est. total w/ 20kg after promo:",
+      userPromoAdjustedTrueCostPrefix: "Est. true cost after promo:",
+      userPromoNotMatchedLabel:
+        "Your entered promo does not apply to this fare or minimum-fare threshold.",
+      userPromoMinFareUnmatchedLabel:
+        "Observed fare is below the minimum fare required by your entered promo.",
+      userPromoInvalidPrefix: "Invalid promotion input:",
+      userPromoInvalidGeneric:
+        "Please enter a valid positive discount (up to 100% for percent) and valid optional cap/minimum fare.",
+      userPromoDisclosure:
+        "User-entered estimate (user_entered), not a verified partner catalog offer. Deal Score, result ranking, and base observed fares remain unmodified.",
     },
     explorePage: {
       heroBadge: "Explore by real budget",

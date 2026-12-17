@@ -26,6 +26,15 @@ import {
   type SourceCitedPromotion,
 } from "../domain/promotionCatalog";
 import { matchPromotions, type Promotion } from "../domain/promotionMatching";
+import {
+  evaluateUserPromotion,
+  parseUserPromotionDraft,
+  validateUserPromotionInput,
+  type UserPromotionDraft,
+  type UserPromotionEvaluation,
+  type UserPromotionInput,
+  type UserPromotionKind,
+} from "../domain/userPromotionInput";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
 import {
   getUserPreferences,
@@ -110,12 +119,58 @@ export function enrichSearchEntriesWithPromotions(
   });
 }
 
+export const DEFAULT_USER_PROMOTION_DRAFT: UserPromotionDraft = {
+  label: "",
+  kind: "fixed",
+  amountText: "",
+  maxDiscountText: "",
+  minimumFareText: "",
+};
+
+export interface SearchDealWithUserPromotionEntry extends SearchDealPromotionEntry {
+  userPromotion: UserPromotionEvaluation | null;
+}
+
+/**
+ * Evaluates a user-entered bank-card or airline promo rule against already-ordered
+ * SearchPage entries without mutating Deal Score, observed base fares, baggage totals,
+ * or result ordering.
+ */
+export function enrichSearchEntriesWithUserPromotion(
+  entries: readonly SearchDealPromotionEntry[],
+  userPromotionInput: UserPromotionInput | null | undefined,
+  now: Date = new Date(),
+): SearchDealWithUserPromotionEntry[] {
+  return entries.map((entry) => {
+    if (!userPromotionInput) {
+      return {
+        ...entry,
+        userPromotion: null,
+      };
+    }
+
+    const baseTrueCostVnd =
+      entry.baggage20kg && entry.baggage20kg.feeVnd !== null
+        ? entry.baggage20kg.effectiveTotalVnd
+        : entry.deal.realTotal;
+
+    return {
+      ...entry,
+      userPromotion: evaluateUserPromotion(entry.deal, userPromotionInput, {
+        now,
+        baseTrueCostVnd,
+      }),
+    };
+  });
+}
+
 export interface SearchPageProps {
   locale?: Locale;
   initialDeals?: Deal[];
   initialObservedPool?: Deal[];
   initialBudget?: number;
   initialInclude20kgBaggage?: boolean;
+  initialUserPromotionDraft?: Partial<UserPromotionDraft>;
   promotions?: Promotion[];
   now?: Date;
 }
@@ -126,6 +181,7 @@ export function SearchPage({
   initialObservedPool,
   initialBudget,
   initialInclude20kgBaggage = false,
+  initialUserPromotionDraft,
   promotions = PROMOTION_CATALOG,
   now,
 }: SearchPageProps = {}) {
@@ -163,6 +219,10 @@ export function SearchPage({
   const [results, setResults] = useState<Deal[]>(() => initialDeals ?? []);
   const [observedPool, setObservedPool] = useState<Deal[]>(() => initialObservedPool ?? []);
   const [include20kgBaggage, setInclude20kgBaggage] = useState<boolean>(initialInclude20kgBaggage);
+  const [userPromoDraft, setUserPromoDraft] = useState<UserPromotionDraft>(() => ({
+    ...DEFAULT_USER_PROMOTION_DRAFT,
+    ...initialUserPromotionDraft,
+  }));
   const [confirmedSelfTransferIds, setConfirmedSelfTransferIds] = useState<Record<string, boolean>>({});
   const [selectedMatrixCombo, setSelectedMatrixCombo] = useState<TripMatrixCombination | null>(null);
   const [searchStatus, setSearchStatus] = useState<SearchStatus>("healthy");
@@ -270,13 +330,31 @@ export function SearchPage({
     return found ? found.label : destination;
   }, [destination, localizedDestinationEntities, sp.allDestinations]);
 
+  const userPromotionInput = useMemo(
+    () => parseUserPromotionDraft(userPromoDraft),
+    [userPromoDraft],
+  );
+
+  const userPromotionValidation = useMemo(
+    () => (userPromotionInput ? validateUserPromotionInput(userPromotionInput, now) : null),
+    [userPromotionInput, now],
+  );
+
+  const hasUserPromoDraftValues = Boolean(
+    userPromoDraft.label.trim() ||
+      userPromoDraft.amountText.trim() ||
+      userPromoDraft.maxDiscountText.trim() ||
+      userPromoDraft.minimumFareText.trim(),
+  );
+
   const searchEntries = useMemo(() => {
     const baggageEntries = buildSearchBaggageView(results, {
       include20kgBaggage,
       sortByEffectiveTotal: include20kgBaggage,
     });
-    return enrichSearchEntriesWithPromotions(baggageEntries, promotions, now);
-  }, [results, include20kgBaggage, promotions, now]);
+    const catalogEntries = enrichSearchEntriesWithPromotions(baggageEntries, promotions, now);
+    return enrichSearchEntriesWithUserPromotion(catalogEntries, userPromotionInput, now);
+  }, [results, include20kgBaggage, promotions, now, userPromotionInput]);
 
   const hasAnyMatchedPromotion = useMemo(
     () => searchEntries.some((entry) => entry.bestPromotion !== null),
@@ -625,6 +703,144 @@ export function SearchPage({
           )}
         </div>
 
+        {/* User-Entered Bank Card / Airline Promo Calculator */}
+        <section
+          data-testid="user-promotion-panel"
+          className="rounded-[var(--radius-md)] border border-[var(--color-hairline)] bg-white px-4 py-3 shadow-xs space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Tag className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" />
+              <span className="text-xs font-semibold text-[var(--color-ink)]">
+                {sp.userPromoTitle}
+              </span>
+              <span
+                data-testid="user-promo-assumption-badge"
+                className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-900"
+              >
+                {sp.userPromoAssumptionBadge}
+              </span>
+            </div>
+            {hasUserPromoDraftValues && (
+              <button
+                type="button"
+                data-testid="user-promo-clear-button"
+                onClick={() => setUserPromoDraft(DEFAULT_USER_PROMOTION_DRAFT)}
+                className="text-[11px] font-semibold text-[var(--color-muted)] hover:text-[var(--color-ink)] underline"
+              >
+                {sp.userPromoClearButton}
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--color-muted)]">
+              <span className="font-medium text-[var(--color-ink)]">{sp.userPromoLabelField}</span>
+              <input
+                type="text"
+                data-testid="user-promo-label-input"
+                value={userPromoDraft.label}
+                onChange={(e) =>
+                  setUserPromoDraft((prev) => ({ ...prev, label: e.target.value }))
+                }
+                placeholder={sp.userPromoLabelPlaceholder}
+                className="rounded-lg border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--color-muted)]">
+              <span className="font-medium text-[var(--color-ink)]">{sp.userPromoKindField}</span>
+              <select
+                data-testid="user-promo-kind-select"
+                value={userPromoDraft.kind}
+                onChange={(e) =>
+                  setUserPromoDraft((prev) => ({
+                    ...prev,
+                    kind: e.target.value as UserPromotionKind,
+                  }))
+                }
+                className="rounded-lg border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+              >
+                <option value="fixed">{sp.userPromoKindFixed}</option>
+                <option value="percent">{sp.userPromoKindPercent}</option>
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--color-muted)]">
+              <span className="font-medium text-[var(--color-ink)]">{sp.userPromoAmountField}</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                data-testid="user-promo-amount-input"
+                value={userPromoDraft.amountText}
+                onChange={(e) =>
+                  setUserPromoDraft((prev) => ({ ...prev, amountText: e.target.value }))
+                }
+                placeholder={
+                  userPromoDraft.kind === "percent"
+                    ? sp.userPromoAmountPlaceholderPercent
+                    : sp.userPromoAmountPlaceholderFixed
+                }
+                className="rounded-lg border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--color-muted)]">
+              <span className="font-medium text-[var(--color-ink)]">{sp.userPromoMaxField}</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                data-testid="user-promo-max-input"
+                value={userPromoDraft.maxDiscountText}
+                onChange={(e) =>
+                  setUserPromoDraft((prev) => ({ ...prev, maxDiscountText: e.target.value }))
+                }
+                placeholder={sp.userPromoAmountPlaceholderFixed}
+                className="rounded-lg border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--color-muted)]">
+              <span className="font-medium text-[var(--color-ink)]">{sp.userPromoMinFareField}</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                data-testid="user-promo-min-fare-input"
+                value={userPromoDraft.minimumFareText}
+                onChange={(e) =>
+                  setUserPromoDraft((prev) => ({ ...prev, minimumFareText: e.target.value }))
+                }
+                placeholder={sp.userPromoAmountPlaceholderFixed}
+                className="rounded-lg border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+              />
+            </label>
+          </div>
+
+          {userPromotionValidation && !userPromotionValidation.valid && (
+            <div
+              role="alert"
+              data-testid="user-promo-error"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-900"
+            >
+              <span className="font-semibold">{sp.userPromoInvalidPrefix} </span>
+              <span>
+                {activeLocale === "en"
+                  ? sp.userPromoInvalidGeneric
+                  : (userPromotionValidation.errors[0] ?? sp.userPromoInvalidGeneric)}
+              </span>
+            </div>
+          )}
+
+          {userPromotionInput && (
+            <p
+              data-testid="user-promo-disclosure"
+              className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+            >
+              {sp.userPromoDisclosure}
+            </p>
+          )}
+        </section>
+
         {/* Results Header / Counter */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm font-bold text-[var(--color-ink)]">
@@ -671,7 +887,7 @@ export function SearchPage({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {searchEntries.map(({ deal, baggage20kg, matchedPromotions, bestPromotion }) => {
+            {searchEntries.map(({ deal, baggage20kg, matchedPromotions, bestPromotion, userPromotion }) => {
               const baggageFeeDisplay =
                 baggage20kg && baggage20kg.feeVnd !== null && baggage20kg.feeVnd > 0
                   ? formatCurrencyDisplay(baggage20kg.feeVnd, preferredCurrency)
@@ -687,6 +903,20 @@ export function SearchPage({
                 bestPromotion && bestPromotion.promotion.minimumFare > 0
                   ? formatCurrencyDisplay(bestPromotion.promotion.minimumFare, preferredCurrency)
                   : null;
+              const userSavingDisplay =
+                userPromotion && userPromotion.matched && userPromotion.estimatedSavingVnd > 0
+                  ? formatCurrencyDisplay(userPromotion.estimatedSavingVnd, preferredCurrency)
+                  : null;
+              const userPostFareDisplay =
+                userPromotion && userPromotion.matched
+                  ? formatCurrencyDisplay(userPromotion.postPromotionFareVnd, preferredCurrency)
+                  : null;
+              const userAdjustedTotalDisplay =
+                userPromotion && userPromotion.matched
+                  ? formatCurrencyDisplay(userPromotion.adjustedTrueCostVnd, preferredCurrency)
+                  : null;
+              const userPromoProviderLabel =
+                userPromoDraft.label.trim() || sp.userPromoDefaultProvider;
 
               return (
                 <div key={deal.id} className="flex flex-col gap-2">
@@ -793,6 +1023,63 @@ export function SearchPage({
                         </a>
                       </div>
                     </div>
+                  )}
+                  {userPromotion && userPromotion.hasInput && userPromotion.validation.valid && (
+                    userPromotion.matched && userSavingDisplay && userPostFareDisplay ? (
+                      <div
+                        data-testid={`search-user-promo-badge-${deal.id}`}
+                        className="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-[11px] text-violet-950 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2 font-semibold text-violet-900">
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <span className="rounded bg-violet-200/80 px-1.5 py-0.5 text-[10px] font-bold text-violet-950 shrink-0">
+                              {sp.userPromoAssumptionBadge}
+                            </span>
+                            <span className="truncate">{userPromoProviderLabel}</span>
+                          </span>
+                          <span className="shrink-0 tabular-nums font-bold text-violet-800">
+                            -{userSavingDisplay.vndFormatted}
+                            {userSavingDisplay.referenceText && (
+                              <span className="ml-1 font-normal text-[10px] text-violet-800">
+                                ({userSavingDisplay.referenceText})
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] text-violet-900">
+                          <span>
+                            {sp.userPromoPostFarePrefix}{" "}
+                            <strong className="tabular-nums">{userPostFareDisplay.vndFormatted}</strong>
+                            {userPostFareDisplay.referenceText && ` (${userPostFareDisplay.referenceText})`}
+                          </span>
+                          {userAdjustedTotalDisplay &&
+                            include20kgBaggage &&
+                            baggage20kg &&
+                            baggage20kg.feeVnd !== null && (
+                              <span>
+                                {sp.userPromoAdjustedWith20kgPrefix}{" "}
+                                <strong className="tabular-nums">
+                                  {userAdjustedTotalDisplay.vndFormatted}
+                                </strong>
+                              </span>
+                            )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        data-testid={`search-user-promo-unmatched-${deal.id}`}
+                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[10px] text-slate-700"
+                      >
+                        <span className="font-semibold">{sp.userPromoAssumptionBadge}: </span>
+                        <span>
+                          {userPromotion.validation.promotion?.minimumFare != null &&
+                          userPromotion.observedBaseFareVnd <
+                            userPromotion.validation.promotion.minimumFare
+                            ? sp.userPromoMinFareUnmatchedLabel
+                            : sp.userPromoNotMatchedLabel}
+                        </span>
+                      </div>
+                    )
                   )}
                 </div>
               );
