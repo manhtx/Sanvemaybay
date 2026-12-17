@@ -41,7 +41,11 @@ import {
   type Locale,
   type LocaleDictionary,
 } from "../domain/i18n";
-import { buildTripAdvice, TripAdvice } from "../domain/tripAdvisor";
+import {
+  buildTripAdvice,
+  TripAdvice,
+  type TripAdvisorHotelTier,
+} from "../domain/tripAdvisor";
 import type { TripBudgetEpistemic } from "../domain/tripBudget";
 import {
   buildTripPlanDownloadFilename,
@@ -249,6 +253,7 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
   const budgetDisplay = formatCurrencyDisplay(budget, preferredCurrency);
   const [days, setDays] = useState(initialParams.days);
   const [travelers, setTravelers] = useState(initialParams.travelers);
+  const [hotelTier, setHotelTier] = useState<TripAdvisorHotelTier>("three_star");
   const [seasonOverride, setSeasonOverride] = useState<"auto" | HotelSeason>("auto");
   const [submitted, setSubmitted] = useState(true);
   const [savedPlans, setSavedPlans] = useState<SavedTripPlan[]>(() => listSavedTripPlans());
@@ -378,10 +383,11 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
             budget,
             days,
             travelers,
+            hotelTier,
             useDestinationReferences: true,
           })
         : [],
-    [deals, origin, budget, days, travelers, submitted],
+    [deals, origin, budget, days, travelers, hotelTier, submitted],
   );
 
   useEffect(() => {
@@ -547,7 +553,26 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
             />
           </label>
 
-          <label className="text-xs font-semibold text-stone-700 sm:col-span-2 lg:col-span-4">
+          <label className="text-xs font-semibold text-stone-700 sm:col-span-1 lg:col-span-2">
+            <span className="inline-flex items-center gap-1.5">
+              <BedDouble className="w-4 h-4 text-sky-600" />
+              {ta.hotelTierLabel}
+            </span>
+            <select
+              aria-label={ta.hotelTierAriaLabel}
+              value={hotelTier}
+              onChange={(event) =>
+                setHotelTier(event.target.value as TripAdvisorHotelTier)
+              }
+              className="mt-1.5 w-full block rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
+            >
+              <option value="budget">{ta.hotelTierOptions.budget}</option>
+              <option value="three_star">{ta.hotelTierOptions.three_star}</option>
+              <option value="four_star">{ta.hotelTierOptions.four_star}</option>
+            </select>
+          </label>
+
+          <label className="text-xs font-semibold text-stone-700 sm:col-span-1 lg:col-span-2">
             <span className="inline-flex items-center gap-1.5">
               <Sun className="w-4 h-4 text-amber-500" />
               {ta.seasonLabel}
@@ -558,7 +583,7 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
               onChange={(event) =>
                 setSeasonOverride(event.target.value as "auto" | HotelSeason)
               }
-              className="mt-1.5 w-full sm:w-80 block rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
+              className="mt-1.5 w-full block rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
             >
               <option value="auto">{ta.seasonOptions.auto}</option>
               <option value="low">{ta.seasonOptions.low}</option>
@@ -884,7 +909,11 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
                       return (
                       <div
                         key={tier.tier}
-                        className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs"
+                        className={`rounded-xl border px-3 py-2 text-xs ${
+                          tier.tier === hotelTier
+                            ? "border-sky-400 bg-sky-50/70 ring-1 ring-sky-300"
+                            : "border-stone-200 bg-stone-50"
+                        }`}
                       >
                         <div className="font-semibold text-stone-800">{tierLabel}</div>
                         <div className="mt-0.5 font-bold text-stone-900 tabular-nums">

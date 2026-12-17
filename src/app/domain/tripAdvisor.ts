@@ -5,6 +5,10 @@ import {
   type SupportedCurrency,
 } from "./currency";
 import {
+  estimateHotelIntelligence,
+  type HotelStayTierId,
+} from "./hotelIntelligence";
+import {
   calculateTripBudget,
   DESTINATION_COST_REFERENCES,
   getDestinationCostReference,
@@ -15,6 +19,15 @@ import {
 
 export const DEFAULT_MAX_FRESHNESS_MINUTES = 48 * 60;
 
+export type TripAdvisorHotelTier = Extract<
+  HotelStayTierId,
+  "budget" | "three_star" | "four_star"
+>;
+
+function isValidHotelTier(value: unknown): value is TripAdvisorHotelTier {
+  return value === "budget" || value === "three_star" || value === "four_star";
+}
+
 export interface TripAdvisorInput {
   origin: string;
   budget: number;
@@ -24,6 +37,8 @@ export interface TripAdvisorInput {
   assumptions?: TripBudgetAssumptionsInput;
   /** Opt in to itemized destination-reference budgeting via calculateTripBudget. */
   useDestinationReferences?: boolean;
+  /** Optional hotel tier used to derive accommodationPerNightVnd when useDestinationReferences is enabled. */
+  hotelTier?: TripAdvisorHotelTier;
 }
 
 export interface TripAdvice {
@@ -203,13 +218,35 @@ export function buildTripAdvice(deals: readonly Deal[], input: TripAdvisorInput)
       continue;
     }
 
+    let effectiveAssumptions = input.assumptions;
+    if (
+      input.useDestinationReferences &&
+      isValidHotelTier(input.hotelTier) &&
+      input.assumptions?.accommodationPerNightVnd === undefined
+    ) {
+      const hotelIntel = estimateHotelIntelligence({
+        destinationCode,
+        isDomestic,
+        nights,
+        travelers,
+        departDate: deal.departDate,
+      });
+      const selectedTier = hotelIntel.tiers.find((tier) => tier.tier === input.hotelTier);
+      if (selectedTier) {
+        effectiveAssumptions = {
+          ...input.assumptions,
+          accommodationPerNightVnd: selectedTier.adjustedNightlyVnd * hotelIntel.rooms,
+        };
+      }
+    }
+
     const tripBudget = calculateTripBudget({
       flightFareVnd: observedFlightTotalVnd,
       destinationCode,
       isDomestic,
       nights,
       travelers,
-      assumptions: input.assumptions,
+      assumptions: effectiveAssumptions,
     });
 
     if (

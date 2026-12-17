@@ -1119,6 +1119,13 @@ export interface LocaleDictionary {
       shoulder: string;
       peak: string;
     };
+    hotelTierLabel: string;
+    hotelTierAriaLabel: string;
+    hotelTierOptions: {
+      budget: string;
+      three_star: string;
+      four_star: string;
+    };
     submitCta: string;
     savePlanCta: string;
     savePlanInvalidError: string;
@@ -2719,6 +2726,13 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         low: "Mùa thấp điểm (-15%)",
         shoulder: "Mùa trung bình (0%)",
         peak: "Mùa cao điểm (+25%)",
+      },
+      hotelTierLabel: "Hạng phòng khách sạn",
+      hotelTierAriaLabel: "Hạng phòng khách sạn",
+      hotelTierOptions: {
+        budget: "Tiết kiệm (Budget / Hostel)",
+        three_star: "Tiêu chuẩn 3 sao (Khuyến nghị)",
+        four_star: "Tiện nghi 4 sao",
       },
       submitCta: "Tìm hành trình phù hợp",
       savePlanCta: "Lưu kế hoạch",
@@ -4476,6 +4490,13 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         low: "Low season (-15%)",
         shoulder: "Shoulder season (0%)",
         peak: "Peak season (+25%)",
+      },
+      hotelTierLabel: "Hotel stay tier",
+      hotelTierAriaLabel: "Hotel stay tier",
+      hotelTierOptions: {
+        budget: "Budget / Hostel",
+        three_star: "3-star standard (Recommended)",
+        four_star: "4-star comfort",
       },
       submitCta: "Find matching trips",
       savePlanCta: "Save plan",
