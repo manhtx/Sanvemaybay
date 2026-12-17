@@ -395,6 +395,101 @@ export interface LocaleDictionary {
     statusNoNewScan: string;
     statusActive: string;
   };
+  savedPage: {
+    title: string;
+    subtitle: string;
+    itineraryCountSuffix: string;
+    loadingText: string;
+    emptyBody: string;
+    emptyCta: string;
+    airlineUpdating: string;
+    expiresFromSaved: string;
+    savedInsightReason: string;
+    savedInsightTag: string;
+    savedInsightRiskDetails: string;
+    savedInsightNote: string;
+    tripPlansAriaLabel: string;
+    tripPlansTitle: string;
+    tripPlansSubtitle: string;
+    tripPlansCountSuffix: string;
+    openAdvisorCta: string;
+    tripPlansEmptyBody: string;
+    tripPlansEmptyCta: string;
+    departFromPrefix: string;
+    budgetPrefix: string;
+    daysUnit: string;
+    travelersUnit: string;
+    savedOnPrefix: string;
+    continueInAdvisor: string;
+    copyButton: string;
+    copiedButton: string;
+    downloadMdButton: string;
+    downloadJsonButton: string;
+    deleteButton: string;
+    copyAriaPrefix: string;
+    downloadMdAriaPrefix: string;
+    downloadJsonAriaPrefix: string;
+    deleteAriaPrefix: string;
+    exportDisclaimer: string;
+    clipboardUnavailablePrefix: string;
+    clipboardUnavailableSuffix: string;
+    copiedNoticePrefix: string;
+    copiedNoticeSuffix: string;
+    copyFailedPrefix: string;
+    copyFailedSuffix: string;
+    downloadedNoticePrefix: string;
+    comparisonAriaLabel: string;
+    comparisonTitle: string;
+    comparisonSubtitlePrefix: string;
+    comparisonSubtitleSuffix: string;
+    dominatedCountSuffix: string;
+    colItinerary: string;
+    colTicketPrice: string;
+    colRealTotal: string;
+    colDuration: string;
+    colStops: string;
+    colRisk: string;
+    colRefundPolicy: string;
+    colTradeoff: string;
+    lowestTotalCostBadge: string;
+    dominatedBadge: string;
+    nonstopLabel: string;
+    stopsSuffix: string;
+    unknownLabel: string;
+    unknownRefundPolicy: string;
+    cheapestReferenceNote: string;
+    durationMinutesUnit: string;
+    riskLow: string;
+    riskMedium: string;
+    riskHigh: string;
+    tripBudgetTitle: string;
+    nightsUnit: string;
+    tripBudgetSubtitle: string;
+    nightsSelectorLabel: string;
+    customNightsSrOnly: string;
+    customNightsAriaLabel: string;
+    lowestBudgetBadge: string;
+    partialEstimatePrefix: string;
+    partialEstimateSuffix: string;
+    totalEstimatedBudgetPrefix: string;
+    insufficientData: string;
+    epistemicObserved: string;
+    epistemicUserAdjusted: string;
+    epistemicUnknown: string;
+    epistemicAssumed: string;
+    epistemicFooterPrefix: string;
+    epistemicFooterMiddle1: string;
+    epistemicFooterMiddle2: string;
+    epistemicFooterSuffix: string;
+    budgetCategoryLabels: {
+      flight: string;
+      lodging: string;
+      daily_living: string;
+      visa_entry: string;
+      insurance: string;
+      contingency: string;
+    };
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -814,6 +909,107 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       statusNoNewScan: "Chưa có đợt quét mới",
       statusActive: "Đang giám sát chủ động",
     },
+    savedPage: {
+      title: "Cơ hội đã lưu",
+      subtitle:
+        "Ghi nhớ mức giá theo thời gian và đối chiếu biến động với lần quét 48 giờ gần nhất.",
+      itineraryCountSuffix: "hành trình",
+      loadingText: "Đang nạp dữ liệu lưu trữ…",
+      emptyBody: "Chưa có cơ hội nào được lưu vào danh sách theo dõi.",
+      emptyCta: "Khám phá cơ hội hôm nay",
+      airlineUpdating: "Đang cập nhật hãng",
+      expiresFromSaved: "Cập nhật từ bản lưu",
+      savedInsightReason: "Hành trình đã lưu để theo dõi biến động giá.",
+      savedInsightTag: "Đã lưu",
+      savedInsightRiskDetails: "Kiểm tra lại giá mới nhất trước khi đặt.",
+      savedInsightNote: "Theo dõi thêm biến động giá.",
+      tripPlansAriaLabel: "Kế hoạch hành trình đã lưu",
+      tripPlansTitle: "Kế hoạch hành trình đã lưu",
+      tripPlansSubtitle:
+        "Xem lại các cấu hình ngân sách đã lưu từ Cố vấn hành trình hoặc quay lại để tinh chỉnh thêm.",
+      tripPlansCountSuffix: "kế hoạch",
+      openAdvisorCta: "Mở Cố vấn",
+      tripPlansEmptyBody: "Chưa có kế hoạch ngân sách nào được lưu từ Cố vấn hành trình.",
+      tripPlansEmptyCta: "Lập kế hoạch trên Cố vấn",
+      departFromPrefix: "Khởi hành từ",
+      budgetPrefix: "Ngân sách:",
+      daysUnit: "ngày",
+      travelersUnit: "khách",
+      savedOnPrefix: "Lưu ngày",
+      continueInAdvisor: "Tiếp tục trên Cố vấn",
+      copyButton: "Sao chép",
+      copiedButton: "Đã sao chép",
+      downloadMdButton: "Tải .md",
+      downloadJsonButton: "Tải JSON",
+      deleteButton: "Xóa",
+      copyAriaPrefix: "Sao chép tóm tắt kế hoạch",
+      downloadMdAriaPrefix: "Tải xuống tóm tắt văn bản kế hoạch",
+      downloadJsonAriaPrefix: "Tải xuống JSON kế hoạch",
+      deleteAriaPrefix: "Xóa kế hoạch",
+      exportDisclaimer:
+        "Bản sao chép và tệp tải xuống chỉ mang tính tham khảo (non-live), không phải báo giá trực tiếp hay giữ chỗ.",
+      clipboardUnavailablePrefix: "Không thể truy cập clipboard cho kế hoạch",
+      clipboardUnavailableSuffix: "Vui lòng dùng nút Tải .md hoặc Tải JSON.",
+      copiedNoticePrefix: "Đã sao chép tóm tắt kế hoạch",
+      copiedNoticeSuffix: "(dữ liệu tham khảo non-live).",
+      copyFailedPrefix: "Sao chép không thành công cho kế hoạch",
+      copyFailedSuffix: "Vui lòng thử tải xuống .md hoặc .json.",
+      downloadedNoticePrefix: "Đã tải xuống",
+      comparisonAriaLabel: "So sánh chi phí thực tế các cơ hội đã lưu",
+      comparisonTitle: "So sánh chi phí thực & đánh đổi",
+      comparisonSubtitlePrefix:
+        "Đối chiếu giá vé, tổng chi phí thực tế, thời gian bay, điểm dừng và rủi ro giữa",
+      comparisonSubtitleSuffix: "hành trình đã lưu.",
+      dominatedCountSuffix: "phương án kém tối ưu",
+      colItinerary: "Hành trình",
+      colTicketPrice: "Giá vé",
+      colRealTotal: "Tổng chi phí thực",
+      colDuration: "Thời gian bay",
+      colStops: "Điểm dừng",
+      colRisk: "Rủi ro",
+      colRefundPolicy: "Hoàn / đổi vé",
+      colTradeoff: "Đánh đổi (so với rẻ nhất)",
+      lowestTotalCostBadge: "Tổng chi phí thấp nhất",
+      dominatedBadge: "Kém tối ưu",
+      nonstopLabel: "Bay thẳng",
+      stopsSuffix: "điểm dừng",
+      unknownLabel: "Chưa rõ",
+      unknownRefundPolicy: "Chưa rõ chính sách",
+      cheapestReferenceNote: "Phương án tham chiếu chi phí thấp nhất.",
+      durationMinutesUnit: "phút",
+      riskLow: "Thấp",
+      riskMedium: "Trung bình",
+      riskHigh: "Cao",
+      tripBudgetTitle: "Ước tính tổng ngân sách chuyến đi",
+      nightsUnit: "đêm",
+      tripBudgetSubtitle:
+        "Ghép giá vé quan sát thực tế với chi phí tham chiếu tại điểm đến (lưu trú, ăn uống/di chuyển, visa, bảo hiểm & dự phòng).",
+      nightsSelectorLabel: "Số đêm:",
+      customNightsSrOnly: "Nhập số đêm tùy chỉnh",
+      customNightsAriaLabel: "Số đêm lưu trú",
+      lowestBudgetBadge: "Ngân sách dự kiến thấp nhất",
+      partialEstimatePrefix: "Ước tính một phần (",
+      partialEstimateSuffix: "mục Chưa rõ)",
+      totalEstimatedBudgetPrefix: "Tổng ngân sách ước tính",
+      insufficientData: "Chưa đủ dữ liệu",
+      epistemicObserved: "Vé quan sát",
+      epistemicUserAdjusted: "Tự điều chỉnh",
+      epistemicUnknown: "Chưa rõ",
+      epistemicAssumed: "Giả định tham chiếu",
+      epistemicFooterPrefix: "Giá vé máy bay là dữ liệu quan sát thực tế (",
+      epistemicFooterMiddle1:
+        "); các khoản lưu trú, ăn uống/di chuyển, visa, bảo hiểm và dự phòng là mức giả định tham chiếu (",
+      epistemicFooterMiddle2: "). Mọi hạng mục chưa có dữ liệu được giữ nguyên nhãn ",
+      epistemicFooterSuffix: " (“Chưa rõ”), không tự động quy về 0₫.",
+      budgetCategoryLabels: {
+        flight: "Vé máy bay quan sát",
+        lodging: "Lưu trú (khách sạn)",
+        daily_living: "Ăn uống & di chuyển nội địa",
+        visa_entry: "Visa / phí nhập cảnh",
+        insurance: "Bảo hiểm du lịch",
+        contingency: "Dự phòng phát sinh",
+      },
+    },
   },
   en: {
     nav: {
@@ -1230,6 +1426,107 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       statusMatched: "Matching fare found",
       statusNoNewScan: "No recent scan",
       statusActive: "Actively monitoring",
+    },
+    savedPage: {
+      title: "Saved Opportunities",
+      subtitle:
+        "Track saved fares over time and compare price changes against the latest 48-hour scan.",
+      itineraryCountSuffix: "itineraries",
+      loadingText: "Loading saved data…",
+      emptyBody: "No opportunities have been saved to your watchlist yet.",
+      emptyCta: "Explore today's deals",
+      airlineUpdating: "Updating airline",
+      expiresFromSaved: "Updated from saved snapshot",
+      savedInsightReason: "Saved itinerary for price movement tracking.",
+      savedInsightTag: "Saved",
+      savedInsightRiskDetails: "Re-verify the latest fare before booking.",
+      savedInsightNote: "Continue monitoring price movements.",
+      tripPlansAriaLabel: "Saved trip plans",
+      tripPlansTitle: "Saved Trip Plans",
+      tripPlansSubtitle:
+        "Review budget configurations saved from the Trip Advisor or reopen to refine them.",
+      tripPlansCountSuffix: "plans",
+      openAdvisorCta: "Open Advisor",
+      tripPlansEmptyBody: "No budget plans have been saved from the Trip Advisor yet.",
+      tripPlansEmptyCta: "Plan a trip in Advisor",
+      departFromPrefix: "Departing from",
+      budgetPrefix: "Budget:",
+      daysUnit: "days",
+      travelersUnit: "travelers",
+      savedOnPrefix: "Saved on",
+      continueInAdvisor: "Continue in Advisor",
+      copyButton: "Copy",
+      copiedButton: "Copied",
+      downloadMdButton: "Download .md",
+      downloadJsonButton: "Download JSON",
+      deleteButton: "Delete",
+      copyAriaPrefix: "Copy summary for plan",
+      downloadMdAriaPrefix: "Download text summary for plan",
+      downloadJsonAriaPrefix: "Download JSON for plan",
+      deleteAriaPrefix: "Delete plan",
+      exportDisclaimer:
+        "Copied summaries and downloaded files are reference-only (non-live), not live quotes or holds.",
+      clipboardUnavailablePrefix: "Clipboard is unavailable for plan",
+      clipboardUnavailableSuffix: "Please use Download .md or Download JSON.",
+      copiedNoticePrefix: "Copied summary for plan",
+      copiedNoticeSuffix: "(reference-only non-live data).",
+      copyFailedPrefix: "Failed to copy summary for plan",
+      copyFailedSuffix: "Please try downloading .md or .json.",
+      downloadedNoticePrefix: "Downloaded",
+      comparisonAriaLabel: "Side-by-side real cost comparison for saved opportunities",
+      comparisonTitle: "Real Cost & Tradeoff Comparison",
+      comparisonSubtitlePrefix:
+        "Compare ticket fare, real total cost, flight duration, stops, and risk across",
+      comparisonSubtitleSuffix: "saved itineraries.",
+      dominatedCountSuffix: "dominated options",
+      colItinerary: "Itinerary",
+      colTicketPrice: "Ticket Fare",
+      colRealTotal: "Real Total Cost",
+      colDuration: "Flight Duration",
+      colStops: "Stops",
+      colRisk: "Risk",
+      colRefundPolicy: "Refund / Change",
+      colTradeoff: "Tradeoff (vs. cheapest)",
+      lowestTotalCostBadge: "Lowest total cost",
+      dominatedBadge: "Dominated",
+      nonstopLabel: "Nonstop",
+      stopsSuffix: "stops",
+      unknownLabel: "Unknown",
+      unknownRefundPolicy: "Policy unknown",
+      cheapestReferenceNote: "Lowest-cost reference option.",
+      durationMinutesUnit: "min",
+      riskLow: "Low",
+      riskMedium: "Medium",
+      riskHigh: "High",
+      tripBudgetTitle: "Estimated Total Trip Budget",
+      nightsUnit: "nights",
+      tripBudgetSubtitle:
+        "Combines observed flight fares with reference destination costs (lodging, food/local transit, visa, insurance & contingency).",
+      nightsSelectorLabel: "Nights:",
+      customNightsSrOnly: "Enter custom number of nights",
+      customNightsAriaLabel: "Number of nights",
+      lowestBudgetBadge: "Lowest estimated budget",
+      partialEstimatePrefix: "Partial estimate (",
+      partialEstimateSuffix: "Unknown items)",
+      totalEstimatedBudgetPrefix: "Estimated total budget",
+      insufficientData: "Insufficient data",
+      epistemicObserved: "Observed flight",
+      epistemicUserAdjusted: "User adjusted",
+      epistemicUnknown: "Unknown",
+      epistemicAssumed: "Assumed reference",
+      epistemicFooterPrefix: "Flight fares are observed data (",
+      epistemicFooterMiddle1:
+        "); lodging, food/local transit, visa, insurance, and contingency are reference assumptions (",
+      epistemicFooterMiddle2: "). Any item without data keeps the ",
+      epistemicFooterSuffix: " (“Unknown”) label and is never coerced to 0₫.",
+      budgetCategoryLabels: {
+        flight: "Observed flight fare",
+        lodging: "Lodging (hotel)",
+        daily_living: "Food & local transit",
+        visa_entry: "Visa / entry fee",
+        insurance: "Travel insurance",
+        contingency: "Contingency buffer",
+      },
     },
   },
 };

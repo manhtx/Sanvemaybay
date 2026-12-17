@@ -6,6 +6,13 @@ import { getObservedFares } from "../data/api";
 import { REFERENCE_RATE_DISCLAIMER, type SupportedCurrency } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
+import {
   buildTripPlanDownloadFilename,
   formatTripPlanJson,
   formatTripPlanText,
@@ -31,23 +38,38 @@ interface SavedCardEntry {
   savedMeta: Omit<SavedCardMeta, "onRemove">;
 }
 
-function formatSavedPlanDate(savedAt: string): string {
+function formatSavedPlanDate(savedAt: string, locale: Locale = "vi"): string {
   const parsed = Date.parse(savedAt);
   if (Number.isNaN(parsed)) return savedAt;
-  return new Date(parsed).toLocaleDateString("vi-VN");
+  return new Date(parsed).toLocaleDateString(locale === "en" ? "en-US" : "vi-VN");
 }
 
 export interface SavedTripPlansSectionProps {
   plans: SavedTripPlan[];
   onDeletePlan: (id: string) => void;
   preferredCurrency?: SupportedCurrency;
+  locale?: Locale;
 }
 
 export function SavedTripPlansSection({
   plans,
   onDeletePlan,
   preferredCurrency = getPreferredCurrency(getUserPreferences()),
+  locale: controlledLocale,
 }: SavedTripPlansSectionProps) {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const sp = getDictionary(activeLocale).savedPage;
+
+  useEffect(() => {
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+
   const [copiedPlanId, setCopiedPlanId] = useState<string | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
 
@@ -61,7 +83,7 @@ export function SavedTripPlansSection({
     ) {
       setCopiedPlanId(null);
       setShareNotice(
-        `Không thể truy cập clipboard cho kế hoạch ${planLabel}. Vui lòng dùng nút Tải .md hoặc Tải JSON.`,
+        `${sp.clipboardUnavailablePrefix} ${planLabel}. ${sp.clipboardUnavailableSuffix}`,
       );
       return;
     }
@@ -70,12 +92,12 @@ export function SavedTripPlansSection({
       await navigator.clipboard.writeText(summaryText);
       setCopiedPlanId(plan.id);
       setShareNotice(
-        `Đã sao chép tóm tắt kế hoạch ${planLabel} (dữ liệu tham khảo non-live).`,
+        `${sp.copiedNoticePrefix} ${planLabel} ${sp.copiedNoticeSuffix}`,
       );
     } catch {
       setCopiedPlanId(null);
       setShareNotice(
-        `Sao chép không thành công cho kế hoạch ${planLabel}. Vui lòng thử tải xuống .md hoặc .json.`,
+        `${sp.copyFailedPrefix} ${planLabel}. ${sp.copyFailedSuffix}`,
       );
     }
   };
@@ -103,12 +125,12 @@ export function SavedTripPlansSection({
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
-    setShareNotice(`Đã tải xuống ${filename}.`);
+    setShareNotice(`${sp.downloadedNoticePrefix} ${filename}.`);
   };
 
   return (
     <section
-      aria-label="Kế hoạch hành trình đã lưu"
+      aria-label={sp.tripPlansAriaLabel}
       data-testid="saved-trip-plans-section"
       className="rounded-[var(--radius-md)] border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-5 sm:p-6 space-y-4"
     >
@@ -116,22 +138,22 @@ export function SavedTripPlansSection({
         <div>
           <h2 className="text-lg font-bold text-[var(--color-ink)] inline-flex items-center gap-2">
             <Compass className="w-5 h-5 text-[var(--color-primary)]" />
-            Kế hoạch hành trình đã lưu
+            {sp.tripPlansTitle}
           </h2>
           <p className="text-xs text-[var(--color-muted)] mt-1">
-            Xem lại các cấu hình ngân sách đã lưu từ Cố vấn hành trình hoặc quay lại để tinh chỉnh thêm.
+            {sp.tripPlansSubtitle}
           </p>
         </div>
         <div className="flex items-center gap-3">
           <span className="text-xs font-semibold tabular-nums text-[var(--color-muted)]">
-            {plans.length} kế hoạch
+            {plans.length} {sp.tripPlansCountSuffix}
           </span>
           <Link
             to="/advisor"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[36px] rounded-full border border-[var(--color-hairline)] bg-[var(--color-canvas)] hover:bg-[var(--color-surface-soft)] text-xs font-semibold text-[var(--color-ink)] transition"
           >
             <Compass className="w-3.5 h-3.5 text-[var(--color-primary)]" />
-            Mở Cố vấn
+            {sp.openAdvisorCta}
           </Link>
         </div>
       </div>
@@ -139,13 +161,13 @@ export function SavedTripPlansSection({
       {plans.length === 0 ? (
         <div className="py-6 text-center space-y-3">
           <p className="text-sm text-[var(--color-muted)]">
-            Chưa có kế hoạch ngân sách nào được lưu từ Cố vấn hành trình.
+            {sp.tripPlansEmptyBody}
           </p>
           <Link
             to="/advisor"
             className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] text-white font-semibold text-xs transition shadow-xs"
           >
-            Lập kế hoạch trên Cố vấn
+            {sp.tripPlansEmptyCta}
           </Link>
         </div>
       ) : (
@@ -161,14 +183,14 @@ export function SavedTripPlansSection({
               <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="text-sm font-bold text-[var(--color-ink)]">
-                    {plan.name ?? `Khởi hành từ ${plan.origin}`}
+                    {plan.name ?? `${sp.departFromPrefix} ${plan.origin}`}
                   </h3>
                   <span className="shrink-0 rounded-full border border-[var(--color-hairline)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted)]">
                     {plan.origin}
                   </span>
                 </div>
                 <p className="text-sm font-bold tabular-nums text-[var(--color-primary)]">
-                  Ngân sách: {budgetDisplay.vndFormatted}
+                  {sp.budgetPrefix} {budgetDisplay.vndFormatted}
                   {budgetDisplay.referenceText && (
                     <span className="block text-[11px] font-normal text-[var(--color-muted)]">
                       {budgetDisplay.referenceText}
@@ -176,10 +198,10 @@ export function SavedTripPlansSection({
                   )}
                 </p>
                 <p className="text-xs text-[var(--color-muted)]">
-                  {plan.days} ngày · {plan.travelers} khách
+                  {plan.days} {sp.daysUnit} · {plan.travelers} {sp.travelersUnit}
                 </p>
                 <p className="text-[11px] text-[var(--color-muted)]">
-                  Lưu ngày {formatSavedPlanDate(plan.savedAt)}
+                  {sp.savedOnPrefix} {formatSavedPlanDate(plan.savedAt, activeLocale)}
                 </p>
               </div>
 
@@ -188,13 +210,13 @@ export function SavedTripPlansSection({
                   to="/advisor"
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:underline"
                 >
-                  Tiếp tục trên Cố vấn
+                  {sp.continueInAdvisor}
                 </Link>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => void handleCopyPlan(plan)}
-                    aria-label={`Sao chép tóm tắt kế hoạch ${plan.name ?? plan.origin}`}
+                    aria-label={`${sp.copyAriaPrefix} ${plan.name ?? plan.origin}`}
                     className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-canvas)] transition"
                   >
                     {copiedPlanId === plan.id ? (
@@ -202,34 +224,34 @@ export function SavedTripPlansSection({
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
-                    {copiedPlanId === plan.id ? "Đã sao chép" : "Sao chép"}
+                    {copiedPlanId === plan.id ? sp.copiedButton : sp.copyButton}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDownloadPlan(plan, "md")}
-                    aria-label={`Tải xuống tóm tắt văn bản kế hoạch ${plan.name ?? plan.origin}`}
+                    aria-label={`${sp.downloadMdAriaPrefix} ${plan.name ?? plan.origin}`}
                     className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-canvas)] transition"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    Tải .md
+                    {sp.downloadMdButton}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDownloadPlan(plan, "json")}
-                    aria-label={`Tải xuống JSON kế hoạch ${plan.name ?? plan.origin}`}
+                    aria-label={`${sp.downloadJsonAriaPrefix} ${plan.name ?? plan.origin}`}
                     className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-canvas)] transition"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    Tải JSON
+                    {sp.downloadJsonButton}
                   </button>
                   <button
                     type="button"
                     onClick={() => onDeletePlan(plan.id)}
-                    aria-label={`Xóa kế hoạch ${plan.name ?? plan.origin}`}
+                    aria-label={`${sp.deleteAriaPrefix} ${plan.name ?? plan.origin}`}
                     className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    Xóa
+                    {sp.deleteButton}
                   </button>
                 </div>
               </div>
@@ -240,7 +262,7 @@ export function SavedTripPlansSection({
       )}
       {plans.length > 0 && (
         <p className="text-[11px] text-[var(--color-muted)]">
-          Bản sao chép và tệp tải xuống chỉ mang tính tham khảo (non-live), không phải báo giá trực tiếp hay giữ chỗ.
+          {sp.exportDisclaimer}
         </p>
       )}
       {shareNotice && (
@@ -256,12 +278,51 @@ export function SavedTripPlansSection({
   );
 }
 
-export function SavedDealsPage() {
-  const [items, setItems] = useState<SavedCardEntry[]>([]);
+export interface SavedDealsPageProps {
+  locale?: Locale;
+  initialDeals?: Deal[];
+}
+
+function buildInitialSavedEntries(deals: Deal[] | undefined): SavedCardEntry[] {
+  if (!deals || deals.length === 0) return [];
+  return deals.map((deal) => ({
+    opportunityId: deal.opportunityId ?? deal.id,
+    deal,
+    savedMeta: {
+      savedPrice: deal.price,
+      savedAt: "2026-12-16T08:00:00.000Z",
+      priceDiff: 0,
+      priceDiffPercent: 0,
+      hasCurrentObservation: true,
+    },
+  }));
+}
+
+export function SavedDealsPage({
+  locale: controlledLocale,
+  initialDeals,
+}: SavedDealsPageProps = {}) {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const dict = getDictionary(activeLocale);
+  const sp = dict.savedPage;
+
+  const [items, setItems] = useState<SavedCardEntry[]>(() =>
+    buildInitialSavedEntries(initialDeals),
+  );
   const [savedPlans, setSavedPlans] = useState<SavedTripPlan[]>(() => listSavedTripPlans());
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => initialDeals === undefined);
   const [selectedWatchDeal, setSelectedWatchDeal] = useState<Deal | null>(null);
   const preferredCurrency = getPreferredCurrency(getUserPreferences());
+
+  useEffect(() => {
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
 
   async function loadSavedData() {
     setLoading(true);
@@ -304,7 +365,7 @@ export function SavedDealsPage() {
         const departDate = snap?.departDate || matchedActive?.departDate || oppId.split(":")[2] || "";
         const returnDate = snap?.returnDate || matchedActive?.returnDate || undefined;
         const savedPrice = Number(snap?.savedPrice) || Number(matchedActive?.price) || 0;
-        const airline = snap?.airline || matchedActive?.airline || "Đang cập nhật hãng";
+        const airline = snap?.airline || matchedActive?.airline || sp.airlineUpdating;
         const stops = snap?.stops ?? matchedActive?.stops ?? 0;
 
         let currentPrice: number | null = null;
@@ -344,16 +405,16 @@ export function SavedDealsPage() {
               stops,
               stopCity: null,
               seatsLeft: 0,
-              expiresIn: "Cập nhật từ bản lưu",
+              expiresIn: sp.expiresFromSaved,
               image: "",
               flightNumber: "",
               aiInsight: {
-                reason: "Hành trình đã lưu để theo dõi biến động giá.",
-                tags: ["Đã lưu"],
+                reason: sp.savedInsightReason,
+                tags: [sp.savedInsightTag],
                 risk: "medium",
-                riskDetails: "Kiểm tra lại giá mới nhất trước khi đặt.",
+                riskDetails: sp.savedInsightRiskDetails,
                 recommendation: "wait",
-                recommendationNote: "Theo dõi thêm biến động giá.",
+                recommendationNote: sp.savedInsightNote,
                 savingScore: 50,
               },
               hiddenCosts: [],
@@ -386,8 +447,10 @@ export function SavedDealsPage() {
   }
 
   useEffect(() => {
-    void loadSavedData();
-  }, []);
+    if (initialDeals === undefined) {
+      void loadSavedData();
+    }
+  }, [initialDeals]);
 
   const handleRemove = async (opportunityId: string) => {
     const previousItems = items;
@@ -412,31 +475,32 @@ export function SavedDealsPage() {
         <div className="flex items-center justify-between pb-6 border-b border-[var(--color-hairline-soft)]">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-[var(--color-ink)] tracking-tight">
-              Cơ hội đã lưu
+              {sp.title}
             </h1>
             <p className="text-[var(--color-muted)] text-xs sm:text-sm mt-1">
-              Ghi nhớ mức giá theo thời gian và đối chiếu biến động với lần quét 48 giờ gần nhất.
+              {sp.subtitle}
             </p>
           </div>
           <span className="text-xs font-semibold tabular-nums text-[var(--color-muted)]">
-            {items.length} hành trình
+            {items.length} {sp.itineraryCountSuffix}
           </span>
         </div>
 
         {loading ? (
           <div className="text-[var(--color-muted)] text-sm py-16 text-center">
-            Đang nạp dữ liệu lưu trữ…
+            {sp.loadingText}
           </div>
         ) : items.length > 0 ? (
           <div className="space-y-6">
             {items.length >= 2 && (
-              <SavedComparisonPanel deals={items.map((item) => item.deal)} />
+              <SavedComparisonPanel deals={items.map((item) => item.deal)} locale={activeLocale} />
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {items.map((item) => (
                 <DealCard
                   key={item.opportunityId}
                   deal={item.deal}
+                  locale={activeLocale}
                   preferredCurrency={preferredCurrency}
                   onWatch={(d) => setSelectedWatchDeal(d)}
                   savedMeta={{
@@ -451,13 +515,13 @@ export function SavedDealsPage() {
           <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-12 text-center">
             <Bookmark className="w-8 h-8 text-[var(--color-muted)] mx-auto mb-3" />
             <p className="text-[var(--color-muted)] text-sm mb-4">
-              Chưa có cơ hội nào được lưu vào danh sách theo dõi.
+              {sp.emptyBody}
             </p>
             <Link
               to="/deals"
               className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] text-white font-semibold text-xs transition shadow-xs"
             >
-              Khám phá cơ hội hôm nay
+              {sp.emptyCta}
             </Link>
           </div>
         )}
@@ -466,6 +530,7 @@ export function SavedDealsPage() {
           plans={savedPlans}
           onDeletePlan={handleDeleteTripPlan}
           preferredCurrency={preferredCurrency}
+          locale={activeLocale}
         />
 
         {preferredCurrency !== "VND" && (items.length > 0 || savedPlans.length > 0) && (
@@ -473,7 +538,7 @@ export function SavedDealsPage() {
             data-testid="saved-deals-currency-disclaimer"
             className="text-[11px] text-[var(--color-muted)] leading-relaxed"
           >
-            {REFERENCE_RATE_DISCLAIMER}
+            {activeLocale === "en" ? dict.disclosures.currencyDisclaimer : REFERENCE_RATE_DISCLAIMER}
           </p>
         )}
       </div>
