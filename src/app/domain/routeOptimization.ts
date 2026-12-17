@@ -7,6 +7,8 @@ export interface RouteLeg {
   arrivalAt: string;
   departureAt: string;
   baggageIncluded: boolean;
+  departureTerminal?: string;
+  arrivalTerminal?: string;
 }
 
 export interface RouteOption {
@@ -15,6 +17,7 @@ export interface RouteOption {
   connectionMinutes?: number;
   requiresVisaTransit?: boolean;
   airportChange?: boolean;
+  terminalChange?: boolean;
   dataFresh?: boolean;
   airlineReliability?: "reliable" | "unknown" | "low";
   overnightTransit?: boolean;
@@ -35,6 +38,17 @@ function parseTime(value: string): number {
   return parsed;
 }
 
+function normalizeTerminal(terminal?: string): string | undefined {
+  const trimmed = terminal?.trim().toUpperCase();
+  return trimmed ? trimmed : undefined;
+}
+
+function hasTerminalChangeBetweenLegs(previous: RouteLeg, current: RouteLeg): boolean {
+  const arrivalTerminal = normalizeTerminal(previous.arrivalTerminal);
+  const departureTerminal = normalizeTerminal(current.departureTerminal);
+  return Boolean(arrivalTerminal && departureTerminal && arrivalTerminal !== departureTerminal);
+}
+
 export function assessRoute(option: RouteOption): OptimizedRoute {
   const legs = option.legs;
   const n = legs.length;
@@ -43,6 +57,7 @@ export function assessRoute(option: RouteOption): OptimizedRoute {
   let totalCost = 0;
   let totalDurationMinutes = 0;
   let derivedConnectionMinutes: number | undefined;
+  let derivedTerminalChange = false;
   let hasUnincludedBaggage = false;
 
   for (let i = 0; i < n; i++) {
@@ -64,14 +79,20 @@ export function assessRoute(option: RouteOption): OptimizedRoute {
       if (option.connectionMinutes == null && derivedConnectionMinutes == null) {
         derivedConnectionMinutes = connectionMinutes;
       }
+      if (hasTerminalChangeBetweenLegs(previous, leg)) {
+        derivedTerminalChange = true;
+      }
     }
   }
+
+  const hasTerminalChange = Boolean(option.terminalChange || derivedTerminalChange);
 
   if (option.type === "SELF_TRANSFER") riskReasons.push("Tách vé: hãng bay có thể không bảo vệ chặng tiếp theo.");
   const connectionMinutes = option.connectionMinutes ?? derivedConnectionMinutes;
   if (connectionMinutes != null && connectionMinutes < 120) riskReasons.push("Thời gian nối chuyến dưới 120 phút.");
   if (option.requiresVisaTransit) riskReasons.push("Cần xác minh visa transit.");
   if (option.airportChange) riskReasons.push("Phải đổi sân bay trong hành trình.");
+  if (hasTerminalChange) riskReasons.push("Phải đổi nhà ga (terminal) khi nối chuyến.");
   if (hasUnincludedBaggage) riskReasons.push("Có chặng chưa bao gồm hành lý ký gửi.");
   if (option.dataFresh === false) riskReasons.push("Dữ liệu một hoặc nhiều chặng đã cũ.");
   if (option.overnightTransit) riskReasons.push("Có transit qua đêm; cần kiểm tra nghỉ ngơi và giờ hoạt động sân bay.");
@@ -79,8 +100,16 @@ export function assessRoute(option: RouteOption): OptimizedRoute {
   if (option.airlineReliability === "unknown") riskReasons.push("Chưa có dữ liệu độ tin cậy hãng bay.");
 
   const riskLevel = riskReasons.length === 0 ? "low" : riskReasons.length <= 2 ? "medium" : "high";
+  const nextOption =
+    connectionMinutes == null && !hasTerminalChange
+      ? option
+      : {
+          ...option,
+          ...(connectionMinutes != null ? { connectionMinutes } : {}),
+          ...(hasTerminalChange ? { terminalChange: true } : {}),
+        };
   return {
-    option: connectionMinutes == null ? option : { ...option, connectionMinutes },
+    option: nextOption,
     totalCost,
     totalDurationMinutes,
     riskLevel,
@@ -110,6 +139,11 @@ export function combineSelfTransferOptions(options: RouteOption[], minimumBuffer
         connectionMinutes: buffer,
         requiresVisaTransit: Boolean(first.requiresVisaTransit || second.requiresVisaTransit),
         airportChange: Boolean(first.airportChange || second.airportChange),
+        terminalChange: Boolean(
+          first.terminalChange ||
+            second.terminalChange ||
+            hasTerminalChangeBetweenLegs(firstLeg, second.legs[0]),
+        ),
         dataFresh: first.dataFresh !== false && second.dataFresh !== false,
       });
     }
