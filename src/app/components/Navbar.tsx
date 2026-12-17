@@ -123,7 +123,7 @@ export function Navbar({
         </Link>
 
         {/* Center: Airbnb-style Product Tabs */}
-        <nav className="hidden md:flex items-center gap-2">
+        <nav aria-label={dict.nav.ariaLabel} className="hidden md:flex items-center gap-2">
           {navLinks.map(({ label, href }) => {
             const active = isActive(href);
             return (

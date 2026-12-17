@@ -20,6 +20,7 @@ export interface StorageLike {
 
 export interface LocaleDictionary {
   nav: {
+    ariaLabel: string;
     brandAriaLabel: string;
     findFlights: string;
     calendar90d: string;
@@ -1353,6 +1354,7 @@ export interface LocaleDictionary {
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
   vi: {
     nav: {
+      ariaLabel: "Điều hướng chính",
       brandAriaLabel: "Farely — Trang chủ",
       findFlights: "Tìm chuyến bay",
       calendar90d: "Lịch giá 90 ngày",
@@ -2884,6 +2886,7 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
   },
   en: {
     nav: {
+      ariaLabel: "Primary navigation",
       brandAriaLabel: "Farely — Home",
       findFlights: "Find Flights",
       calendar90d: "90-Day Calendar",
