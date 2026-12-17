@@ -1160,6 +1160,46 @@ export interface LocaleDictionary {
     recentEventsTitle: string;
     recentEventsEmpty: string;
   };
+  tet2027: {
+    heroBadge: string;
+    title: string;
+    subtitlePrefix: string;
+    subtitleStrong: string;
+    subtitleSuffix: string;
+    tabOutboundHome: string;
+    tabReturnWork: string;
+    loadErrorTitle: string;
+    loadErrorBody: string;
+    retryCta: string;
+    peakWindowLabel: string;
+    priorityScanBadge: string;
+    lowestBaseFareLabel: string;
+    totalWith20kgLabel: string;
+    updatedPrefix: string;
+    updatedSuffix: string;
+    emptyFallbackPrefix: string;
+    emptyFallbackSuffix: string;
+    viewCalendarCta: string;
+    alertButtonPrefix: string;
+    detailsCta: string;
+  };
+  alertAction: {
+    missingTokenError: string;
+    confirmSuccess: string;
+    unsubscribeSuccess: string;
+    genericError: string;
+    loadingTitle: string;
+    successTitle: string;
+    errorTitle: string;
+    loadingMessage: string;
+    backHomeCta: string;
+  };
+  notFound: {
+    code: string;
+    title: string;
+    description: string;
+    backHomeCta: string;
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -2483,6 +2523,49 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       recentEventsTitle: "Nhật ký sự kiện gần nhất (tối đa 15 sự kiện)",
       recentEventsEmpty: "Chưa có sự kiện nào được ghi nhận.",
     },
+    tet2027: {
+      heroBadge: "Tết Đinh Mùi 2027 · Mùng 1 Tết: 06/02/2027",
+      title: "Bảng theo dõi vé máy bay Tết 2027 (25/01 – 20/02/2027)",
+      subtitlePrefix:
+        "Tổng hợp các tuyến nội địa cao điểm chiều về quê và chiều quay lại làm việc. Vì về Tết hầu hết hành khách đều mang quà và hành lý lớn, Farely tính sẵn ",
+      subtitleStrong: "tổng chi phí kèm 20kg hành lý ký gửi",
+      subtitleSuffix: " để bạn so sánh công bằng giữa Vietjet và Vietnam Airlines.",
+      tabOutboundHome: "Chiều về quê (Trước Tết: 25/01 – 06/02/2027)",
+      tabReturnWork: "Chiều ra lại (Sau Tết: 08/02 – 20/02/2027)",
+      loadErrorTitle: "Không thể tải dữ liệu vé Tết 2027 lúc này",
+      loadErrorBody:
+        "Kết nối tới nguồn giá quan sát đang gặp gián đoạn. Vui lòng thử lại sau ít phút.",
+      retryCta: "Thử lại",
+      peakWindowLabel: "Khung ngày cao điểm:",
+      priorityScanBadge: "Quét ưu tiên Tết",
+      lowestBaseFareLabel: "Giá vé cơ bản thấp nhất",
+      totalWith20kgLabel: "Tổng kèm 20kg quà Tết",
+      updatedPrefix: "Cập nhật ",
+      updatedSuffix: "h trước",
+      emptyFallbackPrefix:
+        "Đang chờ đợt quét tươi ≤ 48h cho khung ngày Tết này. Đặt cảnh báo bên dưới để nhận email/Telegram ngay khi hãng mở thêm vé dưới ",
+      emptyFallbackSuffix: ".",
+      viewCalendarCta: "Xem lịch giá 90 ngày",
+      alertButtonPrefix: "Báo khi ≤ ",
+      detailsCta: "Chi tiết →",
+    },
+    alertAction: {
+      missingTokenError: "Liên kết không có mã xác thực.",
+      confirmSuccess: "Cảnh báo đã được xác nhận và bắt đầu hoạt động.",
+      unsubscribeSuccess: "Bạn đã hủy nhận cảnh báo này.",
+      genericError: "Không thể xử lý liên kết.",
+      loadingTitle: "Đang xử lý…",
+      successTitle: "Hoàn tất",
+      errorTitle: "Không thể xử lý",
+      loadingMessage: "Vui lòng chờ trong giây lát.",
+      backHomeCta: "Về trang chủ",
+    },
+    notFound: {
+      code: "404",
+      title: "Không tìm thấy trang",
+      description: "Đường dẫn này không tồn tại hoặc đã được chuyển sang vị trí khác.",
+      backHomeCta: "Về trang chủ",
+    },
   },
   en: {
     nav: {
@@ -3803,6 +3886,49 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       eventsUnit: "events",
       recentEventsTitle: "Recent Event Log (up to 15 events)",
       recentEventsEmpty: "No events recorded yet.",
+    },
+    tet2027: {
+      heroBadge: "Tet Dinh Mui 2027 · Lunar New Year Day: 06/02/2027",
+      title: "Tet 2027 Flight Fare Tracker (25/01 – 20/02/2027)",
+      subtitlePrefix:
+        "Tracks peak domestic routes for heading home and returning to work. Since most Tet travelers carry gifts and checked bags, Farely pre-calculates ",
+      subtitleStrong: "the total cost including 20kg checked baggage",
+      subtitleSuffix: " so you can compare Vietjet and Vietnam Airlines fairly.",
+      tabOutboundHome: "Heading Home (Pre-Tet: 25/01 – 06/02/2027)",
+      tabReturnWork: "Returning to Work (Post-Tet: 08/02 – 20/02/2027)",
+      loadErrorTitle: "Unable to load Tet 2027 fare data right now",
+      loadErrorBody:
+        "The connection to the observed fare source was interrupted. Please try again in a few minutes.",
+      retryCta: "Retry",
+      peakWindowLabel: "Peak travel window:",
+      priorityScanBadge: "Tet Priority Scan",
+      lowestBaseFareLabel: "Lowest base fare",
+      totalWith20kgLabel: "Total w/ 20kg Tet baggage",
+      updatedPrefix: "Updated ",
+      updatedSuffix: "h ago",
+      emptyFallbackPrefix:
+        "Waiting for a fresh scan ≤ 48h for this Tet window. Set an alert below to get email/Telegram notifications as soon as airlines release fares under ",
+      emptyFallbackSuffix: ".",
+      viewCalendarCta: "View 90-day fare calendar",
+      alertButtonPrefix: "Alert ≤ ",
+      detailsCta: "Details →",
+    },
+    alertAction: {
+      missingTokenError: "The link is missing a verification token.",
+      confirmSuccess: "Your alert has been confirmed and is now active.",
+      unsubscribeSuccess: "You have unsubscribed from this alert.",
+      genericError: "Unable to process this link.",
+      loadingTitle: "Processing…",
+      successTitle: "Done",
+      errorTitle: "Unable to process",
+      loadingMessage: "Please wait a moment.",
+      backHomeCta: "Back to home",
+    },
+    notFound: {
+      code: "404",
+      title: "Page not found",
+      description: "This URL does not exist or has been moved to another location.",
+      backHomeCta: "Back to home",
     },
   },
 };
