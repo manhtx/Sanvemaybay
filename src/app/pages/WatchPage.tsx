@@ -7,6 +7,7 @@ import {
   Pause,
   Trash2,
   ExternalLink,
+  Luggage,
 } from "lucide-react";
 
 import { getObservedFares } from "../data/api";
@@ -91,12 +92,14 @@ export interface WatchPageProps {
   locale?: Locale;
   initialWatches?: WatchIntent[];
   initialObservedFares?: Deal[];
+  initialInclude20kgBaggage?: boolean;
 }
 
 export function WatchPage({
   locale: controlledLocale,
   initialWatches,
   initialObservedFares,
+  initialInclude20kgBaggage = false,
 }: WatchPageProps = {}) {
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
@@ -112,6 +115,7 @@ export function WatchPage({
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
+  const [include20kgBaggage, setInclude20kgBaggage] = useState<boolean>(initialInclude20kgBaggage);
 
   useEffect(() => {
     const handleLocaleEvent = (event: Event) => {
@@ -237,6 +241,33 @@ export function WatchPage({
           )}
         </div>
 
+        {/* 20kg Checked-Baggage True-Cost Evaluation Toggle */}
+        <div className="rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={include20kgBaggage}
+            data-testid="toggle-20kg-baggage"
+            onClick={() => setInclude20kgBaggage((prev) => !prev)}
+            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 min-h-[40px] text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
+              include20kgBaggage
+                ? "bg-sky-50 border-sky-300 text-sky-900"
+                : "bg-white border-stone-300 text-stone-800 hover:bg-stone-50"
+            }`}
+          >
+            <Luggage className="w-3.5 h-3.5 text-[#0084e6] shrink-0" />
+            <span>{include20kgBaggage ? wp.baggageToggleActive : wp.baggageToggleLabel}</span>
+          </button>
+          {include20kgBaggage && (
+            <p
+              data-testid="watch-baggage-tariff-note"
+              className="text-[11px] text-stone-500 leading-relaxed"
+            >
+              {wp.baggageTariffNote}
+            </p>
+          )}
+        </div>
+
         {/* Monitoring Ledger List */}
         {loading ? (
           <div className="text-center py-16 text-stone-500 text-xs font-mono">{wp.loadingText}</div>
@@ -261,7 +292,9 @@ export function WatchPage({
         ) : (
           <div className="space-y-3">
             {(() => {
-              const evaluations = evaluateWatchesAgainstDeals(watches, observedFares);
+              const evaluations = evaluateWatchesAgainstDeals(watches, observedFares, {
+                include20kgBaggage,
+              });
               return watches.map((watch) => {
                 const meta = formatWatchStatusLabel(watch.status);
                 const checkInfo = formatLastChecked(watch.lastCheckedAt, wp);
@@ -272,6 +305,12 @@ export function WatchPage({
                 const lowestFare = evaluation?.lowestObservedPriceVnd ?? watch.latestPrice ?? null;
                 const priceDeltaVnd = evaluation?.priceDeltaVnd ?? null;
                 const bestDeal = evaluation?.bestDeal ?? null;
+                const baggageFeeVnd =
+                  include20kgBaggage && bestDeal ? evaluation?.bestDealBaggageFeeVnd ?? null : null;
+                const baggageFeeDisplay =
+                  baggageFeeVnd != null && baggageFeeVnd > 0
+                    ? formatCurrencyDisplay(baggageFeeVnd, preferredCurrency)
+                    : null;
                 const targetDisplay = watch.targetPrice
                   ? formatCurrencyDisplay(watch.targetPrice, preferredCurrency)
                   : null;
@@ -409,14 +448,31 @@ export function WatchPage({
 
                     <div>
                       <span className="text-[10px] uppercase font-bold text-stone-500 tracking-wider">
-                        {wp.lowestObservedLabel}
+                        {include20kgBaggage && bestDeal
+                          ? wp.lowestObservedWithBaggageLabel
+                          : wp.lowestObservedLabel}
                       </span>
-                      <p className="font-mono font-bold text-stone-900 mt-0.5">
+                      <p
+                        data-testid={`watch-lowest-price-${watch.id}`}
+                        className="font-mono font-bold text-stone-900 mt-0.5"
+                      >
                         {lowestDisplay ? lowestDisplay.vndFormatted : wp.awaitingScan}
                       </p>
                       {lowestDisplay?.referenceText && (
                         <p className="text-[11px] font-mono text-stone-500 mt-0.5">
                           {lowestDisplay.referenceText}
+                        </p>
+                      )}
+                      {baggageFeeVnd != null && (
+                        <p
+                          data-testid={`watch-baggage-fee-${watch.id}`}
+                          className="text-[11px] font-mono text-sky-700 mt-0.5"
+                        >
+                          {baggageFeeVnd === 0
+                            ? wp.baggageIncludedZeroLabel
+                            : baggageFeeDisplay
+                              ? `${wp.baggageFeeIncludedPrefix} +${baggageFeeDisplay.vndFormatted}${baggageFeeDisplay.referenceText ? ` (${baggageFeeDisplay.referenceText})` : ""}`
+                              : ""}
                         </p>
                       )}
                       {priceDeltaVnd != null && (

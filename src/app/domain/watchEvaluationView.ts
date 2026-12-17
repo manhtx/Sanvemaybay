@@ -1,4 +1,5 @@
 import type { Deal } from "../data/deals";
+import { compareTrueCostWithVietnamAirlines } from "./costEpistemic";
 import { evaluateWatchMatch, type WatchEvaluationInput, type WatchIntent } from "./watch";
 
 export type WatchEvaluationStatus = "target_met" | "above_target" | "no_recent_data";
@@ -10,10 +11,12 @@ export interface WatchEvaluationView {
   lowestObservedPriceVnd: number | null;
   priceDeltaVnd: number | null;
   observedMatchCount: number;
+  bestDealBaggageFeeVnd?: number | null;
 }
 
 export interface WatchEvaluationOptions {
   maxFreshnessMinutes?: number;
+  include20kgBaggage?: boolean;
 }
 
 function isEligibleDeal(deal: Deal, maxFreshnessMinutes?: number): boolean {
@@ -34,11 +37,55 @@ function isEligibleDeal(deal: Deal, maxFreshnessMinutes?: number): boolean {
   return true;
 }
 
-function toWatchEvaluationInput(deal: Deal): WatchEvaluationInput {
+function isInternationalDeal(deal: Deal): boolean {
+  return (
+    deal.tripType === "international" ||
+    (deal.region !== "domestic" &&
+      deal.country !== "Việt Nam" &&
+      deal.country !== "Vietnam")
+  );
+}
+
+interface EvaluatedDealCandidate {
+  deal: Deal;
+  effectivePriceVnd: number;
+  baggageFeeVnd: number | null;
+}
+
+function evaluateDealCandidate(
+  deal: Deal,
+  include20kgBaggage: boolean,
+): EvaluatedDealCandidate {
+  if (!include20kgBaggage) {
+    return {
+      deal,
+      effectivePriceVnd: deal.price,
+      baggageFeeVnd: null,
+    };
+  }
+  const tripLegs: 1 | 2 = deal.returnDate ? 2 : 1;
+  const comparison = compareTrueCostWithVietnamAirlines({
+    basePrice: deal.price,
+    airlineCode: deal.airlineCode,
+    airline: deal.airline,
+    isInternational: isInternationalDeal(deal),
+    tripLegs,
+  });
+  return {
+    deal,
+    effectivePriceVnd: comparison.candidateAllInWith20kgVnd,
+    baggageFeeVnd: comparison.candidateBaggage20kgVnd,
+  };
+}
+
+function toWatchEvaluationInput(
+  deal: Deal,
+  effectivePriceVnd: number,
+): WatchEvaluationInput {
   return {
     originCode: deal.fromCode,
     destinationCode: deal.toCode,
-    price: deal.price,
+    price: effectivePriceVnd,
     departDate: deal.departDate || null,
     returnDate: deal.returnDate ?? null,
     stops: deal.stops,
@@ -46,16 +93,18 @@ function toWatchEvaluationInput(deal: Deal): WatchEvaluationInput {
   };
 }
 
-function pickLowestPriceDeal(deals: Deal[]): Deal | null {
-  if (deals.length === 0) return null;
-  let best = deals[0];
-  for (let i = 1; i < deals.length; i++) {
-    const candidate = deals[i];
-    if (candidate.price < best.price) {
+function pickLowestPriceCandidate(
+  candidates: EvaluatedDealCandidate[],
+): EvaluatedDealCandidate | null {
+  if (candidates.length === 0) return null;
+  let best = candidates[0];
+  for (let i = 1; i < candidates.length; i++) {
+    const candidate = candidates[i];
+    if (candidate.effectivePriceVnd < best.effectivePriceVnd) {
       best = candidate;
     } else if (
-      candidate.price === best.price &&
-      (candidate.dealScore ?? 0) > (best.dealScore ?? 0)
+      candidate.effectivePriceVnd === best.effectivePriceVnd &&
+      (candidate.deal.dealScore ?? 0) > (best.deal.dealScore ?? 0)
     ) {
       best = candidate;
     }
@@ -68,8 +117,9 @@ export function evaluateWatchAgainstDeals(
   deals: Deal[],
   options?: WatchEvaluationOptions,
 ): WatchEvaluationView {
-  const targetMetDeals: Deal[] = [];
-  const aboveTargetDeals: Deal[] = [];
+  const include20kgBaggage = options?.include20kgBaggage ?? false;
+  const targetMetCandidates: EvaluatedDealCandidate[] = [];
+  const aboveTargetCandidates: EvaluatedDealCandidate[] = [];
   const watchWithoutPriceCeiling =
     watch.targetPrice != null ? { ...watch, targetPrice: null } : watch;
 
@@ -77,40 +127,43 @@ export function evaluateWatchAgainstDeals(
     if (!isEligibleDeal(deal, options?.maxFreshnessMinutes)) {
       continue;
     }
-    const candidate = toWatchEvaluationInput(deal);
+    const evaluated = evaluateDealCandidate(deal, include20kgBaggage);
+    const candidate = toWatchEvaluationInput(deal, evaluated.effectivePriceVnd);
     if (evaluateWatchMatch(watch, candidate)) {
-      targetMetDeals.push(deal);
+      targetMetCandidates.push(evaluated);
     } else if (
       watch.targetPrice != null &&
       evaluateWatchMatch(watchWithoutPriceCeiling, candidate)
     ) {
-      aboveTargetDeals.push(deal);
+      aboveTargetCandidates.push(evaluated);
     }
   }
 
-  if (targetMetDeals.length > 0) {
-    const bestDeal = pickLowestPriceDeal(targetMetDeals)!;
+  if (targetMetCandidates.length > 0) {
+    const best = pickLowestPriceCandidate(targetMetCandidates)!;
     return {
       watchId: watch.id,
       status: "target_met",
-      bestDeal,
-      lowestObservedPriceVnd: bestDeal.price,
+      bestDeal: best.deal,
+      lowestObservedPriceVnd: best.effectivePriceVnd,
       priceDeltaVnd:
-        watch.targetPrice != null ? bestDeal.price - watch.targetPrice : null,
-      observedMatchCount: targetMetDeals.length + aboveTargetDeals.length,
+        watch.targetPrice != null ? best.effectivePriceVnd - watch.targetPrice : null,
+      observedMatchCount: targetMetCandidates.length + aboveTargetCandidates.length,
+      ...(include20kgBaggage ? { bestDealBaggageFeeVnd: best.baggageFeeVnd } : {}),
     };
   }
 
-  if (aboveTargetDeals.length > 0) {
-    const bestDeal = pickLowestPriceDeal(aboveTargetDeals)!;
+  if (aboveTargetCandidates.length > 0) {
+    const best = pickLowestPriceCandidate(aboveTargetCandidates)!;
     return {
       watchId: watch.id,
       status: "above_target",
-      bestDeal,
-      lowestObservedPriceVnd: bestDeal.price,
+      bestDeal: best.deal,
+      lowestObservedPriceVnd: best.effectivePriceVnd,
       priceDeltaVnd:
-        watch.targetPrice != null ? bestDeal.price - watch.targetPrice : null,
-      observedMatchCount: aboveTargetDeals.length,
+        watch.targetPrice != null ? best.effectivePriceVnd - watch.targetPrice : null,
+      observedMatchCount: aboveTargetCandidates.length,
+      ...(include20kgBaggage ? { bestDealBaggageFeeVnd: best.baggageFeeVnd } : {}),
     };
   }
 

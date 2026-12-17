@@ -407,6 +407,12 @@ export interface LocaleDictionary {
     statusMatched: string;
     statusNoNewScan: string;
     statusActive: string;
+    baggageToggleLabel: string;
+    baggageToggleActive: string;
+    baggageTariffNote: string;
+    lowestObservedWithBaggageLabel: string;
+    baggageFeeIncludedPrefix: string;
+    baggageIncludedZeroLabel: string;
   };
   savedPage: {
     title: string;
@@ -1639,6 +1645,13 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       statusMatched: "Đã có chuyến khớp giá",
       statusNoNewScan: "Chưa có đợt quét mới",
       statusActive: "Đang giám sát chủ động",
+      baggageToggleLabel: "Tính thêm hành lý ký gửi 20kg",
+      baggageToggleActive: "Đang đối chiếu mục tiêu gồm 20kg ký gửi",
+      baggageTariffNote:
+        "Đang cộng phí hành lý ký gửi 20kg theo biểu phí hãng để đối chiếu mục tiêu thực tế; cần kiểm tra lại phí cuối cùng trên trang đặt vé.",
+      lowestObservedWithBaggageLabel: "Giá thực gồm 20kg ký gửi",
+      baggageFeeIncludedPrefix: "Đã gồm phí 20kg:",
+      baggageIncludedZeroLabel: "Đã gồm ký gửi (0₫)",
     },
     savedPage: {
       title: "Cơ hội đã lưu",
@@ -3014,6 +3027,13 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       statusMatched: "Matching fare found",
       statusNoNewScan: "No recent scan",
       statusActive: "Actively monitoring",
+      baggageToggleLabel: "Include 20kg checked baggage",
+      baggageToggleActive: "Evaluating target with 20kg baggage",
+      baggageTariffNote:
+        "Adding 20kg checked-baggage fees from carrier tariffs for true-cost target evaluation; verify final baggage fees at booking.",
+      lowestObservedWithBaggageLabel: "Effective fare w/ 20kg",
+      baggageFeeIncludedPrefix: "Incl. 20kg fee:",
+      baggageIncludedZeroLabel: "Baggage included (0₫)",
     },
     savedPage: {
       title: "Saved Opportunities",
