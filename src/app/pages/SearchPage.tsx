@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router";
-import { AlertTriangle, Bell, Clock, Filter, LoaderCircle, Search, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Bell, Clock, Filter, LoaderCircle, Luggage, Search, ShieldAlert } from "lucide-react";
 import { Deal } from "../data/deals";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { GLOBAL_HUBS } from "../domain/globalHubs";
@@ -17,6 +17,7 @@ import {
   dealsToRouteOptions,
   type SelfTransferRiskLevel,
 } from "../domain/searchSelfTransfer";
+import { buildSearchBaggageView } from "../domain/searchBaggageView";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
 import {
   getPreferredCurrency,
@@ -63,6 +64,7 @@ export interface SearchPageProps {
   initialDeals?: Deal[];
   initialObservedPool?: Deal[];
   initialBudget?: number;
+  initialInclude20kgBaggage?: boolean;
 }
 
 export function SearchPage({
@@ -70,6 +72,7 @@ export function SearchPage({
   initialDeals,
   initialObservedPool,
   initialBudget,
+  initialInclude20kgBaggage = false,
 }: SearchPageProps = {}) {
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
@@ -105,6 +108,7 @@ export function SearchPage({
   const [departureTo, setDepartureTo] = useState(() => urlReturn || getUserPreferences().departureTo || "");
   const [results, setResults] = useState<Deal[]>(() => initialDeals ?? []);
   const [observedPool, setObservedPool] = useState<Deal[]>(() => initialObservedPool ?? []);
+  const [include20kgBaggage, setInclude20kgBaggage] = useState<boolean>(initialInclude20kgBaggage);
   const [confirmedSelfTransferIds, setConfirmedSelfTransferIds] = useState<Record<string, boolean>>({});
   const [searchStatus, setSearchStatus] = useState<SearchStatus>("healthy");
   const [directSearchAvailable, setDirectSearchAvailable] = useState<boolean>(false);
@@ -211,6 +215,15 @@ export function SearchPage({
     const found = localizedDestinationEntities.find((e) => e.code === destination);
     return found ? found.label : destination;
   }, [destination, localizedDestinationEntities, sp.allDestinations]);
+
+  const searchEntries = useMemo(
+    () =>
+      buildSearchBaggageView(results, {
+        include20kgBaggage,
+        sortByEffectiveTotal: include20kgBaggage,
+      }),
+    [results, include20kgBaggage],
+  );
 
   const selfTransferItineraries = useMemo(() => {
     if (maxStops === 0) return [];
@@ -486,6 +499,33 @@ export function SearchPage({
           </div>
         </section>
 
+        {/* 20kg Checked-Baggage True-Cost Toggle & Conditional Tariff Disclosure */}
+        <div className="rounded-[var(--radius-md)] border border-[var(--color-hairline)] bg-white px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={include20kgBaggage}
+            data-testid="toggle-20kg-baggage"
+            onClick={() => setInclude20kgBaggage((prev) => !prev)}
+            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 min-h-[40px] text-xs font-semibold transition-colors shrink-0 ${
+              include20kgBaggage
+                ? "bg-sky-50 border-sky-300 text-sky-900"
+                : "bg-white border-[var(--color-hairline)] text-[var(--color-ink)] hover:bg-[var(--color-surface-soft)]"
+            }`}
+          >
+            <Luggage className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" />
+            <span>{include20kgBaggage ? sp.baggageToggleActive : sp.baggageToggleLabel}</span>
+          </button>
+          {include20kgBaggage && (
+            <p
+              data-testid="baggage-tariff-note"
+              className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+            >
+              {sp.baggageTariffNote}
+            </p>
+          )}
+        </div>
+
         {/* Results Header / Counter */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm font-bold text-[var(--color-ink)]">
@@ -532,17 +572,65 @@ export function SearchPage({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {results.map((deal) => (
-              <DealCard
-                key={deal.id}
-                deal={deal}
-                preferredCurrency={preferredCurrency}
-                onWatch={(d) => {
-                  setSelectedWatchDeal(d);
-                  setWatchOpen(true);
-                }}
-              />
-            ))}
+            {searchEntries.map(({ deal, baggage20kg }) => {
+              const baggageFeeDisplay =
+                baggage20kg && baggage20kg.feeVnd !== null && baggage20kg.feeVnd > 0
+                  ? formatCurrencyDisplay(baggage20kg.feeVnd, preferredCurrency)
+                  : null;
+              const baggageTotalDisplay =
+                baggage20kg && baggage20kg.feeVnd !== null
+                  ? formatCurrencyDisplay(baggage20kg.effectiveTotalVnd, preferredCurrency)
+                  : null;
+
+              return (
+                <div key={deal.id} className="flex flex-col gap-2">
+                  <DealCard
+                    deal={deal}
+                    preferredCurrency={preferredCurrency}
+                    onWatch={(d) => {
+                      setSelectedWatchDeal(d);
+                      setWatchOpen(true);
+                    }}
+                  />
+                  {baggage20kg && (
+                    <div
+                      data-testid={`search-baggage-badge-${deal.id}`}
+                      className={`rounded-xl border px-3 py-2 text-[11px] space-y-1 ${
+                        baggage20kg.feeVnd === null
+                          ? "border-amber-200 bg-amber-50 text-amber-950"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-950"
+                      }`}
+                    >
+                      {baggage20kg.feeVnd === null ? (
+                        <div className="font-semibold text-amber-900">
+                          {sp.baggageUnknownLabel}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center justify-between gap-2 font-semibold text-emerald-900">
+                            <span>
+                              {baggage20kg.feeVnd === 0 && baggage20kg.hasKnownTariff
+                                ? sp.baggageIncludedLabel
+                                : baggageFeeDisplay
+                                  ? `${baggage20kg.hasKnownTariff ? sp.baggageFeePrefix : sp.baggageEstimatedPrefix} +${baggageFeeDisplay.vndFormatted}`
+                                  : sp.baggageIncludedLabel}
+                            </span>
+                            {baggageTotalDisplay && (
+                              <span className="shrink-0 tabular-nums font-bold">
+                                {`${sp.baggageTotalPrefix} ${baggageTotalDisplay.vndFormatted}`}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-emerald-800">
+                            {`${sp.baggageSourcePrefix} ${baggage20kg.tariffSourceName} · ${sp.baggageUpdatedPrefix} ${baggage20kg.tariffUpdatedAt}`}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 

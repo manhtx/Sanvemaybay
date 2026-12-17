@@ -284,6 +284,16 @@ export interface LocaleDictionary {
     airportChangeBadge: string;
     visaTransitBadge: string;
     confirmationCheckboxLabel: string;
+    baggageToggleLabel: string;
+    baggageToggleActive: string;
+    baggageTariffNote: string;
+    baggageIncludedLabel: string;
+    baggageFeePrefix: string;
+    baggageEstimatedPrefix: string;
+    baggageUnknownLabel: string;
+    baggageTotalPrefix: string;
+    baggageSourcePrefix: string;
+    baggageUpdatedPrefix: string;
   };
   explorePage: {
     heroBadge: string;
@@ -1651,6 +1661,17 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       visaTransitBadge: "Cần kiểm tra visa transit",
       confirmationCheckboxLabel:
         "Tôi hiểu đây là hành trình tách vé tự nối chuyến và tự chịu trách nhiệm nếu trễ chặng kế tiếp.",
+      baggageToggleLabel: "Tính thêm hành lý ký gửi 20kg",
+      baggageToggleActive: "Đang cộng phí ký gửi 20kg",
+      baggageTariffNote:
+        "Biểu phí tĩnh tham chiếu (cập nhật 2026-12-03): Vietnam Airlines gồm sẵn 23kg Phổ thông Tiêu chuẩn/Tiết kiệm (0đ); Vietjet Air, AirAsia, Scoot cộng phí 20kg theo chặng. Hãng chưa có biểu phí tĩnh được đánh dấu chưa xác minh, không mặc định 0đ.",
+      baggageIncludedLabel: "Đã gồm ký gửi (0đ theo biểu phí hãng)",
+      baggageFeePrefix: "+20kg ký gửi:",
+      baggageEstimatedPrefix: "Ước tính +20kg:",
+      baggageUnknownLabel: "Phí ký gửi 20kg chưa xác minh (không mặc định 0đ — kiểm tra khi đặt vé)",
+      baggageTotalPrefix: "Tổng gồm 20kg:",
+      baggageSourcePrefix: "Nguồn:",
+      baggageUpdatedPrefix: "Cập nhật:",
     },
     explorePage: {
       heroBadge: "Khám phá theo ngân sách thực tế",
@@ -3187,6 +3208,17 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       visaTransitBadge: "Transit visa check required",
       confirmationCheckboxLabel:
         "I understand this is a separate-ticket self-transfer itinerary and I am responsible if I miss the next leg.",
+      baggageToggleLabel: "Include 20kg checked baggage",
+      baggageToggleActive: "20kg baggage fee included",
+      baggageTariffNote:
+        "Static reference tariffs (updated 2026-12-03): Vietnam Airlines includes 23kg in Standard/Saver Economy (0 VND); Vietjet Air, AirAsia, and Scoot add per-leg 20kg fees. Carriers without a static tariff are marked unverified, never assumed 0 VND.",
+      baggageIncludedLabel: "Checked baggage included (0 VND per carrier tariff)",
+      baggageFeePrefix: "+20kg baggage:",
+      baggageEstimatedPrefix: "Est. +20kg baggage:",
+      baggageUnknownLabel: "20kg baggage fee unverified (not assumed 0 VND — verify at booking)",
+      baggageTotalPrefix: "Total w/ 20kg:",
+      baggageSourcePrefix: "Source:",
+      baggageUpdatedPrefix: "Updated:",
     },
     explorePage: {
       heroBadge: "Explore by real budget",
