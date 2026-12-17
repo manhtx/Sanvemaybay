@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router";
-import { AlertTriangle, Bell, Calendar, Clock, Filter, LoaderCircle, Luggage, Search, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Bell, Calendar, Clock, ExternalLink, Filter, LoaderCircle, Luggage, Search, ShieldAlert, Tag } from "lucide-react";
 import { Deal } from "../data/deals";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { GLOBAL_HUBS } from "../domain/globalHubs";
@@ -19,7 +19,13 @@ import {
   dealsToRouteOptions,
   type SelfTransferRiskLevel,
 } from "../domain/searchSelfTransfer";
-import { buildSearchBaggageView } from "../domain/searchBaggageView";
+import { buildSearchBaggageView, type SearchBaggageResultEntry } from "../domain/searchBaggageView";
+import {
+  isSourceCitedPromotion,
+  PROMOTION_CATALOG,
+  type SourceCitedPromotion,
+} from "../domain/promotionCatalog";
+import { matchPromotions, type Promotion } from "../domain/promotionMatching";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
 import {
   getPreferredCurrency,
@@ -61,12 +67,57 @@ export const destinationEntities = [
   })),
 ];
 
+export interface SourceCitedMatchedPromotion {
+  promotion: SourceCitedPromotion;
+  estimatedSaving: number;
+}
+
+export interface SearchDealPromotionEntry extends SearchBaggageResultEntry {
+  matchedPromotions: SourceCitedMatchedPromotion[];
+  bestPromotion: SourceCitedMatchedPromotion | null;
+}
+
+/**
+ * Matches active, source-cited promotions for a single deal without mutating
+ * Deal Score or any observed fare fields.
+ */
+export function matchSourceCitedPromotionsForDeal(
+  deal: Deal,
+  promotions: Promotion[] = PROMOTION_CATALOG,
+  now: Date = new Date(),
+): SourceCitedMatchedPromotion[] {
+  return matchPromotions(deal, promotions, now).filter(
+    (match): match is SourceCitedMatchedPromotion => isSourceCitedPromotion(match.promotion),
+  );
+}
+
+/**
+ * Attaches eligible source-cited promotions to already-ordered SearchPage entries
+ * while keeping deal order, baggage total, and Deal Score strictly independent of promotions.
+ */
+export function enrichSearchEntriesWithPromotions(
+  entries: readonly SearchBaggageResultEntry[],
+  promotions: Promotion[] = PROMOTION_CATALOG,
+  now: Date = new Date(),
+): SearchDealPromotionEntry[] {
+  return entries.map((entry) => {
+    const matchedPromotions = matchSourceCitedPromotionsForDeal(entry.deal, promotions, now);
+    return {
+      ...entry,
+      matchedPromotions,
+      bestPromotion: matchedPromotions[0] ?? null,
+    };
+  });
+}
+
 export interface SearchPageProps {
   locale?: Locale;
   initialDeals?: Deal[];
   initialObservedPool?: Deal[];
   initialBudget?: number;
   initialInclude20kgBaggage?: boolean;
+  promotions?: Promotion[];
+  now?: Date;
 }
 
 export function SearchPage({
@@ -75,6 +126,8 @@ export function SearchPage({
   initialObservedPool,
   initialBudget,
   initialInclude20kgBaggage = false,
+  promotions = PROMOTION_CATALOG,
+  now,
 }: SearchPageProps = {}) {
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
@@ -219,13 +272,17 @@ export function SearchPage({
     return found ? found.label : destination;
   }, [destination, localizedDestinationEntities, sp.allDestinations]);
 
-  const searchEntries = useMemo(
-    () =>
-      buildSearchBaggageView(results, {
-        include20kgBaggage,
-        sortByEffectiveTotal: include20kgBaggage,
-      }),
-    [results, include20kgBaggage],
+  const searchEntries = useMemo(() => {
+    const baggageEntries = buildSearchBaggageView(results, {
+      include20kgBaggage,
+      sortByEffectiveTotal: include20kgBaggage,
+    });
+    return enrichSearchEntriesWithPromotions(baggageEntries, promotions, now);
+  }, [results, include20kgBaggage, promotions, now]);
+
+  const hasAnyMatchedPromotion = useMemo(
+    () => searchEntries.some((entry) => entry.bestPromotion !== null),
+    [searchEntries],
   );
 
   const combinedObservedDeals = useMemo(() => {
@@ -616,7 +673,7 @@ export function SearchPage({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {searchEntries.map(({ deal, baggage20kg }) => {
+            {searchEntries.map(({ deal, baggage20kg, matchedPromotions, bestPromotion }) => {
               const baggageFeeDisplay =
                 baggage20kg && baggage20kg.feeVnd !== null && baggage20kg.feeVnd > 0
                   ? formatCurrencyDisplay(baggage20kg.feeVnd, preferredCurrency)
@@ -625,11 +682,19 @@ export function SearchPage({
                 baggage20kg && baggage20kg.feeVnd !== null
                   ? formatCurrencyDisplay(baggage20kg.effectiveTotalVnd, preferredCurrency)
                   : null;
+              const savingDisplay = bestPromotion
+                ? formatCurrencyDisplay(bestPromotion.estimatedSaving, preferredCurrency)
+                : null;
+              const minFareDisplay =
+                bestPromotion && bestPromotion.promotion.minimumFare > 0
+                  ? formatCurrencyDisplay(bestPromotion.promotion.minimumFare, preferredCurrency)
+                  : null;
 
               return (
                 <div key={deal.id} className="flex flex-col gap-2">
                   <DealCard
                     deal={deal}
+                    locale={activeLocale}
                     preferredCurrency={preferredCurrency}
                     onWatch={(d) => {
                       setSelectedWatchDeal(d);
@@ -672,10 +737,78 @@ export function SearchPage({
                       )}
                     </div>
                   )}
+                  {bestPromotion && savingDisplay && (
+                    <div
+                      data-testid={`search-deal-promo-badge-${deal.id}`}
+                      className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-950 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2 font-semibold text-sky-900">
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <Tag className="w-3 h-3 text-sky-700 shrink-0" />
+                          <span className="truncate">
+                            {bestPromotion.promotion.provider}
+                            {bestPromotion.promotion.code ? ` · ${bestPromotion.promotion.code}` : ""}
+                          </span>
+                        </span>
+                        <span className="shrink-0 tabular-nums font-bold text-sky-800">
+                          -{savingDisplay.vndFormatted}
+                          {savingDisplay.referenceText && (
+                            <span className="ml-1 font-normal text-[10px] text-sky-800">
+                              ({savingDisplay.referenceText})
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-sky-800">
+                        <span>
+                          {sp.promoValidUntilPrefix}{" "}
+                          {new Date(bestPromotion.promotion.validUntil).toLocaleDateString(
+                            activeLocale === "en" ? "en-US" : "vi-VN",
+                          )}
+                        </span>
+                        <span>
+                          ·{" "}
+                          {minFareDisplay
+                            ? `${sp.promoMinFarePrefix} ${minFareDisplay.vndFormatted}${minFareDisplay.referenceText ? ` (${minFareDisplay.referenceText})` : ""}`
+                            : sp.promoNoMinFare}
+                        </span>
+                        {matchedPromotions.length > 1 && (
+                          <span>
+                            · +{matchedPromotions.length - 1} {sp.promoMoreSuffix}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-sky-900 leading-snug">
+                        {bestPromotion.promotion.conditions[0]}
+                      </p>
+                      <div>
+                        <a
+                          href={bestPromotion.promotion.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-800 hover:underline"
+                        >
+                          <span>
+                            {sp.promoSourcePrefix} {bestPromotion.promotion.sourceLabel}
+                          </span>
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
+        )}
+
+        {hasAnyMatchedPromotion && (
+          <p
+            data-testid="search-promo-disclaimer"
+            className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+          >
+            {sp.promoDisclaimer}
+          </p>
         )}
 
         {/* Flexible Outbound-Date × 3–7 Day Trip-Duration Matrix */}

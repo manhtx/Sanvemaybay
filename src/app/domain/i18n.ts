@@ -334,6 +334,12 @@ export interface LocaleDictionary {
     tripMatrixOutboundLegLabel: string;
     tripMatrixReturnLegLabel: string;
     tripMatrixApplyDatesButton: string;
+    promoValidUntilPrefix: string;
+    promoMinFarePrefix: string;
+    promoNoMinFare: string;
+    promoMoreSuffix: string;
+    promoSourcePrefix: string;
+    promoDisclaimer: string;
   };
   explorePage: {
     heroBadge: string;
@@ -1758,6 +1764,13 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       tripMatrixOutboundLegLabel: "Chiều đi",
       tripMatrixReturnLegLabel: "Chiều về",
       tripMatrixApplyDatesButton: "Áp dụng ngày này",
+      promoValidUntilPrefix: "Hiệu lực đến",
+      promoMinFarePrefix: "Giá vé tối thiểu",
+      promoNoMinFare: "Không yêu cầu giá tối thiểu",
+      promoMoreSuffix: "ưu đãi khác",
+      promoSourcePrefix: "Nguồn:",
+      promoDisclaimer:
+        "Ưu đãi hãng bay và thẻ ngân hàng chỉ mang tính tham khảo theo điều kiện nhà cung cấp, không làm thay đổi Deal Score hay thứ tự xếp hạng giá vé quan sát.",
     },
     explorePage: {
       heroBadge: "Khám phá theo ngân sách thực tế",
@@ -3353,6 +3366,13 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       tripMatrixOutboundLegLabel: "Outbound",
       tripMatrixReturnLegLabel: "Return",
       tripMatrixApplyDatesButton: "Apply these dates",
+      promoValidUntilPrefix: "Valid until",
+      promoMinFarePrefix: "Min fare",
+      promoNoMinFare: "No minimum fare",
+      promoMoreSuffix: "more offers",
+      promoSourcePrefix: "Source:",
+      promoDisclaimer:
+        "Airline and bank offers are subject to provider eligibility terms and do not alter Deal Score or observed-fare ranking.",
     },
     explorePage: {
       heroBadge: "Explore by real budget",
