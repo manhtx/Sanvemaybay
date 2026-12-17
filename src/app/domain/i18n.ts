@@ -490,6 +490,129 @@ export interface LocaleDictionary {
       contingency: string;
     };
   };
+  authAndLegal: {
+    auth: {
+      title: string;
+      subtitle: string;
+      signedInEmailLabel: string;
+      fallbackUserLabel: string;
+      manageWatchLink: string;
+      savedDealsLink: string;
+      signOutButton: string;
+      signedOutMessage: string;
+      newPasswordLabel: string;
+      newPasswordPlaceholderPrefix: string;
+      newPasswordPlaceholderSuffix: string;
+      accountEmailLabel: string;
+      emailAriaLabel: string;
+      forgotPasswordHint: string;
+      emailLabel: string;
+      passwordLabel: string;
+      passwordAriaLabel: string;
+      forgotPasswordLink: string;
+      passwordMinLengthPrefix: string;
+      passwordMinLengthSuffix: string;
+      consentPrefix: string;
+      consentAgeSuffix: string;
+      privacyPolicyLink: string;
+      consentAnd: string;
+      termsOfServiceLink: string;
+      consentPeriod: string;
+      submitSignIn: string;
+      submitSignUp: string;
+      submitForgotPassword: string;
+      submitResetPassword: string;
+      switchToSignUp: string;
+      switchToSignIn: string;
+      backToSignIn: string;
+      continueWithoutAuth: string;
+      supabaseNotConfiguredError: string;
+      invalidEmailError: string;
+      resetEmailSendError: string;
+      resetEmailSentMessage: string;
+      newPasswordTooShortPrefix: string;
+      newPasswordTooShortSuffix: string;
+      passwordUpdateError: string;
+      passwordUpdatedMessage: string;
+      signUpConfirmEmailMessage: string;
+      signInSuccessMessage: string;
+    };
+    privacy: {
+      eyebrow: string;
+      title: string;
+      updatedAt: string;
+      fareDataTitle: string;
+      fareDataBody: string;
+      userDataTitle: string;
+      userDataBody: string;
+      usageAnalyticsTitle: string;
+      usageAnalyticsBody: string;
+      purposeSharingTitle: string;
+      purposeSharingBody: string;
+      subProcessorsTitle: string;
+      subProcessorsIntro: string;
+      subProcessors: {
+        supabase: string;
+        turnstile: string;
+        resend: string;
+        telegram: string;
+        github: string;
+      };
+      crossBorderTitle: string;
+      crossBorderBody: string;
+      retentionTitle: string;
+      retentionIntroPrefix: string;
+      retentionIntroSuffix: string;
+      retentionWindows: {
+        rateLimitsWindow: string;
+        rateLimitsBefore: string;
+        rateLimitsAfter: string;
+        flightsWindow: string;
+        flightsBefore: string;
+        flightsAfter: string;
+        alertsWindow: string;
+        alertsBefore: string;
+        alertsAfter: string;
+        eventsWindow: string;
+        eventsBefore: string;
+        eventsMiddle: string;
+        eventsAfter: string;
+        deliveriesWindow: string;
+        deliveriesBefore: string;
+        deliveriesMiddle: string;
+        deliveriesAfter: string;
+      };
+      aiDisclaimerTitle: string;
+      aiDisclaimerBody: string;
+      dataRightsTitle: string;
+      dataRightsBody: string;
+      contactTitle: string;
+      contactPrefix: string;
+      contactPeriod: string;
+      termsLink: string;
+    };
+    terms: {
+      eyebrow: string;
+      title: string;
+      updatedAt: string;
+      minAgeTitle: string;
+      minAgeBody: string;
+      scopeTitle: string;
+      scopeBody: string;
+      pricingTitle: string;
+      pricingBody: string;
+      alertsTitle: string;
+      alertsBody: string;
+      acceptableUseTitle: string;
+      acceptableUseBody: string;
+      thirdPartyLinksTitle: string;
+      thirdPartyLinksBody: string;
+      supportTitle: string;
+      supportPrefix: string;
+      supportPeriod: string;
+      privacyLink: string;
+    };
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -1010,6 +1133,129 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         contingency: "Dự phòng phát sinh",
       },
     },
+    authAndLegal: {
+      auth: {
+        title: "Tài khoản Farely",
+        subtitle: "Đồng bộ danh sách theo dõi (Watch) và cơ hội đã lưu (Saved) an toàn trên các thiết bị.",
+        signedInEmailLabel: "Đang đăng nhập với email:",
+        fallbackUserLabel: "Tài khoản người dùng",
+        manageWatchLink: "Quản lý theo dõi",
+        savedDealsLink: "Cơ hội đã lưu",
+        signOutButton: "Đăng xuất",
+        signedOutMessage: "Đã đăng xuất.",
+        newPasswordLabel: "Mật khẩu mới",
+        newPasswordPlaceholderPrefix: "Ít nhất",
+        newPasswordPlaceholderSuffix: "ký tự",
+        accountEmailLabel: "Email tài khoản",
+        emailAriaLabel: "Email",
+        forgotPasswordHint: "Chúng tôi sẽ gửi đường dẫn đặt lại mật khẩu đến email này.",
+        emailLabel: "Email",
+        passwordLabel: "Mật khẩu",
+        passwordAriaLabel: "Mật khẩu",
+        forgotPasswordLink: "Quên mật khẩu?",
+        passwordMinLengthPrefix: "Mật khẩu yêu cầu ít nhất",
+        passwordMinLengthSuffix: "ký tự.",
+        consentPrefix: "Tôi xác nhận mình từ ",
+        consentAgeSuffix: " tuổi trở lên, đã đọc và đồng ý với ",
+        privacyPolicyLink: "Chính sách quyền riêng tư",
+        consentAnd: " và ",
+        termsOfServiceLink: "Điều khoản sử dụng",
+        consentPeriod: ".",
+        submitSignIn: "Đăng nhập",
+        submitSignUp: "Tạo tài khoản",
+        submitForgotPassword: "Gửi liên kết đặt lại mật khẩu",
+        submitResetPassword: "Lưu mật khẩu mới",
+        switchToSignUp: "Chưa có tài khoản? Đăng ký",
+        switchToSignIn: "Đã có tài khoản? Đăng nhập",
+        backToSignIn: "Quay lại đăng nhập",
+        continueWithoutAuth: "Tiếp tục xem cơ hội mà không cần đăng nhập",
+        supabaseNotConfiguredError: "Đăng nhập chưa khả dụng vì Supabase Auth chưa được cấu hình.",
+        invalidEmailError: "Vui lòng nhập địa chỉ email hợp lệ.",
+        resetEmailSendError: "Không thể gửi email đặt lại mật khẩu lúc này. Hãy thử lại sau.",
+        resetEmailSentMessage: "Đã gửi email hướng dẫn đặt lại mật khẩu. Vui lòng kiểm tra hộp thư của bạn.",
+        newPasswordTooShortPrefix: "Mật khẩu mới phải có ít nhất",
+        newPasswordTooShortSuffix: "ký tự.",
+        passwordUpdateError: "Không thể cập nhật mật khẩu mới. Phiên đặt lại có thể đã hết hạn.",
+        passwordUpdatedMessage: "Đặt lại mật khẩu thành công! Bạn có thể sử dụng mật khẩu mới.",
+        signUpConfirmEmailMessage: "Tài khoản đã tạo. Hãy kiểm tra email để xác nhận trước khi đăng nhập.",
+        signInSuccessMessage: "Đăng nhập thành công.",
+      },
+      privacy: {
+        eyebrow: "Quyền riêng tư",
+        title: "Chính sách bảo mật Farely",
+        updatedAt: "Cập nhật ngày 16/12/2026",
+        fareDataTitle: "Dữ liệu giá vé",
+        fareDataBody: "Farely lưu các quan sát giá, tuyến bay, hãng hàng không, thời điểm ghi nhận và liên kết nguồn để xác định mặt bằng giá trung vị và kiểm tra tính xác thực. Giá quan sát không phải cam kết còn chỗ của hãng bay.",
+        userDataTitle: "Dữ liệu bạn cung cấp",
+        userDataBody: "Khi tạo tài khoản hoặc đăng ký theo dõi giá, hệ thống xử lý địa chỉ email, tiêu chí tuyến bay, ngân sách và tuỳ chọn nhận tin. Farely không yêu cầu và không lưu trữ thông tin hộ chiếu, CCCD hay thông tin thẻ thanh toán ngân hàng.",
+        usageAnalyticsTitle: "Phân tích sử dụng",
+        usageAnalyticsBody: "Sản phẩm chỉ ghi nhận các tương tác ẩn danh cơ bản như xem chi tiết, lưu cơ hội, chia sẻ và tạo cảnh báo nhằm cải thiện trải nghiệm người dùng.",
+        purposeSharingTitle: "Mục đích và chia sẻ",
+        purposeSharingBody: "Dữ liệu chỉ được dùng để gửi thông báo giá vé mà bạn đã yêu cầu và phòng chống thư rác/lạm dụng. Farely không bán hoặc chia sẻ dữ liệu người dùng cho các bên quảng cáo thứ ba.",
+        subProcessorsTitle: "Bên thứ ba xử lý dữ liệu (Sub-processors)",
+        subProcessorsIntro: "Để vận hành dịch vụ, Farely sử dụng các đơn vị hạ tầng và xử lý dữ liệu phụ trợ sau:",
+        subProcessors: {
+          supabase: "Cơ sở dữ liệu PostgreSQL, xác thực tài khoản và hàm xử lý phía máy chủ.",
+          turnstile: "Xác minh chống bot và phòng ngừa lạm dụng tại các biểu mẫu đăng ký cảnh báo.",
+          resend: "Gửi email xác nhận (double opt-in) và thông báo biến động giá vé.",
+          telegram: "Gửi thông báo giá vé qua Telegram Bot API khi bạn chủ động đăng ký nhận tin qua Telegram.",
+          github: "Lưu trữ mã nguồn và chạy tác vụ thu thập dữ liệu, dọn dẹp định kỳ qua GitHub Actions.",
+        },
+        crossBorderTitle: "Lưu trữ và chuyển dữ liệu xuyên biên giới",
+        crossBorderBody: "Dữ liệu của bạn có thể được lưu trữ và xử lý trên hạ tầng máy chủ đặt ngoài lãnh thổ Việt Nam (như Hoa Kỳ, Liên minh châu Âu hoặc Singapore) thông qua các nhà cung cấp nêu trên. Hệ thống áp dụng mã hoá truyền tải (HTTPS/TLS), phân quyền truy cập theo từng chủ sở hữu (Row-Level Security) và băm một chiều (SHA-256 kèm salt máy chủ) đối với địa chỉ IP/email dùng cho giới hạn tần suất yêu cầu.",
+        retentionTitle: "Thời gian lưu trữ dữ liệu",
+        retentionIntroPrefix: "Tác vụ dọn dẹp tự động (",
+        retentionIntroSuffix: ") xoá dữ liệu theo các mốc thời gian cố định sau:",
+        retentionWindows: {
+          rateLimitsWindow: "2 ngày:",
+          rateLimitsBefore: "Nhật ký giới hạn tần suất yêu cầu (",
+          rateLimitsAfter: ", chỉ lưu mã băm).",
+          flightsWindow: "7 ngày:",
+          flightsBefore: "Dữ liệu quan sát chuyến bay tạm thời (",
+          flightsAfter: ").",
+          alertsWindow: "30 ngày:",
+          alertsBefore: "Cảnh báo giá chưa xác nhận hoặc đã huỷ đăng ký (",
+          alertsAfter: ").",
+          eventsWindow: "90 ngày:",
+          eventsBefore: "Sự kiện sử dụng sản phẩm ẩn danh (",
+          eventsMiddle: ") và nhật ký quét dữ liệu (",
+          eventsAfter: ").",
+          deliveriesWindow: "180 ngày:",
+          deliveriesBefore: "Nhật ký gửi thông báo (",
+          deliveriesMiddle: ") và yêu cầu xoá tài khoản đã hoàn tất (",
+          deliveriesAfter: ").",
+        },
+        aiDisclaimerTitle: "Miễn trừ trách nhiệm đối với giải thích AI",
+        aiDisclaimerBody: "Các nội dung tóm tắt hoặc giải thích cơ hội giá do AI hỗ trợ chỉ mang tính thông tin tham khảo dựa trên dữ liệu quan sát đã ghi nhận tại thời điểm tạo; đây không phải là lời khuyên du lịch, tư vấn tài chính hay cam kết về giá vé và tình trạng còn chỗ. Khi dữ liệu chưa đủ, hệ thống sẽ hiển thị tóm tắt tất định từ số liệu thực tế.",
+        dataRightsTitle: "Quyền của bạn đối với dữ liệu",
+        dataRightsBody: "Bạn có thể huỷ theo dõi bất cứ lúc nào qua liên kết đính kèm trong email thông báo. Khi đăng nhập, bạn có thể tải toàn bộ dữ liệu hoặc yêu cầu xoá vĩnh viễn tài khoản bằng công cụ bên dưới.",
+        contactTitle: "Kênh liên hệ",
+        contactPrefix: "Mọi yêu cầu liên quan đến quyền riêng tư và dữ liệu cá nhân, vui lòng liên hệ ban quản trị qua email: ",
+        contactPeriod: ".",
+        termsLink: "Xem điều khoản sử dụng",
+      },
+      terms: {
+        eyebrow: "Điều khoản dịch vụ",
+        title: "Điều khoản sử dụng Farely",
+        updatedAt: "Cập nhật ngày 16/12/2026",
+        minAgeTitle: "Độ tuổi tối thiểu & năng lực hành vi",
+        minAgeBody: "Dịch vụ Farely chỉ dành cho người dùng từ 16 tuổi trở lên (16+) và có đầy đủ năng lực hành vi dân sự theo quy định pháp luật hiện hành (hoặc có sự đồng ý hợp lệ của người đại diện theo pháp luật nếu pháp luật địa phương yêu cầu). Khi tạo tài khoản hoặc đăng ký nhận cảnh báo giá, bạn xác nhận mình đáp ứng điều kiện độ tuổi tối thiểu này.",
+        scopeTitle: "Phạm vi dịch vụ",
+        scopeBody: "Farely giúp khám phá, theo dõi và so sánh dữ liệu giá chuyến bay có nguồn gốc rõ ràng. Sản phẩm không phải là hãng hàng không, đại lý bán vé hay đơn vị thanh toán trực tiếp.",
+        pricingTitle: "Giá và khả dụng",
+        pricingBody: "Giá quan sát có thể thay đổi hoặc hết chỗ theo thời gian thực. Người dùng có trách nhiệm kiểm tra tổng giá cuối cùng, quy định hành lý và điều kiện đổi hoàn trên trang nhà cung cấp trước khi thanh toán.",
+        alertsTitle: "Thông báo & theo dõi giá",
+        alertsBody: "Hệ thống gửi cảnh báo theo cơ chế tốt nhất có thể (best-effort) khi phát hiện mức giá đạt tiêu chí. Cảnh báo không thay thế cho cam kết giữ chỗ của hãng bay.",
+        acceptableUseTitle: "Sử dụng hợp lệ",
+        acceptableUseBody: "Không tự động khai thác hoặc lạm dụng hệ thống, vượt ngưỡng giới hạn yêu cầu (rate limit), hoặc can thiệp trái phép vào dữ liệu dịch vụ.",
+        thirdPartyLinksTitle: "Liên kết bên thứ ba",
+        thirdPartyLinksBody: "Nhà cung cấp chịu trách nhiệm về chính sách thanh toán và điều kiện dịch vụ của họ. Farely chỉ liên kết đến các đối tác hoặc công cụ tìm kiếm đã được kiểm duyệt an toàn.",
+        supportTitle: "Hỗ trợ",
+        supportPrefix: "Mọi thắc mắc hoặc yêu cầu hỗ trợ xin liên hệ qua email: ",
+        supportPeriod: ".",
+        privacyLink: "Xem chính sách quyền riêng tư",
+      },
+    },
   },
   en: {
     nav: {
@@ -1526,6 +1772,129 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         visa_entry: "Visa / entry fee",
         insurance: "Travel insurance",
         contingency: "Contingency buffer",
+      },
+    },
+    authAndLegal: {
+      auth: {
+        title: "Farely Account",
+        subtitle: "Sync your Watch list and Saved deals securely across devices.",
+        signedInEmailLabel: "Signed in as:",
+        fallbackUserLabel: "User account",
+        manageWatchLink: "Manage watch alerts",
+        savedDealsLink: "Saved deals",
+        signOutButton: "Sign out",
+        signedOutMessage: "Signed out.",
+        newPasswordLabel: "New password",
+        newPasswordPlaceholderPrefix: "At least",
+        newPasswordPlaceholderSuffix: "characters",
+        accountEmailLabel: "Account email",
+        emailAriaLabel: "Email",
+        forgotPasswordHint: "We will send a password reset link to this email.",
+        emailLabel: "Email",
+        passwordLabel: "Password",
+        passwordAriaLabel: "Password",
+        forgotPasswordLink: "Forgot password?",
+        passwordMinLengthPrefix: "Password requires at least",
+        passwordMinLengthSuffix: "characters.",
+        consentPrefix: "I confirm that I am ",
+        consentAgeSuffix: " years old or older, and have read and agree to the ",
+        privacyPolicyLink: "Privacy Policy",
+        consentAnd: " and ",
+        termsOfServiceLink: "Terms of Service",
+        consentPeriod: ".",
+        submitSignIn: "Sign in",
+        submitSignUp: "Create account",
+        submitForgotPassword: "Send password reset link",
+        submitResetPassword: "Save new password",
+        switchToSignUp: "Don't have an account? Sign up",
+        switchToSignIn: "Already have an account? Sign in",
+        backToSignIn: "Back to sign in",
+        continueWithoutAuth: "Continue browsing deals without signing in",
+        supabaseNotConfiguredError: "Sign-in is unavailable because Supabase Auth is not configured.",
+        invalidEmailError: "Please enter a valid email address.",
+        resetEmailSendError: "Unable to send the password reset email right now. Please try again later.",
+        resetEmailSentMessage: "Password reset instructions sent. Please check your inbox.",
+        newPasswordTooShortPrefix: "New password must be at least",
+        newPasswordTooShortSuffix: "characters.",
+        passwordUpdateError: "Unable to update your password. Your reset session may have expired.",
+        passwordUpdatedMessage: "Password reset successful! You can now sign in with your new password.",
+        signUpConfirmEmailMessage: "Account created. Please check your email to confirm before signing in.",
+        signInSuccessMessage: "Signed in successfully.",
+      },
+      privacy: {
+        eyebrow: "Privacy",
+        title: "Farely Privacy Policy",
+        updatedAt: "Last updated December 16, 2026",
+        fareDataTitle: "Fare data",
+        fareDataBody: "Farely stores fare observations, routes, airlines, observation timestamps, and source links to establish median fare baselines and verify authenticity. Observed fares are not a guarantee of airline seat availability.",
+        userDataTitle: "Data you provide",
+        userDataBody: "When you create an account or subscribe to price alerts, we process your email address, route criteria, budget, and notification preferences. Farely does not request or store passport numbers, national IDs, or bank payment card details.",
+        usageAnalyticsTitle: "Usage analytics",
+        usageAnalyticsBody: "The product only records basic anonymous interactions such as viewing details, saving deals, sharing, and creating alerts to improve the user experience.",
+        purposeSharingTitle: "Purpose and sharing",
+        purposeSharingBody: "Data is used solely to deliver the fare alerts you requested and to prevent spam or abuse. Farely does not sell or share user data with third-party advertisers.",
+        subProcessorsTitle: "Third-party data processors (Sub-processors)",
+        subProcessorsIntro: "To operate the service, Farely uses the following infrastructure and sub-processing providers:",
+        subProcessors: {
+          supabase: "PostgreSQL database, account authentication, and server-side functions.",
+          turnstile: "Bot verification and abuse prevention on alert subscription forms.",
+          resend: "Sends double opt-in confirmation emails and fare change notifications.",
+          telegram: "Delivers fare alerts via the Telegram Bot API when you explicitly opt in to Telegram notifications.",
+          github: "Hosts source code and runs scheduled data ingestion and retention cleanup jobs via GitHub Actions.",
+        },
+        crossBorderTitle: "Storage and cross-border data transfers",
+        crossBorderBody: "Your data may be stored and processed on server infrastructure located outside Vietnam (such as the United States, the European Union, or Singapore) through the providers listed above. We apply transport encryption (HTTPS/TLS), per-owner access controls (Row-Level Security), and one-way hashing (SHA-256 with a server-side salt) for IP addresses and emails used in rate limiting.",
+        retentionTitle: "Data retention windows",
+        retentionIntroPrefix: "The automated cleanup job (",
+        retentionIntroSuffix: ") deletes data on the following fixed schedules:",
+        retentionWindows: {
+          rateLimitsWindow: "2 days:",
+          rateLimitsBefore: "Request rate-limit logs (",
+          rateLimitsAfter: ", stored as hashes only).",
+          flightsWindow: "7 days:",
+          flightsBefore: "Temporary flight observation data (",
+          flightsAfter: ").",
+          alertsWindow: "30 days:",
+          alertsBefore: "Unconfirmed or unsubscribed price alerts (",
+          alertsAfter: ").",
+          eventsWindow: "90 days:",
+          eventsBefore: "Anonymous product usage events (",
+          eventsMiddle: ") and data scan logs (",
+          eventsAfter: ").",
+          deliveriesWindow: "180 days:",
+          deliveriesBefore: "Notification delivery logs (",
+          deliveriesMiddle: ") and completed account deletion requests (",
+          deliveriesAfter: ").",
+        },
+        aiDisclaimerTitle: "AI explanation disclaimer",
+        aiDisclaimerBody: "AI-assisted deal summaries or explanations are provided for informational reference only based on observed data recorded at generation time; they are not travel advice, financial advice, or a guarantee of ticket price or seat availability. When data is insufficient, the system displays a deterministic summary from observed metrics.",
+        dataRightsTitle: "Your data rights",
+        dataRightsBody: "You can unsubscribe at any time via the link included in notification emails. When signed in, you can export all of your data or request permanent account deletion using the tool below.",
+        contactTitle: "Contact",
+        contactPrefix: "For any privacy or personal data inquiries, please contact our team by email at: ",
+        contactPeriod: ".",
+        termsLink: "View Terms of Service",
+      },
+      terms: {
+        eyebrow: "Terms of Service",
+        title: "Farely Terms of Service",
+        updatedAt: "Last updated December 16, 2026",
+        minAgeTitle: "Minimum age & legal capacity",
+        minAgeBody: "Farely is intended only for users aged 16 and older (16+) with full legal capacity under applicable law (or valid consent from a legal guardian where required by local law). By creating an account or subscribing to price alerts, you confirm that you meet this minimum age requirement.",
+        scopeTitle: "Scope of service",
+        scopeBody: "Farely helps you discover, track, and compare flight fare data from transparent sources. It is not an airline, travel agency, or direct payment processor.",
+        pricingTitle: "Pricing and availability",
+        pricingBody: "Observed fares may change or sell out in real time. Users are responsible for verifying the final total price, baggage rules, and change/refund conditions on the provider's site before paying.",
+        alertsTitle: "Alerts & price tracking",
+        alertsBody: "The system sends alerts on a best-effort basis when a fare matches your criteria. Alerts do not constitute an airline seat hold or booking guarantee.",
+        acceptableUseTitle: "Acceptable use",
+        acceptableUseBody: "Do not scrape or abuse the system, bypass rate limits, or interfere with service data without authorization.",
+        thirdPartyLinksTitle: "Third-party links",
+        thirdPartyLinksBody: "Providers are responsible for their own payment policies and terms of service. Farely only links to vetted partners or search tools.",
+        supportTitle: "Support",
+        supportPrefix: "For questions or support requests, please contact us at: ",
+        supportPeriod: ".",
+        privacyLink: "View Privacy Policy",
       },
     },
   },
