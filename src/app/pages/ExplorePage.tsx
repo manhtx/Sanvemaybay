@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Calendar, Clock, Compass, Luggage, Plane, ShieldCheck, Wallet } from "lucide-react";
+import { AlertCircle, Calendar, Clock, Compass, Luggage, Plane, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 import { getDeals, getObservedFares } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
 import { getDestinationVisual, getDestinationWebpPath } from "../data/destinations";
@@ -56,6 +56,66 @@ export interface ExplorePageProps {
   initialOriginCode?: string;
   initialFares?: Deal[];
   initialVisaFilter?: ExploreVisaFilter;
+  initialLoading?: boolean;
+  initialLoadError?: boolean;
+}
+
+export interface LoadExploreFaresParams {
+  setFares: (fares: Deal[]) => void;
+  setLoading: (loading: boolean) => void;
+  setLoadError: (hasError: boolean) => void;
+  isCancelled?: () => boolean;
+}
+
+/**
+ * Loads explore fares from observed fares first, falling back to getDeals(),
+ * and ensures loading is cleared in finally even when both requests reject.
+ */
+export async function loadExploreFares({
+  setFares,
+  setLoading,
+  setLoadError,
+  isCancelled = () => false,
+}: LoadExploreFaresParams): Promise<void> {
+  if (!isCancelled()) {
+    setLoading(true);
+    setLoadError(false);
+  }
+
+  try {
+    let observed: Awaited<ReturnType<typeof getObservedFares>> | null = null;
+    try {
+      observed = await getObservedFares({ sort: "price_asc", pageSize: 100 });
+    } catch {
+      observed = null;
+    }
+
+    if (isCancelled()) {
+      return;
+    }
+
+    if (observed && observed.fares.length > 0) {
+      setFares(observed.fares);
+      setLoadError(false);
+      return;
+    }
+
+    const fallbackDeals = await getDeals();
+    if (isCancelled()) {
+      return;
+    }
+
+    setFares(fallbackDeals);
+    setLoadError(false);
+  } catch {
+    if (!isCancelled()) {
+      setLoadError(true);
+    }
+  } finally {
+    if (!isCancelled()) {
+      setLoading(false);
+    }
+  }
 }
 
 export function ExplorePage({
@@ -63,6 +123,8 @@ export function ExplorePage({
   initialOriginCode = "HAN",
   initialFares,
   initialVisaFilter,
+  initialLoading,
+  initialLoadError = false,
 }: ExplorePageProps = {}) {
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
@@ -88,7 +150,11 @@ export function ExplorePage({
     };
   }, []);
   const [fares, setFares] = useState<Deal[]>(initialFares ?? []);
-  const [loading, setLoading] = useState(initialFares === undefined);
+  const [loading, setLoading] = useState(
+    () => initialLoading ?? (initialFares === undefined && !initialLoadError),
+  );
+  const [loadError, setLoadError] = useState(() => Boolean(initialLoadError));
+  const [reloadCount, setReloadCount] = useState(0);
   const [originCode, setOriginCode] = useState(initialOriginCode);
   const [departMonth, setDepartMonth] = useState("ALL");
   const [maxBudget, setMaxBudget] = useState<number>(0);
@@ -103,27 +169,16 @@ export function ExplorePage({
       return;
     }
     let cancelled = false;
-    async function load() {
-      setLoading(true);
-      const observed = await getObservedFares({ sort: "price_asc", pageSize: 100 });
-      if (observed && observed.fares.length > 0) {
-        if (!cancelled) {
-          setFares(observed.fares);
-          setLoading(false);
-        }
-        return;
-      }
-      const fallbackDeals = await getDeals();
-      if (!cancelled) {
-        setFares(fallbackDeals);
-        setLoading(false);
-      }
-    }
-    void load();
+    void loadExploreFares({
+      setFares,
+      setLoading,
+      setLoadError,
+      isCancelled: () => cancelled,
+    });
     return () => {
       cancelled = true;
     };
-  }, [initialFares]);
+  }, [initialFares, reloadCount]);
 
   useEffect(() => {
     void trackProductEvent({
@@ -505,7 +560,7 @@ export function ExplorePage({
         </section>
 
         {/* Per-month cheapest destination summary matrix across origins */}
-        {!loading && matrix.months.length > 0 && (
+        {!loading && !loadError && matrix.months.length > 0 && (
           <section
             data-testid="explore-month-matrix"
             className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 sm:p-6 space-y-3"
@@ -608,6 +663,33 @@ export function ExplorePage({
               />
             ))}
           </div>
+        ) : loadError ? (
+          <section
+            role="alert"
+            data-testid="explore-load-error"
+            className="rounded-2xl border border-rose-200 bg-rose-50/70 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h2 className="text-sm sm:text-base font-bold text-[var(--color-ink)]">
+                  {ep.loadErrorTitle}
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--color-body)] leading-relaxed">
+                  {ep.loadErrorBody}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="explore-retry-button"
+              onClick={() => setReloadCount((c) => c + 1)}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>{ep.retryCta}</span>
+            </button>
+          </section>
         ) : filteredRankedWithContext.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-10 text-center space-y-3">
             <h2 className="text-lg font-bold text-[var(--color-ink)]">

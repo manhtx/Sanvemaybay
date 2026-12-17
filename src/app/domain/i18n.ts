@@ -448,6 +448,9 @@ export interface LocaleDictionary {
     hoursAgoSuffix: string;
     calendar90dCta: string;
     viewCheapestCta: string;
+    loadErrorTitle: string;
+    loadErrorBody: string;
+    retryCta: string;
   };
   watchPage: {
     title: string;
@@ -1922,6 +1925,10 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       hoursAgoSuffix: "h trước",
       calendar90dCta: "Lịch 90 ngày",
       viewCheapestCta: "Xem vé rẻ nhất →",
+      loadErrorTitle: "Không thể tải danh sách điểm đến giá rẻ lúc này",
+      loadErrorBody:
+        "Kết nối tới nguồn dữ liệu giá quan sát hoặc bộ nhớ dự phòng tạm thời bị gián đoạn. Vui lòng thử lại sau giây lát.",
+      retryCta: "Thử lại",
     },
     watchPage: {
       title: "Tuyến bay bạn đang quan sát",
@@ -3564,6 +3571,10 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       hoursAgoSuffix: "h ago",
       calendar90dCta: "90-day calendar",
       viewCheapestCta: "View cheapest fare →",
+      loadErrorTitle: "Unable to load cheap destinations right now",
+      loadErrorBody:
+        "The connection to the observed fare feed and fallback cache was temporarily interrupted. Please try again in a moment.",
+      retryCta: "Try again",
     },
     watchPage: {
       title: "Watched Flight Routes",
