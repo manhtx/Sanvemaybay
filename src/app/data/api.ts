@@ -6,6 +6,14 @@ import { evidenceGatedDealLabel } from "../domain/dealClaims";
 import { reportClientIssue } from "../lib/clientDiagnostics";
 import { resolveCanonicalAirportOrCity } from "../domain/travelEntities";
 import type { ObservationData } from "../domain/opportunityCohort";
+import {
+  getActivePromotions,
+  isSourceCitedPromotion,
+  normalizePromotionCatalog,
+  PROMOTION_CATALOG,
+  type RawPromotionCatalogEntry,
+  type SourceCitedPromotion,
+} from "../domain/promotionCatalog";
 export { createAlerts, manageAlert } from "./alertApi";
 export type { CreateAlertInput } from "./alertApi";
 export { getTrackedRoutes } from "./routeApi";
@@ -20,6 +28,7 @@ export type FeedStatus =
 
 export interface DealFeedResult {
   deals: Deal[];
+  promotions?: SourceCitedPromotion[];
   status: FeedStatus;
   source: string;
   generatedAt?: string;
@@ -50,6 +59,7 @@ export interface ObservedFareQuery {
 
 export interface ObservedFarePage {
   fares: Deal[];
+  promotions?: SourceCitedPromotion[];
   total: number;
   nextPage: number | null;
   generatedAt?: string;
@@ -68,12 +78,67 @@ const feedStatuses = new Set<FeedStatus>([
   "provider_unavailable",
 ]);
 
-export function parseFeedEnvelope(value: unknown): Omit<DealFeedResult, "deals"> & { rows: Record<string, any>[] } | undefined {
+/**
+ * Normalizes and filters optional feed-supplied promotions to active,
+ * source-cited offers without fabricating promotions when absent or invalid.
+ */
+export function normalizeFeedPromotions(
+  rawPromotions: unknown,
+  now: Date = new Date(),
+): SourceCitedPromotion[] {
+  if (!Array.isArray(rawPromotions) || rawPromotions.length === 0) {
+    return [];
+  }
+  const candidates = rawPromotions.filter(
+    (entry): entry is RawPromotionCatalogEntry =>
+      entry !== null && typeof entry === "object" && !Array.isArray(entry),
+  );
+  if (candidates.length === 0) {
+    return [];
+  }
+  return getActivePromotions(normalizePromotionCatalog(candidates), now);
+}
+
+/**
+ * Merges active feed-supplied promotions with the verified PROMOTION_CATALOG,
+ * failing closed to active PROMOTION_CATALOG entries when feed promotions are absent.
+ */
+export function mergeActivePromotions(
+  feedPromotions?: readonly SourceCitedPromotion[] | null,
+  now: Date = new Date(),
+): SourceCitedPromotion[] {
+  const activeCatalog = getActivePromotions(PROMOTION_CATALOG, now);
+  if (!Array.isArray(feedPromotions) || feedPromotions.length === 0) {
+    return activeCatalog;
+  }
+  const activeFeed = getActivePromotions(
+    feedPromotions.filter(isSourceCitedPromotion),
+    now,
+  );
+  if (activeFeed.length === 0) {
+    return activeCatalog;
+  }
+  const seenIds = new Set<string>();
+  const merged: SourceCitedPromotion[] = [];
+  for (const promo of [...activeFeed, ...activeCatalog]) {
+    if (!seenIds.has(promo.id)) {
+      seenIds.add(promo.id);
+      merged.push(promo);
+    }
+  }
+  return merged;
+}
+
+export function parseFeedEnvelope(
+  value: unknown,
+  now: Date = new Date(),
+): Omit<DealFeedResult, "deals"> & { rows: Record<string, any>[] } | undefined {
   if (!value || typeof value !== "object") return undefined;
   const payload = value as Record<string, unknown>;
   if (!feedStatuses.has(payload.status as FeedStatus) || !Array.isArray(payload.deals)) return undefined;
   return {
     rows: payload.deals as Record<string, any>[],
+    promotions: normalizeFeedPromotions(payload.promotions, now),
     status: payload.status as FeedStatus,
     source: typeof payload.source === "string" ? payload.source : "unknown",
     generatedAt: typeof payload.generated_at === "string" ? payload.generated_at : undefined,
@@ -127,12 +192,22 @@ export async function getDeals(): Promise<Deal[]> {
   return (await getDealsResult()).deals;
 }
 
+export async function getFeedPromotions(now: Date = new Date()): Promise<SourceCitedPromotion[]> {
+  try {
+    const result = await getDealsResult();
+    return mergeActivePromotions(result.promotions, now);
+  } catch {
+    return getActivePromotions(PROMOTION_CATALOG, now);
+  }
+}
+
 export async function getDealsResult(): Promise<DealFeedResult> {
   const storage = typeof window === "undefined" ? undefined : window.localStorage;
   const cachedDeals = (readFeedCache(storage)?.deals ?? []).filter((deal) => isActiveFeedDeal(deal));
   if (!isSupabaseConfigured) {
     return {
       deals: cachedDeals,
+      promotions: [],
       status: cachedDeals.length > 0 ? "stale_only" : "provider_unavailable",
       source: "local_cache",
       retryable: true,
@@ -152,6 +227,7 @@ export async function getDealsResult(): Promise<DealFeedResult> {
     writeFeedCache(storage, rankedSnapshot);
     return {
       deals: rankedSnapshot,
+      promotions: normalizeFeedPromotions(snapshot.promotions),
       status: rankedSnapshot.length > 0 ? "healthy" : "stale_only",
       source: "legacy_snapshot",
       generatedAt: typeof snapshot.generated_at === "string" ? snapshot.generated_at : undefined,
@@ -171,6 +247,7 @@ export async function getDealsResult(): Promise<DealFeedResult> {
     if (error) reportClientIssue("deal_service_unavailable");
     return {
       deals: cachedDeals,
+      promotions: [],
       status: cachedDeals.length > 0 ? "stale_only" : "provider_unavailable",
       source: cachedDeals.length > 0 ? "local_cache" : "direct_query",
       retryable: true,
@@ -184,6 +261,7 @@ export async function getDealsResult(): Promise<DealFeedResult> {
   if (ranked.length > 0) writeFeedCache(storage, ranked);
   return {
     deals: ranked,
+    promotions: [],
     status: ranked.length > 0 ? "healthy" : "stale_only",
     source: "direct_query",
     retryable: false,
@@ -421,6 +499,7 @@ export async function getObservedFares(pageOrQuery: number | ObservedFareQuery =
 
     return {
       fares: mappedFares,
+      promotions: normalizeFeedPromotions(data.promotions),
       total,
       nextPage: Number.isInteger(data.next_page) ? data.next_page : null,
       generatedAt: typeof data.generated_at === "string" ? data.generated_at : undefined,

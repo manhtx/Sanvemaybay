@@ -24,7 +24,12 @@ import {
   Tag,
   Compass,
 } from "lucide-react";
-import { getDealById, getPriceHistory, getObservedFares, getFareObservations } from "../data/api";
+import {
+  getDealById,
+  getPriceHistory,
+  getObservedFares,
+  getFareObservations,
+} from "../data/api";
 import { Deal, formatVND } from "../data/deals";
 import { getDestinationVisual, getDestinationWebpPath } from "../data/destinations";
 import { getConfidenceBadgeInfo } from "../components/DealCard";
@@ -41,8 +46,13 @@ import { reportClientIssue } from "../lib/clientDiagnostics";
 import { WatchModal } from "../components/WatchModal";
 import { buildComparableCohort } from "../domain/opportunityCohort";
 import { createTravelIntent, selectRouteBest, type RouteOffer } from "../../domain/farely";
-import { matchPromotions } from "../domain/promotionMatching";
-import { PROMOTION_CATALOG, isSourceCitedPromotion } from "../domain/promotionCatalog";
+import { matchPromotions, type Promotion } from "../domain/promotionMatching";
+import {
+  PROMOTION_CATALOG,
+  getActivePromotions,
+  isSourceCitedPromotion,
+  type SourceCitedPromotion,
+} from "../domain/promotionCatalog";
 import { evaluateTrueCost } from "../domain/costEpistemic";
 import {
   evaluateUserPromotion,
@@ -224,10 +234,38 @@ const PriceHistoryChart = React.lazy(async () => ({
   default: (await import("../components/PriceHistoryChart")).PriceHistoryChart,
 }));
 
+function mergePagePromotions(
+  feedPromotions?: readonly SourceCitedPromotion[] | null,
+  now: Date = new Date(),
+): SourceCitedPromotion[] {
+  const activeCatalog = getActivePromotions(PROMOTION_CATALOG, now);
+  if (!Array.isArray(feedPromotions) || feedPromotions.length === 0) {
+    return activeCatalog;
+  }
+  const activeFeed = getActivePromotions(
+    feedPromotions.filter(isSourceCitedPromotion),
+    now,
+  );
+  if (activeFeed.length === 0) {
+    return activeCatalog;
+  }
+  const seenIds = new Set<string>();
+  const merged: SourceCitedPromotion[] = [];
+  for (const promo of [...activeFeed, ...activeCatalog]) {
+    if (!seenIds.has(promo.id)) {
+      seenIds.add(promo.id);
+      merged.push(promo);
+    }
+  }
+  return merged;
+}
+
 export interface DealDetailPageProps {
   initialDeal?: Deal | null;
   initialLoadError?: boolean;
   initialUserPromotion?: Partial<UserPromotionInput>;
+  promotions?: Promotion[];
+  now?: Date;
   locale?: Locale;
 }
 
@@ -414,6 +452,8 @@ export function DealDetailPage({
   initialDeal,
   initialLoadError,
   initialUserPromotion,
+  promotions,
+  now,
   locale: controlledLocale,
 }: DealDetailPageProps) {
   const activeLocale = useLocale(controlledLocale);
@@ -449,6 +489,31 @@ export function DealDetailPage({
   const [preferredCurrency, setPreferredCurrency] = useState<SupportedCurrency>(() =>
     getPreferredCurrency(getUserPreferences()),
   );
+  const [feedPromotions, setFeedPromotions] = useState<SourceCitedPromotion[]>(() =>
+    mergePagePromotions(undefined, now),
+  );
+  const activePromotions = promotions ?? feedPromotions;
+
+  useEffect(() => {
+    if (promotions !== undefined) {
+      return;
+    }
+    let cancelled = false;
+    getObservedFares({ page: 1, pageSize: 1, sort: "score" })
+      .then((page) => {
+        if (!cancelled && Array.isArray(page?.promotions) && page.promotions.length > 0) {
+          setFeedPromotions(mergePagePromotions(page.promotions, now));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFeedPromotions(mergePagePromotions(undefined, now));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [promotions, now]);
 
   useEffect(() => {
     return subscribeCurrencyChange((next) => {
@@ -698,7 +763,9 @@ export function DealDetailPage({
     resolveFreshnessMinutes(deal.freshnessMinutes, deal.observedAt),
     activeLocale,
   );
-  const matchedPromotions = matchPromotions(deal, PROMOTION_CATALOG);
+  const matchedPromotions = matchPromotions(deal, activePromotions, now).filter((match) =>
+    isSourceCitedPromotion(match.promotion),
+  );
   const visual = getDestinationVisual(deal.toCode, deal.to, deal.country);
   const heroWebp =
     (deal.image && deal.image.startsWith("/") ? deal.image : null) ??

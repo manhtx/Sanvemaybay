@@ -17,12 +17,17 @@ import {
 } from "lucide-react";
 
 import { Deal } from "../data/deals";
-import { getObservedFares, getDeals, getTrackedRoutes } from "../data/api";
+import {
+  getObservedFares,
+  getDeals,
+  getTrackedRoutes,
+} from "../data/api";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
 import { getUserPreferences, usePreferredCurrency } from "../lib/preferences";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
+  getActivePromotions,
   isSourceCitedPromotion,
   PROMOTION_CATALOG,
   type SourceCitedPromotion,
@@ -65,6 +70,33 @@ export interface LoadHomeDealsCallbacks {
   setLoadError: (hasError: boolean) => void;
   setFeedStatus: (status: string) => void;
   setFeedAgeMinutes: (ageMinutes: number | undefined) => void;
+  setPromotions?: (promotions: SourceCitedPromotion[]) => void;
+}
+
+function mergePagePromotions(
+  feedPromotions?: readonly SourceCitedPromotion[] | null,
+  now: Date = new Date(),
+): SourceCitedPromotion[] {
+  const activeCatalog = getActivePromotions(PROMOTION_CATALOG, now);
+  if (!Array.isArray(feedPromotions) || feedPromotions.length === 0) {
+    return activeCatalog;
+  }
+  const activeFeed = getActivePromotions(
+    feedPromotions.filter(isSourceCitedPromotion),
+    now,
+  );
+  if (activeFeed.length === 0) {
+    return activeCatalog;
+  }
+  const seenIds = new Set<string>();
+  const merged: SourceCitedPromotion[] = [];
+  for (const promo of [...activeFeed, ...activeCatalog]) {
+    if (!seenIds.has(promo.id)) {
+      seenIds.add(promo.id);
+      merged.push(promo);
+    }
+  }
+  return merged;
 }
 
 export async function loadHomeDeals({
@@ -74,6 +106,7 @@ export async function loadHomeDeals({
   setLoadError,
   setFeedStatus,
   setFeedAgeMinutes,
+  setPromotions,
 }: LoadHomeDealsCallbacks): Promise<void> {
   const preferences = getUserPreferences();
   setLoadError(false);
@@ -83,6 +116,9 @@ export async function loadHomeDeals({
       if (isCancelled()) return;
       setFeedStatus(observed.status);
       setFeedAgeMinutes(observed.feedAgeMinutes);
+      if (setPromotions && Array.isArray(observed?.promotions) && observed.promotions.length > 0) {
+        setPromotions(mergePagePromotions(observed.promotions));
+      }
       if (observed.fares.length > 0) {
         setDeals(rankPersonalizedFeed(observed.fares, preferences));
         return;
@@ -151,7 +187,7 @@ const categoryDefinitions = [
 export function HomePage({
   initialDeals,
   initialLoadError,
-  promotions = PROMOTION_CATALOG,
+  promotions,
   now,
   locale: controlledLocale,
 }: HomePageProps = {}) {
@@ -179,6 +215,10 @@ export function HomePage({
   const [retryCount, setRetryCount] = useState(0);
   const [feedStatus, setFeedStatus] = useState<string>("healthy");
   const [feedAgeMinutes, setFeedAgeMinutes] = useState<number | undefined>(undefined);
+  const [feedPromotions, setFeedPromotions] = useState<SourceCitedPromotion[]>(() =>
+    mergePagePromotions(undefined, now),
+  );
+  const activePromotions = promotions ?? feedPromotions;
   const [activeCategory, setActiveCategory] = useState("all");
   const [watchOpen, setWatchOpen] = useState(false);
   const [selectedWatchDeal, setSelectedWatchDeal] = useState<Deal | null>(null);
@@ -207,6 +247,27 @@ export function HomePage({
   }, []);
 
   useEffect(() => {
+    if (promotions !== undefined || initialDeals === undefined) {
+      return;
+    }
+    let cancelled = false;
+    getObservedFares({ page: 1, pageSize: 1, sort: "score" })
+      .then((page) => {
+        if (!cancelled && Array.isArray(page?.promotions) && page.promotions.length > 0) {
+          setFeedPromotions(mergePagePromotions(page.promotions, now));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFeedPromotions(mergePagePromotions(undefined, now));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [promotions, initialDeals, now]);
+
+  useEffect(() => {
     if (initialDeals !== undefined && retryCount === 0) {
       return;
     }
@@ -218,11 +279,12 @@ export function HomePage({
       setLoadError,
       setFeedStatus,
       setFeedAgeMinutes,
+      setPromotions: promotions === undefined ? setFeedPromotions : undefined,
     });
     return () => {
       cancelled = true;
     };
-  }, [initialDeals, retryCount]);
+  }, [initialDeals, retryCount, promotions]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -256,8 +318,8 @@ export function HomePage({
   }, [deals, activeCategory]);
 
   const enrichedDeals = useMemo(
-    () => enrichHomeDealsWithPromotions(filteredDeals, promotions, now),
-    [filteredDeals, promotions, now],
+    () => enrichHomeDealsWithPromotions(filteredDeals, activePromotions, now),
+    [filteredDeals, activePromotions, now],
   );
 
   const qualifiedCount = useMemo(

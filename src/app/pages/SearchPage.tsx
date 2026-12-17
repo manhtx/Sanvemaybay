@@ -10,6 +10,7 @@ import { buildTripMatrix, type TripMatrixCombination } from "../domain/tripMatri
 import {
   checkDirectFlightSearchAvailability,
   getDeals,
+  getObservedFares,
   getTrackedRoutes,
   searchDealsWithStatus,
   SearchStatus,
@@ -21,6 +22,7 @@ import {
 } from "../domain/searchSelfTransfer";
 import { buildSearchBaggageView, type SearchBaggageResultEntry } from "../domain/searchBaggageView";
 import {
+  getActivePromotions,
   isSourceCitedPromotion,
   PROMOTION_CATALOG,
   type SourceCitedPromotion,
@@ -164,6 +166,32 @@ export function enrichSearchEntriesWithUserPromotion(
   });
 }
 
+function mergePagePromotions(
+  feedPromotions?: readonly SourceCitedPromotion[] | null,
+  now: Date = new Date(),
+): SourceCitedPromotion[] {
+  const activeCatalog = getActivePromotions(PROMOTION_CATALOG, now);
+  if (!Array.isArray(feedPromotions) || feedPromotions.length === 0) {
+    return activeCatalog;
+  }
+  const activeFeed = getActivePromotions(
+    feedPromotions.filter(isSourceCitedPromotion),
+    now,
+  );
+  if (activeFeed.length === 0) {
+    return activeCatalog;
+  }
+  const seenIds = new Set<string>();
+  const merged: SourceCitedPromotion[] = [];
+  for (const promo of [...activeFeed, ...activeCatalog]) {
+    if (!seenIds.has(promo.id)) {
+      seenIds.add(promo.id);
+      merged.push(promo);
+    }
+  }
+  return merged;
+}
+
 export interface SearchPageProps {
   locale?: Locale;
   initialDeals?: Deal[];
@@ -182,7 +210,7 @@ export function SearchPage({
   initialBudget,
   initialInclude20kgBaggage = false,
   initialUserPromotionDraft,
-  promotions = PROMOTION_CATALOG,
+  promotions,
   now,
 }: SearchPageProps = {}) {
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
@@ -218,6 +246,13 @@ export function SearchPage({
   const [departureTo, setDepartureTo] = useState(() => urlReturn || getUserPreferences().departureTo || "");
   const [results, setResults] = useState<Deal[]>(() => initialDeals ?? []);
   const [observedPool, setObservedPool] = useState<Deal[]>(() => initialObservedPool ?? []);
+  const [feedPromotions, setFeedPromotions] = useState<SourceCitedPromotion[]>(() =>
+    mergePagePromotions(undefined, now),
+  );
+  const activePromotions = useMemo(
+    () => promotions ?? mergePagePromotions(feedPromotions, now),
+    [promotions, feedPromotions, now],
+  );
   const [include20kgBaggage, setInclude20kgBaggage] = useState<boolean>(initialInclude20kgBaggage);
   const [userPromoDraft, setUserPromoDraft] = useState<UserPromotionDraft>(() => ({
     ...DEFAULT_USER_PROMOTION_DRAFT,
@@ -238,10 +273,25 @@ export function SearchPage({
     });
     void getDeals()
       .then((pool) => {
-        setObservedPool(pool);
+        if (!cancelled) {
+          setObservedPool(pool);
+        }
       })
       .catch(() => {
-        setObservedPool([]);
+        if (!cancelled) {
+          setObservedPool([]);
+        }
+      });
+    void getObservedFares({ page: 1, pageSize: 1, sort: "score" })
+      .then((page) => {
+        if (!cancelled && Array.isArray(page?.promotions) && page.promotions.length > 0) {
+          setFeedPromotions(mergePagePromotions(page.promotions));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFeedPromotions(mergePagePromotions(undefined));
+        }
       });
     getTrackedRoutes()
       .then((routes) => {
@@ -352,9 +402,9 @@ export function SearchPage({
       include20kgBaggage,
       sortByEffectiveTotal: include20kgBaggage,
     });
-    const catalogEntries = enrichSearchEntriesWithPromotions(baggageEntries, promotions, now);
+    const catalogEntries = enrichSearchEntriesWithPromotions(baggageEntries, activePromotions, now);
     return enrichSearchEntriesWithUserPromotion(catalogEntries, userPromotionInput, now);
-  }, [results, include20kgBaggage, promotions, now, userPromotionInput]);
+  }, [results, include20kgBaggage, activePromotions, now, userPromotionInput]);
 
   const hasAnyMatchedPromotion = useMemo(
     () => searchEntries.some((entry) => entry.bestPromotion !== null),
