@@ -61,13 +61,18 @@ const AIRPORT_META: Record<string, { city: string; country: string; flag: string
   KIX: { city: "Osaka", country: "Nhật Bản", flag: "🇯🇵", accentFrom: "#312e81", accentTo: "#0284c7" },
   SYD: { city: "Sydney", country: "Úc", flag: "🇦🇺", accentFrom: "#0c4a6e", accentTo: "#0284c7" },
   MEL: { city: "Melbourne", country: "Úc", flag: "🇦🇺", accentFrom: "#1e293b", accentTo: "#0369a1" },
+  BNE: { city: "Brisbane", country: "Úc", flag: "🇦🇺", accentFrom: "#0f766e", accentTo: "#0ea5e9" },
   DXB: { city: "Dubai", country: "UAE", flag: "🇦🇪", accentFrom: "#78350f", accentTo: "#d97706" },
+  AUH: { city: "Abu Dhabi", country: "UAE", flag: "🇦🇪", accentFrom: "#92400e", accentTo: "#f59e0b" },
   DOH: { city: "Doha", country: "Qatar", flag: "🇶🇦", accentFrom: "#4c0519", accentTo: "#9f1239" },
   IST: { city: "Istanbul", country: "Thổ Nhĩ Kỳ", flag: "🇹🇷", accentFrom: "#7f1d1d", accentTo: "#dc2626" },
   CDG: { city: "Paris", country: "Pháp", flag: "🇫🇷", accentFrom: "#1e3a8a", accentTo: "#2563eb" },
   AMS: { city: "Amsterdam", country: "Hà Lan", flag: "🇳🇱", accentFrom: "#1e40af", accentTo: "#0284c7" },
   LHR: { city: "London", country: "Anh", flag: "🇬🇧", accentFrom: "#1e293b", accentTo: "#1d4ed8" },
   FRA: { city: "Frankfurt", country: "Đức", flag: "🇩🇪", accentFrom: "#1f2937", accentTo: "#374151" },
+  LAX: { city: "Los Angeles", country: "Hoa Kỳ", flag: "🇺🇸", accentFrom: "#1e3a8a", accentTo: "#3b82f6" },
+  SFO: { city: "San Francisco", country: "Hoa Kỳ", flag: "🇺🇸", accentFrom: "#7c2d12", accentTo: "#ea580c" },
+  JFK: { city: "New York", country: "Hoa Kỳ", flag: "🇺🇸", accentFrom: "#1e293b", accentTo: "#1d4ed8" },
 };
 
 const COUNTRY_TO_FLAG: Record<string, string> = {
