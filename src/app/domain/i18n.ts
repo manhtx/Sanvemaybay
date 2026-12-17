@@ -266,6 +266,83 @@ export interface LocaleDictionary {
     visaTransitBadge: string;
     confirmationCheckboxLabel: string;
   };
+  explorePage: {
+    heroBadge: string;
+    heroTitlePrefix: string;
+    heroOriginAll: string;
+    heroWindowAll: string;
+    heroWindowMonthPrefix: string;
+    heroSubtitle: string;
+    originLabel: string;
+    originGroupVietnam: string;
+    originGroupRegional: string;
+    originGroupGlobal: string;
+    originLabels: {
+      HAN: string;
+      SGN: string;
+      DAD: string;
+      HPH: string;
+      CXR: string;
+      PQC: string;
+      ALL: string;
+    };
+    monthLabel: string;
+    allMonthsOption: string;
+    monthOptionPrefix: string;
+    budgetLabel: string;
+    budgetOptions: {
+      unlimited: string;
+      under2m: string;
+      under3_5m: string;
+      under5m: string;
+      under10m: string;
+    };
+    queryLabel: string;
+    queryPlaceholder: string;
+    regionalHubsLabel: string;
+    globalHubsLabel: string;
+    referenceCurrencyLabel: string;
+    referenceConversionPrefix: string;
+    fixedRateLabel: string;
+    updatedLabel: string;
+    include20kgLabel: string;
+    foundCountPrefix: string;
+    foundCountSuffix: string;
+    matrixTitle: string;
+    matrixSubtitle: string;
+    matrixIncludes20kg: string;
+    matrixOriginHeader: string;
+    emptyTitle: string;
+    emptyBody: string;
+    emptyClearButton: string;
+    emptyRouteCalendarLink: string;
+    cheapestRankSuffix: string;
+    directAvailableBadge: string;
+    departFromPrefix: string;
+    departDatePrefix: string;
+    optionsSuffix: string;
+    visaStatus: {
+      DOMESTIC: string;
+      VISA_EXEMPT: string;
+      VISA_EXEMPT_DAYS_PREFIX: string;
+      VISA_EXEMPT_DAYS_SUFFIX: string;
+      EVISA_OR_CONDITIONAL: string;
+      VISA_REQUIRED: string;
+      UNKNOWN: string;
+    };
+    destinationCostAssumedLabel: string;
+    destinationCostUnknownLabel: string;
+    destinationCostUnknownValue: string;
+    destinationCostPerNightSuffix: string;
+    destinationCostNightsLabel: string;
+    totalWith20kgPrefix: string;
+    lowestFarePrefix: string;
+    referenceTag: string;
+    baseFareLabel: string;
+    hoursAgoSuffix: string;
+    calendar90dCta: string;
+    viewCheapestCta: string;
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -549,6 +626,87 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       confirmationCheckboxLabel:
         "Tôi hiểu đây là hành trình tách vé tự nối chuyến và tự chịu trách nhiệm nếu trễ chặng kế tiếp.",
     },
+    explorePage: {
+      heroBadge: "Khám phá theo ngân sách thực tế",
+      heroTitlePrefix: "Đi đâu rẻ từ",
+      heroOriginAll: "Việt Nam",
+      heroWindowAll: "trong 90 ngày tới?",
+      heroWindowMonthPrefix: "trong tháng",
+      heroSubtitle:
+        "Chọn sân bay xuất phát, tháng bay và ngân sách tối đa để xếp hạng tất cả điểm đến theo mức giá thấp nhất đã quan sát (tươi ≤ 48h).",
+      originLabel: "Điểm đi",
+      originGroupVietnam: "Việt Nam",
+      originGroupRegional: "Châu Á - Thái Bình Dương (Hub khu vực)",
+      originGroupGlobal: "Hub đường dài toàn cầu",
+      originLabels: {
+        HAN: "Hà Nội (HAN)",
+        SGN: "TP. Hồ Chí Minh (SGN)",
+        DAD: "Đà Nẵng (DAD)",
+        HPH: "Hải Phòng (HPH)",
+        CXR: "Nha Trang (CXR)",
+        PQC: "Phú Quốc (PQC)",
+        ALL: "Mọi sân bay xuất phát",
+      },
+      monthLabel: "Tháng khởi hành",
+      allMonthsOption: "90 ngày tới (mọi tháng)",
+      monthOptionPrefix: "Tháng",
+      budgetLabel: "Ngân sách tối đa / khách",
+      budgetOptions: {
+        unlimited: "Không giới hạn ngân sách",
+        under2m: "Dưới 2.000.000₫",
+        under3_5m: "Dưới 3.500.000₫",
+        under5m: "Dưới 5.000.000₫",
+        under10m: "Dưới 10.000.000₫",
+      },
+      queryLabel: "Lọc nhanh tên điểm đến",
+      queryPlaceholder: "VD: Đà Nẵng, Bangkok...",
+      regionalHubsLabel: "Hub khu vực Châu Á - Thái Bình Dương:",
+      globalHubsLabel: "Hub đường dài toàn cầu:",
+      referenceCurrencyLabel: "Tiền tệ tham chiếu:",
+      referenceConversionPrefix: "Quy đổi tham chiếu",
+      fixedRateLabel: "Tỷ giá cố định:",
+      updatedLabel: "Cập nhật:",
+      include20kgLabel:
+        "Xếp hạng theo Tổng chi phí thật (cộng sẵn 20kg ký gửi cho Vietjet/AirAsia/Scoot)",
+      foundCountPrefix: "Tìm thấy",
+      foundCountSuffix: "điểm đến phù hợp",
+      matrixTitle: "Điểm đến rẻ nhất theo sân bay & tháng",
+      matrixSubtitle:
+        "Chọn nhanh một ô để lọc theo sân bay xuất phát và tháng khởi hành tương ứng.",
+      matrixIncludes20kg: "Đã cộng 20kg ký gửi",
+      matrixOriginHeader: "Điểm đi",
+      emptyTitle: "Chưa có điểm đến nào khớp bộ lọc hiện tại",
+      emptyBody:
+        "Thử nới mức ngân sách, chọn “Mọi sân bay xuất phát” hoặc xem lịch giá 90 ngày trên các tuyến phổ biến.",
+      emptyClearButton: "Xoá bộ lọc",
+      emptyRouteCalendarLink: "Xem lịch giá HAN → SGN",
+      cheapestRankSuffix: "rẻ nhất",
+      directAvailableBadge: "Có bay thẳng",
+      departFromPrefix: "Khởi hành từ",
+      departDatePrefix: "Ngày",
+      optionsSuffix: "lựa chọn",
+      visaStatus: {
+        DOMESTIC: "Nội địa · Không cần visa",
+        VISA_EXEMPT: "Miễn visa",
+        VISA_EXEMPT_DAYS_PREFIX: "Miễn visa (≤",
+        VISA_EXEMPT_DAYS_SUFFIX: "ngày)",
+        EVISA_OR_CONDITIONAL: "E-visa / Có điều kiện",
+        VISA_REQUIRED: "Cần xin visa",
+        UNKNOWN: "Chưa có thông tin visa",
+      },
+      destinationCostAssumedLabel: "Chi phí điểm đến (giả định):",
+      destinationCostUnknownLabel: "Chi phí điểm đến:",
+      destinationCostUnknownValue: "Chưa có dữ liệu tham chiếu",
+      destinationCostPerNightSuffix: "/đêm",
+      destinationCostNightsLabel: "đêm",
+      totalWith20kgPrefix: "Tổng kèm 20kg ký gửi từ",
+      lowestFarePrefix: "Giá vé thấp nhất từ",
+      referenceTag: "tham chiếu",
+      baseFareLabel: "Vé gốc",
+      hoursAgoSuffix: "h trước",
+      calendar90dCta: "Lịch 90 ngày",
+      viewCheapestCta: "Xem vé rẻ nhất →",
+    },
   },
   en: {
     nav: {
@@ -829,6 +987,87 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       visaTransitBadge: "Transit visa check required",
       confirmationCheckboxLabel:
         "I understand this is a separate-ticket self-transfer itinerary and I am responsible if I miss the next leg.",
+    },
+    explorePage: {
+      heroBadge: "Explore by real budget",
+      heroTitlePrefix: "Where to fly cheap from",
+      heroOriginAll: "Vietnam",
+      heroWindowAll: "in the next 90 days?",
+      heroWindowMonthPrefix: "in",
+      heroSubtitle:
+        "Choose a departure airport, travel month, and max budget to rank all destinations by the lowest observed fare (fresh ≤ 48h).",
+      originLabel: "Departure",
+      originGroupVietnam: "Vietnam",
+      originGroupRegional: "Asia-Pacific (Regional Hubs)",
+      originGroupGlobal: "Global Long-Haul Hubs",
+      originLabels: {
+        HAN: "Hanoi (HAN)",
+        SGN: "Ho Chi Minh City (SGN)",
+        DAD: "Da Nang (DAD)",
+        HPH: "Hai Phong (HPH)",
+        CXR: "Nha Trang (CXR)",
+        PQC: "Phu Quoc (PQC)",
+        ALL: "All departure airports",
+      },
+      monthLabel: "Departure month",
+      allMonthsOption: "Next 90 days (all months)",
+      monthOptionPrefix: "Month",
+      budgetLabel: "Max budget / passenger",
+      budgetOptions: {
+        unlimited: "Unlimited budget",
+        under2m: "Under 2,000,000₫",
+        under3_5m: "Under 3,500,000₫",
+        under5m: "Under 5,000,000₫",
+        under10m: "Under 10,000,000₫",
+      },
+      queryLabel: "Quick filter by destination",
+      queryPlaceholder: "e.g. Da Nang, Bangkok...",
+      regionalHubsLabel: "Asia-Pacific regional hubs:",
+      globalHubsLabel: "Global long-haul hubs:",
+      referenceCurrencyLabel: "Reference currency:",
+      referenceConversionPrefix: "Reference conversion",
+      fixedRateLabel: "Fixed rate:",
+      updatedLabel: "Updated:",
+      include20kgLabel:
+        "Rank by True Total Cost (includes 20kg checked bag for Vietjet/AirAsia/Scoot)",
+      foundCountPrefix: "Found",
+      foundCountSuffix: "matching destinations",
+      matrixTitle: "Cheapest destinations by airport & month",
+      matrixSubtitle:
+        "Click any cell to filter by that departure airport and month.",
+      matrixIncludes20kg: "Includes 20kg checked bag",
+      matrixOriginHeader: "Origin",
+      emptyTitle: "No destinations match the current filters",
+      emptyBody:
+        "Try raising your budget, selecting “All departure airports”, or checking the 90-day fare calendar on popular routes.",
+      emptyClearButton: "Clear filters",
+      emptyRouteCalendarLink: "View HAN → SGN fare calendar",
+      cheapestRankSuffix: "cheapest",
+      directAvailableBadge: "Direct available",
+      departFromPrefix: "Departing from",
+      departDatePrefix: "Date",
+      optionsSuffix: "options",
+      visaStatus: {
+        DOMESTIC: "Domestic · No visa needed",
+        VISA_EXEMPT: "Visa-free",
+        VISA_EXEMPT_DAYS_PREFIX: "Visa-free (≤",
+        VISA_EXEMPT_DAYS_SUFFIX: "days)",
+        EVISA_OR_CONDITIONAL: "E-visa / Conditional",
+        VISA_REQUIRED: "Visa required",
+        UNKNOWN: "Visa info unavailable",
+      },
+      destinationCostAssumedLabel: "Destination cost (assumed):",
+      destinationCostUnknownLabel: "Destination cost:",
+      destinationCostUnknownValue: "No reference data yet",
+      destinationCostPerNightSuffix: "/night",
+      destinationCostNightsLabel: "nights",
+      totalWith20kgPrefix: "Total incl. 20kg bag from",
+      lowestFarePrefix: "Lowest fare from",
+      referenceTag: "reference",
+      baseFareLabel: "Base fare",
+      hoursAgoSuffix: "h ago",
+      calendar90dCta: "90-day calendar",
+      viewCheapestCta: "View cheapest fare →",
     },
   },
 };
