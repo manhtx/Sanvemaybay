@@ -473,6 +473,32 @@ export const DESTINATION_COST_REFERENCES: Readonly<Record<string, DestinationCos
     defaultContingencyPercent: DEFAULT_CONTINGENCY_PERCENT,
     assumptionNoteVi: 'Ước tính lệ phí visa Schengen + bảo hiểm du lịch bắt buộc & lưu trú tại Frankfurt.',
   }),
+
+  // North America
+  LAX: freezeRef({
+    destinationCode: 'LAX',
+    labelVi: 'Los Angeles (Hoa Kỳ)',
+    isDomestic: false,
+    isFallbackReference: false,
+    accommodationPerNightVnd: 3_800_000,
+    dailyMealsAndTransportVnd: 1_750_000,
+    visaOrEntryFeeVnd: 4_700_000,
+    travelInsurancePerTripVnd: 750_000,
+    defaultContingencyPercent: DEFAULT_CONTINGENCY_PERCENT,
+    assumptionNoteVi: 'Ước tính lệ phí visa Mỹ (B1/B2 ~185 USD), bảo hiểm du lịch & chi phí lưu trú, ăn uống tại Los Angeles.',
+  }),
+  SFO: freezeRef({
+    destinationCode: 'SFO',
+    labelVi: 'San Francisco (Hoa Kỳ)',
+    isDomestic: false,
+    isFallbackReference: false,
+    accommodationPerNightVnd: 4_100_000,
+    dailyMealsAndTransportVnd: 1_850_000,
+    visaOrEntryFeeVnd: 4_700_000,
+    travelInsurancePerTripVnd: 750_000,
+    defaultContingencyPercent: DEFAULT_CONTINGENCY_PERCENT,
+    assumptionNoteVi: 'Ước tính lệ phí visa Mỹ (B1/B2 ~185 USD), bảo hiểm du lịch & chi phí lưu trú, ăn uống tại San Francisco.',
+  }),
 });
 
 export function getDestinationCostReference(

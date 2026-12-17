@@ -521,6 +521,32 @@ export const DESTINATION_HOTEL_REFERENCES: Readonly<
     assumptionNoteVi:
       "Tham chiếu lưu trú Frankfurt và khách sạn quá cảnh sân bay FRA.",
   }),
+
+  // North America
+  LAX: freezeHotelRef({
+    destinationCode: "LAX",
+    labelVi: "Los Angeles (Hoa Kỳ)",
+    isDomestic: false,
+    isFallbackReference: false,
+    budgetPerNightVnd: 1_900_000,
+    threeStarPerNightVnd: 3_800_000,
+    fourStarPerNightVnd: 6_800_000,
+    overnightTransitPerNightVnd: 2_800_000,
+    assumptionNoteVi:
+      "Tham chiếu lưu trú Los Angeles và khách sạn quá cảnh khu vực sân bay LAX.",
+  }),
+  SFO: freezeHotelRef({
+    destinationCode: "SFO",
+    labelVi: "San Francisco (Hoa Kỳ)",
+    isDomestic: false,
+    isFallbackReference: false,
+    budgetPerNightVnd: 2_100_000,
+    threeStarPerNightVnd: 4_100_000,
+    fourStarPerNightVnd: 7_400_000,
+    overnightTransitPerNightVnd: 3_000_000,
+    assumptionNoteVi:
+      "Tham chiếu lưu trú San Francisco và khách sạn quá cảnh khu vực sân bay SFO.",
+  }),
 });
 
 export function getDestinationHotelReference(
