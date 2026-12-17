@@ -1,5 +1,12 @@
 import { isSupabaseConfigured, supabase } from "./supabase";
-import { DEFAULT_CURRENCY, isSupportedCurrency, type SupportedCurrency } from "../domain/currency";
+import {
+  DEFAULT_CURRENCY,
+  isSupportedCurrency,
+  normalizeCurrency,
+  type SupportedCurrency,
+} from "../domain/currency";
+
+export const CURRENCY_CHANGE_EVENT = "farely:currency-change";
 
 export interface UserPreferences {
   homeAirport: string;
@@ -118,7 +125,40 @@ export function getUserPreferences(storage: Storage | undefined = typeof window 
 export function saveUserPreferences(preferences: Partial<UserPreferences>, storage: Storage | undefined = typeof window === "undefined" ? undefined : window.localStorage): UserPreferences {
   const normalized = normalizePreferences({ ...getUserPreferences(storage), ...preferences });
   storage?.setItem(STORAGE_KEY, JSON.stringify(normalized));
+  const preferredCurrency = getPreferredCurrency(normalized);
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    try {
+      window.dispatchEvent(
+        new CustomEvent(CURRENCY_CHANGE_EVENT, {
+          detail: { preferredCurrency, preferences: normalized },
+        }),
+      );
+    } catch {
+      // Ignore environments without CustomEvent support.
+    }
+  }
   return normalized;
+}
+
+export function subscribeCurrencyChange(
+  listener: (currency: SupportedCurrency) => void,
+  target: Pick<Window, "addEventListener" | "removeEventListener"> | undefined =
+    typeof window === "undefined" ? undefined : window,
+): () => void {
+  if (!target || typeof target.addEventListener !== "function") {
+    return () => {};
+  }
+  const handleCurrencyEvent = (event: Event) => {
+    const detail = (event as CustomEvent<{ preferredCurrency?: unknown }>).detail;
+    const next = detail?.preferredCurrency !== undefined
+      ? normalizeCurrency(detail.preferredCurrency, DEFAULT_CURRENCY)
+      : getPreferredCurrency(getUserPreferences());
+    listener(next);
+  };
+  target.addEventListener(CURRENCY_CHANGE_EVENT, handleCurrencyEvent);
+  return () => {
+    target.removeEventListener(CURRENCY_CHANGE_EVENT, handleCurrencyEvent);
+  };
 }
 
 export async function loadRemoteUserPreferences(): Promise<UserPreferences | undefined> {

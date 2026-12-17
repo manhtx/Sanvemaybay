@@ -67,7 +67,7 @@ import {
   type TransitHotelStatus,
 } from "../domain/hotelIntelligence";
 import { convertFromVnd, REFERENCE_RATE_DISCLAIMER, type SupportedCurrency } from "../domain/currency";
-import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { getPreferredCurrency, getUserPreferences, subscribeCurrencyChange } from "../lib/preferences";
 
 function getVisaStatusBadge(status: VisaEntryStatus): { label: string; className: string } {
   switch (status) {
@@ -201,9 +201,15 @@ export function DealDetailPage({
   const [userPromoDraft, setUserPromoDraft] = useState<UserPromotionDraft>(() =>
     createInitialUserPromoDraft(initialUserPromotion),
   );
-  const [preferredCurrency] = useState<SupportedCurrency>(() =>
+  const [preferredCurrency, setPreferredCurrency] = useState<SupportedCurrency>(() =>
     getPreferredCurrency(getUserPreferences()),
   );
+
+  useEffect(() => {
+    return subscribeCurrencyChange((next) => {
+      setPreferredCurrency(next);
+    });
+  }, []);
 
   const convertedDealPrice = useMemo(() => {
     if (!deal || preferredCurrency === "VND" || !Number.isFinite(deal.price) || deal.price <= 0) {

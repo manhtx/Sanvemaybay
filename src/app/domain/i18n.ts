@@ -1,3 +1,5 @@
+import type { SupportedCurrency } from "./currency";
+
 export const SUPPORTED_LOCALES = ["vi", "en"] as const;
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -30,6 +32,8 @@ export interface LocaleDictionary {
     languageToggleAriaLabel: string;
     languageLabelVi: string;
     languageLabelEn: string;
+    currencySelectorAriaLabel: string;
+    currencyLabels: Record<SupportedCurrency, string>;
     skipToContent: string;
   };
   bottomNav: {
@@ -175,6 +179,15 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       languageToggleAriaLabel: "Chuyển ngôn ngữ sang tiếng Anh",
       languageLabelVi: "VI",
       languageLabelEn: "EN",
+      currencySelectorAriaLabel: "Chọn đơn vị tiền tệ hiển thị",
+      currencyLabels: {
+        VND: "VND — Việt Nam Đồng",
+        USD: "USD — Đô la Mỹ",
+        SGD: "SGD — Đô la Singapore",
+        THB: "THB — Baht Thái",
+        JPY: "JPY — Yên Nhật",
+        KRW: "KRW — Won Hàn Quốc",
+      },
       skipToContent: "Bỏ qua điều hướng",
     },
     bottomNav: {
@@ -333,6 +346,15 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       languageToggleAriaLabel: "Switch language to Vietnamese",
       languageLabelVi: "VI",
       languageLabelEn: "EN",
+      currencySelectorAriaLabel: "Select display currency",
+      currencyLabels: {
+        VND: "VND — Vietnamese Dong",
+        USD: "USD — US Dollar",
+        SGD: "SGD — Singapore Dollar",
+        THB: "THB — Thai Baht",
+        JPY: "JPY — Japanese Yen",
+        KRW: "KRW — South Korean Won",
+      },
       skipToContent: "Skip to content",
     },
     bottomNav: {

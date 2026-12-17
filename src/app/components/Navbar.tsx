@@ -11,16 +11,51 @@ import {
   type Locale,
 } from "../domain/i18n";
 
+import {
+  DEFAULT_CURRENCY,
+  SUPPORTED_CURRENCIES,
+  normalizeCurrency,
+  type SupportedCurrency,
+} from "../domain/currency";
+import {
+  getPreferredCurrency,
+  getUserPreferences,
+  saveUserPreferences,
+  subscribeCurrencyChange,
+} from "../lib/preferences";
+
 export interface NavbarProps {
   locale?: Locale;
   onLocaleChange?: (next: Locale) => void;
+  currency?: SupportedCurrency;
+  onCurrencyChange?: (next: SupportedCurrency) => void;
 }
 
-export function Navbar({ locale: controlledLocale, onLocaleChange }: NavbarProps) {
+export function applyNavbarCurrencySelection(
+  nextCurrency: unknown,
+  storage?: Storage,
+): SupportedCurrency {
+  const normalized = normalizeCurrency(nextCurrency, DEFAULT_CURRENCY);
+  const saved = saveUserPreferences({ preferredCurrency: normalized }, storage);
+  return getPreferredCurrency(saved);
+}
+
+export function Navbar({
+  locale: controlledLocale,
+  onLocaleChange,
+  currency: controlledCurrency,
+  onCurrencyChange,
+}: NavbarProps) {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const [internalCurrency, setInternalCurrency] = useState<SupportedCurrency>(() =>
+    getPreferredCurrency(getUserPreferences()),
+  );
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const activeCurrency = controlledCurrency
+    ? normalizeCurrency(controlledCurrency, DEFAULT_CURRENCY)
+    : internalCurrency;
   const dict = getDictionary(activeLocale);
 
   useEffect(() => {
@@ -33,6 +68,12 @@ export function Navbar({ locale: controlledLocale, onLocaleChange }: NavbarProps
     return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
   }, []);
 
+  useEffect(() => {
+    return subscribeCurrencyChange((next) => {
+      setInternalCurrency(next);
+    });
+  }, []);
+
   const handleToggleLocale = () => {
     const next = getNextLocale(activeLocale);
     persistLocale(next);
@@ -40,6 +81,14 @@ export function Navbar({ locale: controlledLocale, onLocaleChange }: NavbarProps
       setInternalLocale(next);
     }
     onLocaleChange?.(next);
+  };
+
+  const handleSelectCurrency = (nextValue: string) => {
+    const next = applyNavbarCurrencySelection(nextValue);
+    if (!controlledCurrency) {
+      setInternalCurrency(next);
+    }
+    onCurrencyChange?.(next);
   };
 
   const navLinks = [
@@ -111,6 +160,21 @@ export function Navbar({ locale: controlledLocale, onLocaleChange }: NavbarProps
           >
             <Globe className="w-4 h-4 text-[var(--color-muted)]" />
           </Link>
+
+          <select
+            data-testid="currency-selector"
+            data-currency={activeCurrency}
+            aria-label={dict.nav.currencySelectorAriaLabel}
+            value={activeCurrency}
+            onChange={(e) => handleSelectCurrency(e.target.value)}
+            className="min-h-[44px] max-w-[92px] sm:max-w-[180px] px-2.5 py-1.5 rounded-full border border-[var(--color-hairline)] bg-white text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-soft)] transition-colors cursor-pointer truncate"
+          >
+            {SUPPORTED_CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                {dict.nav.currencyLabels[code]}
+              </option>
+            ))}
+          </select>
 
           <button
             type="button"
