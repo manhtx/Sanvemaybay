@@ -1,5 +1,6 @@
 import type { SupportedCurrency } from "./currency";
 import type { FunnelStepMetric } from "./funnelMetrics";
+import type { PlanCapability, PlanTier } from "./planTiers";
 import type { CapabilityName, HealthStatus } from "./productionHealth";
 import type { WebVitalStatus } from "./webVitalsSummary";
 
@@ -1273,6 +1274,79 @@ export interface LocaleDictionary {
     title: string;
     description: string;
     backHomeCta: string;
+  };
+  preferencesPanel: {
+    title: string;
+    subtitleSignedIn: string;
+    subtitleGuest: string;
+    homeAirportLabel: string;
+    homeAirports: {
+      HAN: string;
+      SGN: string;
+      DAD: string;
+      HPH: string;
+    };
+    budgetLabel: string;
+    budgetCapPrefix: string;
+    budgetReferenceSuffix: string;
+    currencyLabel: string;
+    currencyNotePrefix: string;
+    maxStopsLabel: string;
+    maxStopsOptions: {
+      "0": string;
+      "1": string;
+      "2": string;
+    };
+    favoriteRegionsLabel: string;
+    regions: {
+      domestic: string;
+      asia: string;
+      europe: string;
+      oceania: string;
+      americas: string;
+      middle_east: string;
+      africa: string;
+    };
+    allowSelfTransferTitle: string;
+    allowSelfTransferDescription: string;
+    savingButton: string;
+    saveButton: string;
+    statusSavedSynced: string;
+    statusSavedLocalSyncFailed: string;
+    statusSavedGuest: string;
+  };
+  dataRightsPanel: {
+    title: string;
+    signInPrompt: string;
+    exportButton: string;
+    exportSuccess: string;
+    exportError: string;
+    deleteWarningPrefix: string;
+    deleteWarningSuffix: string;
+    deleteConfirmationAriaLabel: string;
+    deleteButton: string;
+    deleteSuccess: string;
+    deleteError: string;
+  };
+  planTiersSummary: {
+    sectionAriaLabel: string;
+    title: string;
+    subtitlePrefix: string;
+    subtitleMiddle: string;
+    alertLimitUnit: string;
+    activeWatchCountPrefix: string;
+    commissionBiasPrefix: string;
+    commissionBiasSuffix: string;
+    retainsCoreBadge: string;
+    watchLimitLabel: string;
+    unlimitedWatchAlerts: string;
+    limitedWatchAlertsPrefix: string;
+    capabilityColumn: string;
+    coreBadge: string;
+    capabilityEnabledLabel: string;
+    capabilityDisabledLabel: string;
+    tierDescriptions: Record<PlanTier, string>;
+    capabilities: Record<PlanCapability, string>;
   };
 }
 
@@ -2716,6 +2790,97 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       description: "Đường dẫn này không tồn tại hoặc đã được chuyển sang vị trí khác.",
       backHomeCta: "Về trang chủ",
     },
+    preferencesPanel: {
+      title: "Tùy chọn tìm chuyến bay",
+      subtitleSignedIn: "Thay đổi được lưu trên thiết bị và đồng bộ vào tài khoản của bạn.",
+      subtitleGuest: "Khách chưa đăng nhập vẫn có thể lưu tùy chọn cục bộ trên trình duyệt này.",
+      homeAirportLabel: "Sân bay xuất phát mặc định",
+      homeAirports: {
+        HAN: "HAN — Hà Nội",
+        SGN: "SGN — TP. Hồ Chí Minh",
+        DAD: "DAD — Đà Nẵng",
+        HPH: "HPH — Hải Phòng",
+      },
+      budgetLabel: "Ngân sách tối đa (VND)",
+      budgetCapPrefix: "Trần ngân sách:",
+      budgetReferenceSuffix: "tham chiếu",
+      currencyLabel: "Đơn vị tiền tệ tham chiếu",
+      currencyNotePrefix: "Giá gốc luôn tính theo VND; ngoại tệ hiển thị theo tỷ giá tham chiếu cố định",
+      maxStopsLabel: "Số điểm dừng tối đa",
+      maxStopsOptions: {
+        "0": "Bay thẳng (0 điểm dừng)",
+        "1": "Tối đa 1 điểm dừng",
+        "2": "Tối đa 2 điểm dừng",
+      },
+      favoriteRegionsLabel: "Khu vực yêu thích",
+      regions: {
+        domestic: "Nội địa",
+        asia: "Châu Á",
+        europe: "Châu Âu",
+        oceania: "Châu Đại Dương",
+        americas: "Châu Mỹ",
+        middle_east: "Trung Đông",
+        africa: "Châu Phi",
+      },
+      allowSelfTransferTitle: "Cho phép tự nối chuyến (Self-transfer)",
+      allowSelfTransferDescription:
+        "Chuyến bay vé rời có thể rẻ hơn nhưng bạn tự chịu trách nhiệm nếu trễ nối chuyến.",
+      savingButton: "Đang lưu...",
+      saveButton: "Lưu tùy chọn",
+      statusSavedSynced: "Đã lưu tùy chọn trên thiết bị và đồng bộ lên tài khoản.",
+      statusSavedLocalSyncFailed:
+        "Đã lưu tùy chọn trên thiết bị (chưa thể đồng bộ lên máy chủ lúc này).",
+      statusSavedGuest: "Đã lưu tùy chọn trên trình duyệt này.",
+    },
+    dataRightsPanel: {
+      title: "Xuất hoặc xóa dữ liệu tài khoản",
+      signInPrompt: "Đăng nhập tại trang Tài khoản để xuất dữ liệu hoặc yêu cầu xóa tài khoản.",
+      exportButton: "Tải dữ liệu của tôi",
+      exportSuccess: "Đã tạo tệp xuất dữ liệu.",
+      exportError: "Không thể xuất dữ liệu lúc này.",
+      deleteWarningPrefix: "Xóa tài khoản là vĩnh viễn. Nhập",
+      deleteWarningSuffix: "để xác nhận.",
+      deleteConfirmationAriaLabel: "Xác nhận xóa tài khoản",
+      deleteButton: "Xóa vĩnh viễn tài khoản",
+      deleteSuccess: "Tài khoản và dữ liệu gắn với tài khoản đã được xóa.",
+      deleteError: "Không thể xóa tài khoản lúc này. Dữ liệu không được coi là đã xóa.",
+    },
+    planTiersSummary: {
+      sectionAriaLabel: "Phạm vi gói Free và Premium",
+      title: "Phạm vi tính năng Free & Premium",
+      subtitlePrefix: "Gói",
+      subtitleMiddle: "giữ nguyên toàn bộ năng lực khám phá cơ hội cốt lõi và giới hạn tối đa",
+      alertLimitUnit: "cảnh báo theo dõi",
+      activeWatchCountPrefix: "đang dùng",
+      commissionBiasPrefix: "Cam kết",
+      commissionBiasSuffix: "thiên lệch hoa hồng trong Deal Score",
+      retainsCoreBadge: "Giữ nguyên khám phá cốt lõi",
+      watchLimitLabel: "Giới hạn theo dõi:",
+      unlimitedWatchAlerts: "Không giới hạn cảnh báo theo dõi",
+      limitedWatchAlertsPrefix: "Tối đa",
+      capabilityColumn: "Năng lực",
+      coreBadge: "Cốt lõi",
+      capabilityEnabledLabel: "Có",
+      capabilityDisabledLabel: "Không",
+      tierDescriptions: {
+        free: "Khám phá cơ hội bay cốt lõi, ngữ cảnh lịch sử giá và cảnh báo rủi ro minh bạch.",
+        premium:
+          "Ma trận theo dõi đa khu vực, cảnh báo không giới hạn và phân tích hành trình nâng cao với Deal Score công bằng như nhau.",
+      },
+      capabilities: {
+        core_deal_feed: "Bảng tin cơ hội bay cốt lõi",
+        price_history: "Lịch sử biến động giá",
+        risk_warnings: "Cảnh báo rủi ro tự nối chuyến & vé tách",
+        true_cost_breakdown: "Phân tích tổng chi phí thực tế",
+        deal_comparison: "So sánh các lựa chọn chuyến bay",
+        basic_watch_alerts: "Theo dõi giá cơ bản (tối đa 5 cảnh báo)",
+        unlimited_watch_alerts: "Không giới hạn cảnh báo theo dõi",
+        multi_region_matrix: "Ma trận theo dõi đa khu vực",
+        advanced_trip_budget_optimizer: "Tối ưu ngân sách chuyến đi nâng cao",
+        priority_price_forecasts: "Dự báo xu hướng giá ưu tiên",
+        intelligence_exports: "Xuất dữ liệu phân tích hành trình",
+      },
+    },
   },
   en: {
     nav: {
@@ -4155,6 +4320,98 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       title: "Page not found",
       description: "This URL does not exist or has been moved to another location.",
       backHomeCta: "Back to home",
+    },
+    preferencesPanel: {
+      title: "Flight search preferences",
+      subtitleSignedIn: "Changes are saved on this device and synced to your account.",
+      subtitleGuest: "Guests can still save preferences locally in this browser without signing in.",
+      homeAirportLabel: "Default departure airport",
+      homeAirports: {
+        HAN: "HAN — Hanoi",
+        SGN: "SGN — Ho Chi Minh City",
+        DAD: "DAD — Da Nang",
+        HPH: "HPH — Hai Phong",
+      },
+      budgetLabel: "Maximum budget (VND)",
+      budgetCapPrefix: "Budget cap:",
+      budgetReferenceSuffix: "reference",
+      currencyLabel: "Reference currency",
+      currencyNotePrefix:
+        "Base fares are always priced in VND; foreign currencies are shown using fixed reference rates",
+      maxStopsLabel: "Maximum stops",
+      maxStopsOptions: {
+        "0": "Nonstop (0 stops)",
+        "1": "Up to 1 stop",
+        "2": "Up to 2 stops",
+      },
+      favoriteRegionsLabel: "Favorite regions",
+      regions: {
+        domestic: "Domestic",
+        asia: "Asia",
+        europe: "Europe",
+        oceania: "Oceania",
+        americas: "Americas",
+        middle_east: "Middle East",
+        africa: "Africa",
+      },
+      allowSelfTransferTitle: "Allow self-transfer itineraries",
+      allowSelfTransferDescription:
+        "Separate-ticket itineraries may cost less, but you bear the risk if you miss a connection.",
+      savingButton: "Saving...",
+      saveButton: "Save preferences",
+      statusSavedSynced: "Preferences saved on this device and synced to your account.",
+      statusSavedLocalSyncFailed:
+        "Preferences saved on this device (server sync is unavailable right now).",
+      statusSavedGuest: "Preferences saved in this browser.",
+    },
+    dataRightsPanel: {
+      title: "Export or delete account data",
+      signInPrompt: "Sign in on the Account page to export your data or request account deletion.",
+      exportButton: "Download my data",
+      exportSuccess: "Data export file generated.",
+      exportError: "Unable to export data right now.",
+      deleteWarningPrefix: "Account deletion is permanent. Type",
+      deleteWarningSuffix: "to confirm.",
+      deleteConfirmationAriaLabel: "Confirm account deletion",
+      deleteButton: "Permanently delete account",
+      deleteSuccess: "Your account and associated data have been deleted.",
+      deleteError: "Unable to delete account right now. Your data has not been marked as deleted.",
+    },
+    planTiersSummary: {
+      sectionAriaLabel: "Free and Premium plan scope",
+      title: "Free & Premium capability scope",
+      subtitlePrefix: "The",
+      subtitleMiddle: "tier retains full core opportunity discovery and allows up to",
+      alertLimitUnit: "watch alerts",
+      activeWatchCountPrefix: "using",
+      commissionBiasPrefix: "Guaranteed",
+      commissionBiasSuffix: "affiliate commission bias in Deal Score",
+      retainsCoreBadge: "Retains core discovery",
+      watchLimitLabel: "Watch limit:",
+      unlimitedWatchAlerts: "Unlimited watch alerts",
+      limitedWatchAlertsPrefix: "Up to",
+      capabilityColumn: "Capability",
+      coreBadge: "Core",
+      capabilityEnabledLabel: "Included",
+      capabilityDisabledLabel: "Not included",
+      tierDescriptions: {
+        free: "Core travel opportunity discovery, historical price context, and explicit risk warnings.",
+        premium:
+          "Extended multi-region matrix, unlimited watch alerts, and advanced trip intelligence with identical unbiased Deal Scores.",
+      },
+      capabilities: {
+        core_deal_feed: "Core flight deal feed",
+        price_history: "Historical price context",
+        risk_warnings: "Self-transfer & separate-ticket risk warnings",
+        true_cost_breakdown: "True total cost breakdown",
+        deal_comparison: "Flight option comparison",
+        basic_watch_alerts: "Basic price alerts (up to 5 alerts)",
+        unlimited_watch_alerts: "Unlimited watch alerts",
+        multi_region_matrix: "Multi-region watch matrix",
+        advanced_trip_budget_optimizer: "Advanced trip budget optimizer",
+        priority_price_forecasts: "Priority price forecasts",
+        intelligence_exports: "Trip intelligence exports",
+      },
     },
   },
 };

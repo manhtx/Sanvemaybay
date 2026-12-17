@@ -7,6 +7,13 @@ import {
   type SupportedCurrency,
 } from "../domain/currency";
 import {
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
+import {
   getPreferredCurrency,
   getUserPreferences,
   loadRemoteUserPreferences,
@@ -87,9 +94,29 @@ export function toggleFavoriteRegion(current: string[], region: string): string[
 
 interface PreferencesPanelProps {
   signedIn?: boolean;
+  locale?: Locale;
 }
 
-export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
+type PreferencesStatusKey =
+  | "statusSavedSynced"
+  | "statusSavedLocalSyncFailed"
+  | "statusSavedGuest";
+
+export function PreferencesPanel({ signedIn, locale: controlledLocale }: PreferencesPanelProps) {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const copy = getDictionary(activeLocale).preferencesPanel;
+
   const initial = getUserPreferences();
   const [homeAirport, setHomeAirport] = useState(initial.homeAirport);
   const [budgetInput, setBudgetInput] = useState(String(initial.budget));
@@ -101,7 +128,7 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
   );
   const [sessionAuthenticated, setSessionAuthenticated] = useState(Boolean(signedIn));
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState("");
+  const [statusKey, setStatusKey] = useState<PreferencesStatusKey | null>(null);
 
   useEffect(() => {
     if (typeof signedIn === "boolean") {
@@ -137,7 +164,7 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
-    setStatus("");
+    setStatusKey(null);
 
     const parsedBudget = Number(budgetInput);
     const { preferences, remoteSaved } = await persistUserPreferences(
@@ -160,13 +187,9 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
     setPreferredCurrency(getPreferredCurrency(preferences));
 
     if (sessionAuthenticated) {
-      setStatus(
-        remoteSaved
-          ? "Đã lưu tùy chọn trên thiết bị và đồng bộ lên tài khoản."
-          : "Đã lưu tùy chọn trên thiết bị (chưa thể đồng bộ lên máy chủ lúc này).",
-      );
+      setStatusKey(remoteSaved ? "statusSavedSynced" : "statusSavedLocalSyncFailed");
     } else {
-      setStatus("Đã lưu tùy chọn trên trình duyệt này.");
+      setStatusKey("statusSavedGuest");
     }
 
     setSaving(false);
@@ -175,6 +198,7 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
   const airportOptions = HOME_AIRPORT_OPTIONS.some((opt) => opt.code === homeAirport)
     ? HOME_AIRPORT_OPTIONS
     : [...HOME_AIRPORT_OPTIONS, { code: homeAirport, label: homeAirport }];
+  const status = statusKey ? copy[statusKey] : "";
 
   return (
     <section
@@ -183,12 +207,10 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
     >
       <div className="mb-4">
         <h2 id="preferences-heading" className="text-base font-bold text-[#222222]">
-          Tùy chọn tìm chuyến bay
+          {copy.title}
         </h2>
         <p className="mt-1 text-xs text-[#6a6a6a]">
-          {sessionAuthenticated
-            ? "Thay đổi được lưu trên thiết bị và đồng bộ vào tài khoản của bạn."
-            : "Khách chưa đăng nhập vẫn có thể lưu tùy chọn cục bộ trên trình duyệt này."}
+          {sessionAuthenticated ? copy.subtitleSignedIn : copy.subtitleGuest}
         </p>
       </div>
 
@@ -198,18 +220,18 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
             htmlFor="pref-home-airport"
             className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
           >
-            Sân bay xuất phát mặc định
+            {copy.homeAirportLabel}
           </label>
           <select
             id="pref-home-airport"
-            aria-label="Sân bay xuất phát mặc định"
+            aria-label={copy.homeAirportLabel}
             value={homeAirport}
             onChange={(event) => setHomeAirport(event.target.value)}
             className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
           >
             {airportOptions.map((option) => (
               <option key={option.code} value={option.code}>
-                {option.label}
+                {copy.homeAirports[option.code as keyof typeof copy.homeAirports] ?? option.label}
               </option>
             ))}
           </select>
@@ -220,11 +242,11 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
             htmlFor="pref-budget"
             className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
           >
-            Ngân sách tối đa (VND)
+            {copy.budgetLabel}
           </label>
           <input
             id="pref-budget"
-            aria-label="Ngân sách tối đa (VND)"
+            aria-label={copy.budgetLabel}
             type="number"
             min={500000}
             step={500000}
@@ -234,11 +256,13 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
           />
           {Number.isFinite(Number(budgetInput)) && Number(budgetInput) > 0 && (
             <p className="mt-1 text-xs text-[#6a6a6a]">
-              Trần ngân sách: {Number(budgetInput).toLocaleString("vi-VN")} đ
+              {copy.budgetCapPrefix}{" "}
+              {Number(budgetInput).toLocaleString(activeLocale === "en" ? "en-US" : "vi-VN")} đ
               {preferredCurrency !== "VND" && (
                 <span>
                   {" "}
-                  (≈ {convertFromVnd(Number(budgetInput), preferredCurrency).formatted} tham chiếu)
+                  (≈ {convertFromVnd(Number(budgetInput), preferredCurrency).formatted}{" "}
+                  {copy.budgetReferenceSuffix})
                 </span>
               )}
             </p>
@@ -250,11 +274,11 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
             htmlFor="pref-currency"
             className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
           >
-            Đơn vị tiền tệ tham chiếu
+            {copy.currencyLabel}
           </label>
           <select
             id="pref-currency"
-            aria-label="Đơn vị tiền tệ tham chiếu"
+            aria-label={copy.currencyLabel}
             value={preferredCurrency}
             onChange={(event) => setPreferredCurrency(normalizeCurrency(event.target.value))}
             className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
@@ -266,7 +290,7 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
             ))}
           </select>
           <p className="mt-1 text-xs text-[#6a6a6a]">
-            Giá gốc luôn tính theo VND; ngoại tệ hiển thị theo tỷ giá tham chiếu cố định ({REFERENCE_RATE_AS_OF.slice(0, 10)}).
+            {copy.currencyNotePrefix} ({REFERENCE_RATE_AS_OF.slice(0, 10)}).
           </p>
         </div>
 
@@ -275,18 +299,19 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
             htmlFor="pref-max-stops"
             className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
           >
-            Số điểm dừng tối đa
+            {copy.maxStopsLabel}
           </label>
           <select
             id="pref-max-stops"
-            aria-label="Số điểm dừng tối đa"
+            aria-label={copy.maxStopsLabel}
             value={maxStops}
             onChange={(event) => setMaxStops(Number(event.target.value))}
             className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
           >
             {MAX_STOPS_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label}
+                {copy.maxStopsOptions[String(option.value) as keyof typeof copy.maxStopsOptions] ??
+                  option.label}
               </option>
             ))}
           </select>
@@ -294,7 +319,7 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
 
         <fieldset>
           <legend className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-2">
-            Khu vực yêu thích
+            {copy.favoriteRegionsLabel}
           </legend>
           <div className="flex flex-wrap gap-2">
             {FAVORITE_REGION_OPTIONS.map((region) => {
@@ -314,7 +339,7 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
                     onChange={() => setFavoriteRegions((prev) => toggleFavoriteRegion(prev, region.id))}
                     className="accent-[#0084e6]"
                   />
-                  <span>{region.label}</span>
+                  <span>{copy.regions[region.id as keyof typeof copy.regions] ?? region.label}</span>
                 </label>
               );
             })}
@@ -332,10 +357,10 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
             />
             <span>
               <span className="block text-xs font-bold text-[#222222]">
-                Cho phép tự nối chuyến (Self-transfer)
+                {copy.allowSelfTransferTitle}
               </span>
               <span className="block text-xs text-[#6a6a6a] mt-0.5">
-                Chuyến bay vé rời có thể rẻ hơn nhưng bạn tự chịu trách nhiệm nếu trễ nối chuyến.
+                {copy.allowSelfTransferDescription}
               </span>
             </span>
           </label>
@@ -346,7 +371,7 @@ export function PreferencesPanel({ signedIn }: PreferencesPanelProps) {
           disabled={saving}
           className="w-full rounded-lg bg-[#0084e6] hover:bg-[#006ec4] active:bg-[#005ba3] disabled:opacity-50 py-2.5 text-xs sm:text-sm font-bold text-white transition-colors cursor-pointer shadow-sm"
         >
-          {saving ? "Đang lưu..." : "Lưu tùy chọn"}
+          {saving ? copy.savingButton : copy.saveButton}
         </button>
 
         {status && (
