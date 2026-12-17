@@ -6,7 +6,10 @@ import {
   Bookmark,
   BookmarkPlus,
   CalendarDays,
+  Check,
   Compass,
+  Copy,
+  Download,
   Info,
   MapPin,
   RotateCcw,
@@ -40,6 +43,13 @@ import {
 } from "../domain/i18n";
 import { buildTripAdvice, TripAdvice } from "../domain/tripAdvisor";
 import type { TripBudgetEpistemic } from "../domain/tripBudget";
+import {
+  buildTripPlanDownloadFilename,
+  formatTripPlanJson,
+  formatTripPlanText,
+  type TripPlanShareOptions,
+} from "../domain/tripPlanShare";
+import type { SupportedCurrency } from "../domain/currency";
 import {
   evaluateVisaRequirements,
   inferDealConnectionType,
@@ -180,6 +190,44 @@ export interface TripAdvisorPageProps {
   locale?: Locale;
 }
 
+/**
+ * Builds a SavedTripPlan-compatible payload and TripPlanShareOptions from a generated TripAdvice card
+ * so travelers can copy or export the itinerary directly without saving to /saved first.
+ */
+export function buildAdviceSharePayload(
+  item: TripAdvice,
+  {
+    budget,
+    preferredCurrency,
+    exportedAt = new Date().toISOString(),
+  }: {
+    budget: number;
+    preferredCurrency: SupportedCurrency;
+    exportedAt?: string;
+  },
+): { plan: SavedTripPlan; options: TripPlanShareOptions } {
+  const safeBudget =
+    Number.isFinite(budget) && budget > 0 ? budget : item.estimatedTripBudget;
+  const plan: SavedTripPlan = {
+    id: item.deal.id,
+    origin: item.deal.fromCode,
+    budget: safeBudget,
+    days: item.tripBudget.days,
+    travelers: item.tripBudget.travelers,
+    name: `${item.deal.fromCode} → ${item.deal.to} (${item.deal.toCode})`,
+    savedAt: exportedAt,
+  };
+  const options: TripPlanShareOptions = {
+    preferredCurrency,
+    destination: `${item.deal.to} (${item.deal.toCode})`,
+    departureDate: item.deal.departDate ?? null,
+    returnDate: item.deal.returnDate ?? null,
+    tripBudget: item.tripBudget,
+    exportedAt,
+  };
+  return { plan, options };
+}
+
 export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) {
   const [searchParams] = useSearchParams();
   const preferences = getUserPreferences();
@@ -205,6 +253,12 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
   const [submitted, setSubmitted] = useState(true);
   const [savedPlans, setSavedPlans] = useState<SavedTripPlan[]>(() => listSavedTripPlans());
   const [saveFeedback, setSaveFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [copiedAdviceId, setCopiedAdviceId] = useState<string | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<{
+    dealId: string;
     type: "success" | "error";
     text: string;
   } | null>(null);
@@ -240,6 +294,80 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
   const handleRemovePlan = (id: string) => {
     setSavedPlans(removeSavedTripPlan(id));
     setSaveFeedback(null);
+  };
+
+  const handleCopyAdvice = async (item: TripAdvice) => {
+    const routeLabel = `${item.deal.fromCode} → ${item.deal.to} (${item.deal.toCode})`;
+    const { plan, options } = buildAdviceSharePayload(item, {
+      budget,
+      preferredCurrency,
+    });
+    const summaryText = formatTripPlanText(plan, options);
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.clipboard ||
+      typeof navigator.clipboard.writeText !== "function"
+    ) {
+      setCopiedAdviceId(null);
+      setShareFeedback({
+        dealId: item.deal.id,
+        type: "error",
+        text: `${ta.clipboardUnavailablePrefix} ${routeLabel}. ${ta.clipboardUnavailableSuffix}`,
+      });
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(summaryText);
+      setCopiedAdviceId(item.deal.id);
+      setShareFeedback({
+        dealId: item.deal.id,
+        type: "success",
+        text: `${ta.copiedNoticePrefix} ${routeLabel} ${ta.copiedNoticeSuffix}`,
+      });
+    } catch {
+      setCopiedAdviceId(null);
+      setShareFeedback({
+        dealId: item.deal.id,
+        type: "error",
+        text: `${ta.copyFailedPrefix} ${routeLabel}. ${ta.copyFailedSuffix}`,
+      });
+    }
+  };
+
+  const handleDownloadAdvice = (item: TripAdvice, format: "md" | "json") => {
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      return;
+    }
+    const { plan, options } = buildAdviceSharePayload(item, {
+      budget,
+      preferredCurrency,
+    });
+    const content =
+      format === "json"
+        ? formatTripPlanJson(plan, options)
+        : formatTripPlanText(plan, options);
+    const mimeType =
+      format === "json"
+        ? "application/json;charset=utf-8"
+        : "text/markdown;charset=utf-8";
+    const filename = buildTripPlanDownloadFilename(plan, format);
+
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    setShareFeedback({
+      dealId: item.deal.id,
+      type: "success",
+      text: `${ta.downloadedNoticePrefix} ${filename}.`,
+    });
   };
 
   const advice: TripAdvice[] = useMemo(
@@ -927,27 +1055,89 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
                 </div>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between gap-3">
+              <div className="mt-4 pt-3 border-t border-stone-100 flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {(() => {
+                    const remainingDisplay = formatCurrencyDisplay(item.budgetRemaining, preferredCurrency);
+                    return (
+                      <div className="text-xs text-stone-600 tabular-nums">
+                        {ta.budgetRemainingLabel}{" "}
+                        <strong className="text-emerald-700">{remainingDisplay.vndFormatted}</strong>
+                        {remainingDisplay.referenceText && (
+                          <span className="ml-1 text-[11px] text-stone-500">
+                            ({remainingDisplay.referenceText})
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
+                  <Link
+                    to={`/deals/${item.deal.id}`}
+                    className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-stone-700"
+                  >
+                    {ta.viewDealCta}
+                  </Link>
+                </div>
+
                 {(() => {
-                  const remainingDisplay = formatCurrencyDisplay(item.budgetRemaining, preferredCurrency);
+                  const routeLabel = `${item.deal.fromCode} → ${item.deal.to} (${item.deal.toCode})`;
                   return (
-                    <div className="text-xs text-stone-600 tabular-nums">
-                      {ta.budgetRemainingLabel}{" "}
-                      <strong className="text-emerald-700">{remainingDisplay.vndFormatted}</strong>
-                      {remainingDisplay.referenceText && (
-                        <span className="ml-1 text-[11px] text-stone-500">
-                          ({remainingDisplay.referenceText})
-                        </span>
-                      )}
+                    <div
+                      data-testid={`trip-advisor-share-actions-${item.deal.id}`}
+                      className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100"
+                    >
+                      <span className="text-[11px] text-stone-500">
+                        {ta.shareExportHint}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyAdvice(item)}
+                          aria-label={`${ta.copySummaryAriaPrefix} ${routeLabel}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 transition"
+                        >
+                          {copiedAdviceId === item.deal.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          {copiedAdviceId === item.deal.id ? ta.copiedSummaryCta : ta.copySummaryCta}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadAdvice(item, "md")}
+                          aria-label={`${ta.downloadMdAriaPrefix} ${routeLabel}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 transition"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          {ta.downloadMdCta}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadAdvice(item, "json")}
+                          aria-label={`${ta.downloadJsonAriaPrefix} ${routeLabel}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 transition"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          {ta.downloadJsonCta}
+                        </button>
+                      </div>
                     </div>
                   );
                 })()}
-                <Link
-                  to={`/deals/${item.deal.id}`}
-                  className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-stone-700"
-                >
-                  {ta.viewDealCta}
-                </Link>
+
+                {shareFeedback?.dealId === item.deal.id && (
+                  <p
+                    role="status"
+                    className={`rounded-xl border px-3 py-1.5 text-[11px] font-medium ${
+                      shareFeedback.type === "error"
+                        ? "border-red-200 bg-red-50 text-red-700"
+                        : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    }`}
+                  >
+                    {shareFeedback.text}
+                  </p>
+                )}
               </div>
             </article>
             );

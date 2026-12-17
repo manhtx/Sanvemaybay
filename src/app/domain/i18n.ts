@@ -1205,6 +1205,21 @@ export interface LocaleDictionary {
     epistemicDisclaimerNote: string;
     budgetRemainingLabel: string;
     viewDealCta: string;
+    shareExportHint: string;
+    copySummaryCta: string;
+    copiedSummaryCta: string;
+    downloadMdCta: string;
+    downloadJsonCta: string;
+    copySummaryAriaPrefix: string;
+    downloadMdAriaPrefix: string;
+    downloadJsonAriaPrefix: string;
+    clipboardUnavailablePrefix: string;
+    clipboardUnavailableSuffix: string;
+    copiedNoticePrefix: string;
+    copiedNoticeSuffix: string;
+    copyFailedPrefix: string;
+    copyFailedSuffix: string;
+    downloadedNoticePrefix: string;
   };
   routeCalendar: {
     heroBadge: string;
@@ -2800,6 +2815,21 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         "Giá vé máy bay là dữ liệu quan sát gần nhất; các hạng mục tại điểm đến là giả định tham chiếu để đối chiếu ngân sách.",
       budgetRemainingLabel: "Còn lại:",
       viewDealCta: "Xem deal và bằng chứng",
+      shareExportHint: "Tóm tắt tham khảo (non-live):",
+      copySummaryCta: "Sao chép tóm tắt",
+      copiedSummaryCta: "Đã sao chép",
+      downloadMdCta: "Tải .md",
+      downloadJsonCta: "Tải JSON",
+      copySummaryAriaPrefix: "Sao chép tóm tắt hành trình",
+      downloadMdAriaPrefix: "Tải xuống Markdown hành trình",
+      downloadJsonAriaPrefix: "Tải xuống JSON hành trình",
+      clipboardUnavailablePrefix: "Không thể truy cập clipboard cho hành trình",
+      clipboardUnavailableSuffix: "Vui lòng dùng nút Tải .md hoặc Tải JSON.",
+      copiedNoticePrefix: "Đã sao chép tóm tắt hành trình",
+      copiedNoticeSuffix: "(dữ liệu tham khảo non-live).",
+      copyFailedPrefix: "Sao chép không thành công cho hành trình",
+      copyFailedSuffix: "Vui lòng thử tải xuống .md hoặc .json.",
+      downloadedNoticePrefix: "Đã tải xuống",
     },
     routeCalendar: {
       heroBadge: "Lịch giá rẻ 90 ngày đã quan sát (tươi ≤ 48h)",
@@ -4526,6 +4556,21 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         "Flight fares reflect the latest observed deal price; destination items are assumed references for budget comparison.",
       budgetRemainingLabel: "Remaining:",
       viewDealCta: "View deal & evidence",
+      shareExportHint: "Reference summary (non-live):",
+      copySummaryCta: "Copy summary",
+      copiedSummaryCta: "Copied",
+      downloadMdCta: "Download .md",
+      downloadJsonCta: "Download JSON",
+      copySummaryAriaPrefix: "Copy itinerary summary for",
+      downloadMdAriaPrefix: "Download Markdown summary for",
+      downloadJsonAriaPrefix: "Download JSON for",
+      clipboardUnavailablePrefix: "Clipboard is unavailable for itinerary",
+      clipboardUnavailableSuffix: "Please use Download .md or Download JSON.",
+      copiedNoticePrefix: "Copied summary for itinerary",
+      copiedNoticeSuffix: "(reference-only non-live data).",
+      copyFailedPrefix: "Failed to copy summary for itinerary",
+      copyFailedSuffix: "Please try downloading .md or .json.",
+      downloadedNoticePrefix: "Downloaded",
     },
     routeCalendar: {
       heroBadge: "90-day observed fare calendar (fresh ≤ 48h)",
