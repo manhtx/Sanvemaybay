@@ -35,6 +35,8 @@ export interface SelfTransferItinerary {
   separateTicketWarning: string;
   requiresVisaTransit: boolean;
   airportChange: boolean;
+  terminalChange: boolean;
+  overnightTransit: boolean;
   dataFresh: boolean;
   option: RouteOption;
   assessed: OptimizedRoute;
@@ -49,6 +51,49 @@ const RISK_RANK: Record<SelfTransferRiskLevel, number> = {
 function normalizeAirportCode(code?: string): string | undefined {
   const trimmed = code?.trim().toUpperCase();
   return trimmed ? trimmed : undefined;
+}
+
+function extractIsoDateAndOffset(
+  value: string,
+): { date: string; offset: string } | null {
+  const match = value
+    .trim()
+    .match(
+      /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i,
+    );
+  if (!match) {
+    return null;
+  }
+  return {
+    date: match[1],
+    offset: (match[2] ?? "Z").toUpperCase(),
+  };
+}
+
+function isOvernightLayover(arrivalAt: string, departureAt: string): boolean {
+  const arrivalMs = Date.parse(arrivalAt);
+  const departureMs = Date.parse(departureAt);
+  if (
+    !Number.isFinite(arrivalMs) ||
+    !Number.isFinite(departureMs) ||
+    departureMs <= arrivalMs
+  ) {
+    return false;
+  }
+  if (departureMs - arrivalMs >= 24 * 60 * 60_000) {
+    return true;
+  }
+
+  const arrivalInfo = extractIsoDateAndOffset(arrivalAt);
+  const departureInfo = extractIsoDateAndOffset(departureAt);
+  if (arrivalInfo && departureInfo && arrivalInfo.offset === departureInfo.offset) {
+    return arrivalInfo.date !== departureInfo.date;
+  }
+
+  return (
+    new Date(arrivalMs).toISOString().slice(0, 10) !==
+    new Date(departureMs).toISOString().slice(0, 10)
+  );
 }
 
 function buildItineraryId(option: RouteOption): string {
@@ -206,6 +251,9 @@ export function buildSelfTransferItineraries(
     filter.maxBudget > 0;
 
   const combined = combineSelfTransferOptions(options, effectiveMinBuffer);
+  const overnightOptionLegs = new Set(
+    options.flatMap((option) => (option.overnightTransit ? option.legs : [])),
+  );
   const itineraries: SelfTransferItinerary[] = [];
 
   for (const candidate of combined) {
@@ -249,12 +297,23 @@ export function buildSelfTransferItineraries(
     const requiresVisaTransit = Boolean(
       candidate.requiresVisaTransit || hubRequiresVisaTransit,
     );
+    const hasOvernightLayover = candidate.legs.some(
+      (leg, index) =>
+        index > 0 &&
+        isOvernightLayover(candidate.legs[index - 1].arrivalAt, leg.departureAt),
+    );
+    const overnightTransit = Boolean(
+      candidate.overnightTransit ||
+        candidate.legs.some((leg) => overnightOptionLegs.has(leg)) ||
+        hasOvernightLayover,
+    );
 
     let assessed: OptimizedRoute;
     try {
       assessed = assessRoute({
         ...candidate,
         requiresVisaTransit,
+        overnightTransit,
       });
     } catch {
       continue;
@@ -289,6 +348,8 @@ export function buildSelfTransferItineraries(
       separateTicketWarning,
       requiresVisaTransit: Boolean(assessed.option.requiresVisaTransit),
       airportChange: Boolean(assessed.option.airportChange),
+      terminalChange: Boolean(assessed.option.terminalChange),
+      overnightTransit: Boolean(assessed.option.overnightTransit),
       dataFresh: assessed.option.dataFresh !== false,
       option: assessed.option,
       assessed,
