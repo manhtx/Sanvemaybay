@@ -10,13 +10,23 @@ import {
 } from "lucide-react";
 
 import { getObservedFares } from "../data/api";
-import { Deal, formatVND } from "../data/deals";
+import { Deal } from "../data/deals";
 import {
   deleteWatch,
   getWatches,
   pauseWatch,
   resumeWatch,
 } from "../data/watchApi";
+import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
+import {
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  Locale,
+  LocaleDictionary,
+  normalizeLocale,
+  readStoredLocale,
+} from "../domain/i18n";
 import { formatWatchStatusLabel, WatchIntent } from "../domain/watch";
 import {
   evaluateWatchesAgainstDeals,
@@ -25,55 +35,99 @@ import {
 import { WatchModal } from "../components/WatchModal";
 import { PlanTiersSummary } from "../components/PlanTiersSummary";
 import { trackProductEvent } from "../lib/analytics";
-import { getUserPreferences } from "../lib/preferences";
+import {
+  getPreferredCurrency,
+  getUserPreferences,
+  subscribeCurrencyChange,
+} from "../lib/preferences";
 import { MINIMUM_USER_AGE, PRIVACY_POLICY_PATH, TERMS_OF_SERVICE_PATH, validateExplicitConsent } from "../domain/consentPolicy";
 
-function formatLastChecked(dateString?: string | null): { text: string; isDegraded: boolean } {
+function formatLastChecked(
+  dateString: string | null | undefined,
+  wp: LocaleDictionary["watchPage"],
+): { text: string; isDegraded: boolean } {
   if (!dateString) {
-    return { text: "Đang chờ lượt kiểm tra đầu tiên", isDegraded: false };
+    return { text: wp.lastCheckedPending, isDegraded: false };
   }
   const ms = Date.now() - new Date(dateString).getTime();
   const minutes = Math.floor(ms / (1000 * 60));
   const isDegraded = minutes > 6 * 60;
 
-  let text = "Vừa xong";
-  if (minutes >= 1 && minutes < 60) text = `${minutes} phút trước`;
-  else if (minutes >= 60 && minutes < 24 * 60) text = `${Math.floor(minutes / 60)} giờ trước`;
-  else if (minutes >= 24 * 60) text = `${Math.floor(minutes / (24 * 60))} ngày trước`;
+  let text = wp.lastCheckedJustNow;
+  if (minutes >= 1 && minutes < 60) text = `${minutes} ${wp.minutesAgoSuffix}`;
+  else if (minutes >= 60 && minutes < 24 * 60) text = `${Math.floor(minutes / 60)} ${wp.hoursAgoSuffix}`;
+  else if (minutes >= 24 * 60) text = `${Math.floor(minutes / (24 * 60))} ${wp.daysAgoSuffix}`;
 
   return { text, isDegraded };
 }
 
-function getTargetEvaluationBadge(status: WatchEvaluationStatus): {
+function getTargetEvaluationBadge(
+  status: WatchEvaluationStatus,
+  wp: LocaleDictionary["watchPage"],
+): {
   label: string;
   className: string;
 } {
   switch (status) {
     case "target_met":
       return {
-        label: "ĐẠT MỤC TIÊU",
+        label: wp.badgeTargetMet,
         className: "bg-emerald-100 text-emerald-800 border-emerald-300",
       };
     case "above_target":
       return {
-        label: "CAO HƠN MỤC TIÊU",
+        label: wp.badgeAboveTarget,
         className: "bg-amber-50 text-amber-800 border-amber-200",
       };
     case "no_recent_data":
       return {
-        label: "CHƯA CÓ DỮ LIỆU MỚI",
+        label: wp.badgeNoRecentData,
         className: "bg-stone-100 text-stone-600 border-stone-200",
       };
   }
 }
 
-export function WatchPage() {
-  const [watches, setWatches] = useState<WatchIntent[]>([]);
-  const [observedFares, setObservedFares] = useState<Deal[]>([]);
-  const [loading, setLoading] = useState(true);
+export interface WatchPageProps {
+  locale?: Locale;
+  initialWatches?: WatchIntent[];
+  initialObservedFares?: Deal[];
+}
+
+export function WatchPage({
+  locale: controlledLocale,
+  initialWatches,
+  initialObservedFares,
+}: WatchPageProps = {}) {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const dict = getDictionary(activeLocale);
+  const wp = dict.watchPage;
+
+  const [preferredCurrency, setPreferredCurrency] = useState(() =>
+    getPreferredCurrency(getUserPreferences()),
+  );
+  const [watches, setWatches] = useState<WatchIntent[]>(() => initialWatches ?? []);
+  const [observedFares, setObservedFares] = useState<Deal[]>(() => initialObservedFares ?? []);
+  const [loading, setLoading] = useState(() => initialWatches === undefined);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      const next = normalizeLocale(detail?.locale ?? readStoredLocale());
+      setInternalLocale(next);
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    const unsubscribeCurrency = subscribeCurrencyChange((nextCurrency) => {
+      setPreferredCurrency(nextCurrency);
+    });
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+      unsubscribeCurrency();
+    };
+  }, []);
 
   async function loadData() {
     setLoading(true);
@@ -92,7 +146,9 @@ export function WatchPage() {
   }
 
   useEffect(() => {
-    loadData();
+    if (initialWatches === undefined) {
+      void loadData();
+    }
     void trackProductEvent({ eventType: "page_view", metadata: { page: "watch" } });
   }, []);
 
@@ -106,7 +162,7 @@ export function WatchPage() {
   }
 
   async function handleDelete(id: string) {
-    if (window.confirm("Bạn có chắc muốn ngừng theo dõi tuyến bay này?")) {
+    if (window.confirm(wp.deleteConfirm)) {
       await deleteWatch(id);
       await loadData();
     }
@@ -129,12 +185,12 @@ export function WatchPage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-stone-200 pb-6">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">
-              Tuyến bay bạn đang quan sát
+              {wp.title}
             </h1>
             <p className="text-xs sm:text-sm text-stone-600 mt-1 max-w-xl">
-              Hợp đồng giám sát định kỳ. Farely đối chiếu mỗi chu kỳ quét dữ liệu với mục tiêu của bạn và chỉ thông báo khi có biến động giá thực tế.
+              {wp.subtitle}
             </p>
-            <div className="text-xs text-stone-500 mt-1">Tổng số tuyến: {watches.length}</div>
+            <div className="text-xs text-stone-500 mt-1">{wp.totalRoutesLabel} {watches.length}</div>
           </div>
 
           <div>
@@ -144,7 +200,7 @@ export function WatchPage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0084e6] hover:bg-[#006ec4] text-xs font-semibold text-white transition shadow-xs cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Tạo theo dõi mới</span>
+              <span>{wp.createWatchCta}</span>
             </button>
           </div>
         </div>
@@ -163,13 +219,13 @@ export function WatchPage() {
               className="mt-1 h-4 w-4 rounded border-stone-300 text-[#0084e6] focus:ring-[#0084e6] shrink-0"
             />
             <span>
-              Tôi xác nhận mình từ {MINIMUM_USER_AGE} tuổi trở lên, đồng ý để Farely xử lý thông tin theo dõi giá và chấp thuận{" "}
+              {wp.consentPrefix}{MINIMUM_USER_AGE}{wp.consentMiddle}
               <Link to={PRIVACY_POLICY_PATH} className="text-[#0084e6] hover:underline font-medium">
-                Chính sách quyền riêng tư
-              </Link>{" "}
-              cùng{" "}
+                {wp.privacyPolicyLink}
+              </Link>
+              {wp.consentAnd}
               <Link to={TERMS_OF_SERVICE_PATH} className="text-[#0084e6] hover:underline font-medium">
-                Điều khoản sử dụng
+                {wp.termsOfServiceLink}
               </Link>
               .
             </span>
@@ -183,14 +239,14 @@ export function WatchPage() {
 
         {/* Monitoring Ledger List */}
         {loading ? (
-          <div className="text-center py-16 text-stone-500 text-xs font-mono">Đang tải sổ theo dõi…</div>
+          <div className="text-center py-16 text-stone-500 text-xs font-mono">{wp.loadingText}</div>
         ) : watches.length === 0 ? (
           <div className="text-center py-16 px-4 rounded-xl border border-dashed border-stone-300 bg-white space-y-3 shadow-sm">
             <Bell className="w-8 h-8 text-stone-400 mx-auto" />
             <div>
-              <h2 className="text-base font-bold text-stone-900">Chưa có tuyến bay nào trong sổ theo dõi</h2>
+              <h2 className="text-base font-bold text-stone-900">{wp.emptyTitle}</h2>
               <p className="text-xs text-stone-500 max-w-md mx-auto mt-1">
-                Khi xem một cơ hội trên Farely, bấm [Theo dõi] để nhận cảnh báo khi giá chạm mục tiêu mong muốn.
+                {wp.emptyBody}
               </p>
             </div>
             <div className="pt-2">
@@ -198,7 +254,7 @@ export function WatchPage() {
                 to="/deals"
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0084e6] hover:bg-[#006ec4] text-xs font-semibold text-white transition shadow-xs"
               >
-                Khám phá cơ hội hôm nay
+                {wp.emptyCta}
               </Link>
             </div>
           </div>
@@ -208,14 +264,23 @@ export function WatchPage() {
               const evaluations = evaluateWatchesAgainstDeals(watches, observedFares);
               return watches.map((watch) => {
                 const meta = formatWatchStatusLabel(watch.status);
-                const checkInfo = formatLastChecked(watch.lastCheckedAt);
+                const checkInfo = formatLastChecked(watch.lastCheckedAt, wp);
                 const isDegraded = checkInfo.isDegraded || watch.status === "degraded";
                 const evaluation = evaluations.get(watch.id);
                 const evalStatus: WatchEvaluationStatus = evaluation?.status ?? "no_recent_data";
-                const evalBadge = getTargetEvaluationBadge(evalStatus);
+                const evalBadge = getTargetEvaluationBadge(evalStatus, wp);
                 const lowestFare = evaluation?.lowestObservedPriceVnd ?? watch.latestPrice ?? null;
                 const priceDeltaVnd = evaluation?.priceDeltaVnd ?? null;
                 const bestDeal = evaluation?.bestDeal ?? null;
+                const targetDisplay = watch.targetPrice
+                  ? formatCurrencyDisplay(watch.targetPrice, preferredCurrency)
+                  : null;
+                const lowestDisplay = lowestFare != null
+                  ? formatCurrencyDisplay(lowestFare, preferredCurrency)
+                  : null;
+                const deltaDisplay = priceDeltaVnd != null && priceDeltaVnd !== 0
+                  ? formatCurrencyDisplay(Math.abs(priceDeltaVnd), preferredCurrency)
+                  : null;
 
                 return (
                   <div
@@ -246,7 +311,7 @@ export function WatchPage() {
                                 : "bg-stone-100 text-stone-700 border-stone-200"
                             }`}
                           >
-                            {isDegraded ? "MONITORING DEGRADED" : meta.label}
+                            {isDegraded ? wp.statusDegraded : meta.label}
                           </span>
 
                           <span
@@ -259,13 +324,13 @@ export function WatchPage() {
                       <div className="text-xs text-stone-600 flex flex-wrap items-center gap-3">
                         <span>
                           {watch.dateFrom
-                            ? `Ngày: ${watch.dateFrom}${watch.dateTo ? ` đến ${watch.dateTo}` : ""}`
-                            : "Mọi ngày bay"}
+                            ? `${wp.datePrefix} ${watch.dateFrom}${watch.dateTo ? ` ${wp.dateToSeparator} ${watch.dateTo}` : ""}`
+                            : wp.anyDates}
                         </span>
                         {typeof watch.maxStops === "number" && (
-                          <span>· Tối đa {watch.maxStops} điểm dừng</span>
+                          <span>{wp.maxStopsPrefix} {watch.maxStops} {wp.maxStopsSuffix}</span>
                         )}
-                        {watch.email && <span>· Báo về {watch.email}</span>}
+                        {watch.email && <span>{wp.alertEmailPrefix} {watch.email}</span>}
                       </div>
                     </div>
 
@@ -274,18 +339,18 @@ export function WatchPage() {
                       <button
                         type="button"
                         onClick={() => handleTogglePause(watch)}
-                        title={watch.status === "paused" ? "Tiếp tục theo dõi" : "Tạm dừng"}
+                        title={watch.status === "paused" ? wp.resumeTitle : wp.pauseTitle}
                         className="px-2.5 py-1 rounded-lg border border-stone-300 text-stone-700 hover:text-stone-900 hover:bg-stone-50 transition text-xs flex items-center gap-1 cursor-pointer"
                       >
                         {watch.status === "paused" ? (
                           <>
                             <Play className="w-3 h-3 text-emerald-600" />
-                            <span>Tiếp tục</span>
+                            <span>{wp.resumeLabel}</span>
                           </>
                         ) : (
                           <>
                             <Pause className="w-3 h-3 text-amber-600" />
-                            <span>Tạm dừng</span>
+                            <span>{wp.pauseLabel}</span>
                           </>
                         )}
                       </button>
@@ -293,7 +358,7 @@ export function WatchPage() {
                       {bestDeal ? (
                         <Link
                           to={`/deals/${bestDeal.id}`}
-                          title="Xem chi tiết vé khớp nhất"
+                          title={wp.viewMatchedTitle}
                           className={`px-2.5 py-1 rounded-lg transition text-xs flex items-center gap-1 font-semibold ${
                             evalStatus === "target_met"
                               ? "bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -301,25 +366,25 @@ export function WatchPage() {
                           }`}
                         >
                           <ExternalLink className="w-3 h-3" />
-                          <span>Xem vé khớp</span>
+                          <span>{wp.viewMatchedLabel}</span>
                         </Link>
                       ) : (
                         <Link
                           to={`/deals?destination=${watch.destinationCode}`}
-                          title="Xem các cơ hội hiện có"
+                          title={wp.viewDealsTitle}
                           className="px-2.5 py-1 rounded-lg border border-stone-300 text-stone-700 hover:text-stone-900 hover:bg-stone-50 transition text-xs flex items-center gap-1"
                         >
                           <ExternalLink className="w-3 h-3" />
-                          <span>Xem vé</span>
+                          <span>{wp.viewDealsLabel}</span>
                         </Link>
                       )}
 
                       <button
                         type="button"
                         onClick={() => handleDelete(watch.id)}
-                        title="Xóa theo dõi"
+                        title={wp.deleteLabel}
                         className="p-1 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                        aria-label="Xóa theo dõi"
+                        aria-label={wp.deleteLabel}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -330,38 +395,50 @@ export function WatchPage() {
                   <div className="mt-3 pt-3 border-t border-stone-100 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                     <div>
                       <span className="text-[10px] uppercase font-bold text-stone-500 tracking-wider">
-                        Mục tiêu
+                        {wp.targetLabel}
                       </span>
                       <p className="font-mono font-bold text-emerald-700 mt-0.5">
-                        {watch.targetPrice ? `≤ ${formatVND(watch.targetPrice)}` : "Mọi giá giảm tốt"}
+                        {targetDisplay ? `≤ ${targetDisplay.vndFormatted}` : wp.anyPriceDrop}
                       </p>
-                    </div>
-
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-stone-500 tracking-wider">
-                        Giá thấp nhất ghi nhận
-                      </span>
-                      <p className="font-mono font-bold text-stone-900 mt-0.5">
-                        {lowestFare != null ? formatVND(lowestFare) : "Đang chờ quét"}
-                      </p>
-                      {priceDeltaVnd != null && (
-                        <p
-                          className={`text-[11px] font-mono mt-0.5 ${
-                            priceDeltaVnd <= 0 ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"
-                          }`}
-                        >
-                          {priceDeltaVnd < 0
-                            ? `Rẻ hơn mục tiêu ${formatVND(Math.abs(priceDeltaVnd))}`
-                            : priceDeltaVnd === 0
-                            ? "Đúng bằng mục tiêu (0₫)"
-                            : `Cao hơn mục tiêu +${formatVND(priceDeltaVnd)}`}
+                      {targetDisplay?.referenceText && (
+                        <p className="text-[11px] font-mono text-stone-500 mt-0.5">
+                          {targetDisplay.referenceText}
                         </p>
                       )}
                     </div>
 
                     <div>
                       <span className="text-[10px] uppercase font-bold text-stone-500 tracking-wider">
-                        Lần kiểm tra gần nhất
+                        {wp.lowestObservedLabel}
+                      </span>
+                      <p className="font-mono font-bold text-stone-900 mt-0.5">
+                        {lowestDisplay ? lowestDisplay.vndFormatted : wp.awaitingScan}
+                      </p>
+                      {lowestDisplay?.referenceText && (
+                        <p className="text-[11px] font-mono text-stone-500 mt-0.5">
+                          {lowestDisplay.referenceText}
+                        </p>
+                      )}
+                      {priceDeltaVnd != null && (
+                        <p
+                          className={`text-[11px] font-mono mt-0.5 ${
+                            priceDeltaVnd <= 0 ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"
+                          }`}
+                        >
+                          {priceDeltaVnd < 0 && deltaDisplay
+                            ? `${wp.cheaperThanTargetPrefix} ${deltaDisplay.vndFormatted}${deltaDisplay.referenceText ? ` (${deltaDisplay.referenceText})` : ""}`
+                            : priceDeltaVnd === 0
+                            ? wp.exactTarget
+                            : deltaDisplay
+                            ? `${wp.aboveTargetPrefix}${deltaDisplay.vndFormatted}${deltaDisplay.referenceText ? ` (${deltaDisplay.referenceText})` : ""}`
+                            : ""}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-stone-500 tracking-wider">
+                        {wp.lastCheckedLabel}
                       </span>
                       <p className={`font-mono mt-0.5 ${isDegraded ? "text-amber-700 font-semibold" : "text-stone-700"}`}>
                         {checkInfo.text}
@@ -370,14 +447,14 @@ export function WatchPage() {
 
                     <div>
                       <span className="text-[10px] uppercase font-bold text-stone-500 tracking-wider">
-                        Tình trạng
+                        {wp.statusLabel}
                       </span>
                       <p className="font-mono text-stone-700 mt-0.5">
                         {watch.status === "matched"
-                          ? "Đã có chuyến khớp giá"
+                          ? wp.statusMatched
                           : isDegraded
-                          ? "Chưa có đợt quét mới"
-                          : "Đang giám sát chủ động"}
+                          ? wp.statusNoNewScan
+                          : wp.statusActive}
                       </p>
                     </div>
                   </div>
@@ -386,6 +463,15 @@ export function WatchPage() {
               });
             })()}
           </div>
+        )}
+
+        {preferredCurrency !== "VND" && (
+          <p
+            data-testid="watch-currency-disclaimer"
+            className="text-[11px] text-stone-500 leading-relaxed"
+          >
+            {REFERENCE_RATE_DISCLAIMER}
+          </p>
         )}
 
         {/* Read-only Free vs Premium capability matrix & 0% commission-bias guarantee */}

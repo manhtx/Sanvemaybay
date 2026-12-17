@@ -343,6 +343,58 @@ export interface LocaleDictionary {
     calendar90dCta: string;
     viewCheapestCta: string;
   };
+  watchPage: {
+    title: string;
+    subtitle: string;
+    totalRoutesLabel: string;
+    createWatchCta: string;
+    consentPrefix: string;
+    consentMiddle: string;
+    consentAnd: string;
+    privacyPolicyLink: string;
+    termsOfServiceLink: string;
+    loadingText: string;
+    emptyTitle: string;
+    emptyBody: string;
+    emptyCta: string;
+    deleteConfirm: string;
+    statusDegraded: string;
+    badgeTargetMet: string;
+    badgeAboveTarget: string;
+    badgeNoRecentData: string;
+    lastCheckedPending: string;
+    lastCheckedJustNow: string;
+    minutesAgoSuffix: string;
+    hoursAgoSuffix: string;
+    daysAgoSuffix: string;
+    datePrefix: string;
+    dateToSeparator: string;
+    anyDates: string;
+    maxStopsPrefix: string;
+    maxStopsSuffix: string;
+    alertEmailPrefix: string;
+    resumeTitle: string;
+    pauseTitle: string;
+    resumeLabel: string;
+    pauseLabel: string;
+    viewMatchedTitle: string;
+    viewMatchedLabel: string;
+    viewDealsTitle: string;
+    viewDealsLabel: string;
+    deleteLabel: string;
+    targetLabel: string;
+    anyPriceDrop: string;
+    lowestObservedLabel: string;
+    awaitingScan: string;
+    cheaperThanTargetPrefix: string;
+    exactTarget: string;
+    aboveTargetPrefix: string;
+    lastCheckedLabel: string;
+    statusLabel: string;
+    statusMatched: string;
+    statusNoNewScan: string;
+    statusActive: string;
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -707,6 +759,61 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       calendar90dCta: "Lịch 90 ngày",
       viewCheapestCta: "Xem vé rẻ nhất →",
     },
+    watchPage: {
+      title: "Tuyến bay bạn đang quan sát",
+      subtitle:
+        "Hợp đồng giám sát định kỳ. Farely đối chiếu mỗi chu kỳ quét dữ liệu với mục tiêu của bạn và chỉ thông báo khi có biến động giá thực tế.",
+      totalRoutesLabel: "Tổng số tuyến:",
+      createWatchCta: "Tạo theo dõi mới",
+      consentPrefix: "Tôi xác nhận mình từ ",
+      consentMiddle:
+        " tuổi trở lên, đồng ý để Farely xử lý thông tin theo dõi giá và chấp thuận ",
+      consentAnd: " cùng ",
+      privacyPolicyLink: "Chính sách quyền riêng tư",
+      termsOfServiceLink: "Điều khoản sử dụng",
+      loadingText: "Đang tải sổ theo dõi…",
+      emptyTitle: "Chưa có tuyến bay nào trong sổ theo dõi",
+      emptyBody:
+        "Khi xem một cơ hội trên Farely, bấm [Theo dõi] để nhận cảnh báo khi giá chạm mục tiêu mong muốn.",
+      emptyCta: "Khám phá cơ hội hôm nay",
+      deleteConfirm: "Bạn có chắc muốn ngừng theo dõi tuyến bay này?",
+      statusDegraded: "MONITORING DEGRADED",
+      badgeTargetMet: "ĐẠT MỤC TIÊU",
+      badgeAboveTarget: "CAO HƠN MỤC TIÊU",
+      badgeNoRecentData: "CHƯA CÓ DỮ LIỆU MỚI",
+      lastCheckedPending: "Đang chờ lượt kiểm tra đầu tiên",
+      lastCheckedJustNow: "Vừa xong",
+      minutesAgoSuffix: "phút trước",
+      hoursAgoSuffix: "giờ trước",
+      daysAgoSuffix: "ngày trước",
+      datePrefix: "Ngày:",
+      dateToSeparator: "đến",
+      anyDates: "Mọi ngày bay",
+      maxStopsPrefix: "· Tối đa",
+      maxStopsSuffix: "điểm dừng",
+      alertEmailPrefix: "· Báo về",
+      resumeTitle: "Tiếp tục theo dõi",
+      pauseTitle: "Tạm dừng",
+      resumeLabel: "Tiếp tục",
+      pauseLabel: "Tạm dừng",
+      viewMatchedTitle: "Xem chi tiết vé khớp nhất",
+      viewMatchedLabel: "Xem vé khớp",
+      viewDealsTitle: "Xem các cơ hội hiện có",
+      viewDealsLabel: "Xem vé",
+      deleteLabel: "Xóa theo dõi",
+      targetLabel: "Mục tiêu",
+      anyPriceDrop: "Mọi giá giảm tốt",
+      lowestObservedLabel: "Giá thấp nhất ghi nhận",
+      awaitingScan: "Đang chờ quét",
+      cheaperThanTargetPrefix: "Rẻ hơn mục tiêu",
+      exactTarget: "Đúng bằng mục tiêu (0₫)",
+      aboveTargetPrefix: "Cao hơn mục tiêu +",
+      lastCheckedLabel: "Lần kiểm tra gần nhất",
+      statusLabel: "Tình trạng",
+      statusMatched: "Đã có chuyến khớp giá",
+      statusNoNewScan: "Chưa có đợt quét mới",
+      statusActive: "Đang giám sát chủ động",
+    },
   },
   en: {
     nav: {
@@ -1068,6 +1175,61 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       hoursAgoSuffix: "h ago",
       calendar90dCta: "90-day calendar",
       viewCheapestCta: "View cheapest fare →",
+    },
+    watchPage: {
+      title: "Watched Flight Routes",
+      subtitle:
+        "Periodic monitoring ledger. Farely checks each scan cycle against your target and notifies you only when real price changes occur.",
+      totalRoutesLabel: "Total routes:",
+      createWatchCta: "Create new watch",
+      consentPrefix: "I confirm I am ",
+      consentMiddle:
+        " years or older, agree to Farely processing price-watch information, and accept the ",
+      consentAnd: " and ",
+      privacyPolicyLink: "Privacy Policy",
+      termsOfServiceLink: "Terms of Service",
+      loadingText: "Loading watch ledger…",
+      emptyTitle: "No watched routes in your ledger yet",
+      emptyBody:
+        "When viewing a deal on Farely, click [Watch] to receive alerts when fares hit your target price.",
+      emptyCta: "Explore today's deals",
+      deleteConfirm: "Are you sure you want to stop watching this route?",
+      statusDegraded: "MONITORING DEGRADED",
+      badgeTargetMet: "TARGET MET",
+      badgeAboveTarget: "ABOVE TARGET",
+      badgeNoRecentData: "NO RECENT DATA",
+      lastCheckedPending: "Awaiting first scan",
+      lastCheckedJustNow: "Just now",
+      minutesAgoSuffix: "m ago",
+      hoursAgoSuffix: "h ago",
+      daysAgoSuffix: "d ago",
+      datePrefix: "Dates:",
+      dateToSeparator: "to",
+      anyDates: "Any travel dates",
+      maxStopsPrefix: "· Max",
+      maxStopsSuffix: "stops",
+      alertEmailPrefix: "· Alerts to",
+      resumeTitle: "Resume watching",
+      pauseTitle: "Pause",
+      resumeLabel: "Resume",
+      pauseLabel: "Pause",
+      viewMatchedTitle: "View best matching fare details",
+      viewMatchedLabel: "View match",
+      viewDealsTitle: "View available deals",
+      viewDealsLabel: "View deals",
+      deleteLabel: "Delete watch",
+      targetLabel: "Target",
+      anyPriceDrop: "Any good price drop",
+      lowestObservedLabel: "Lowest observed fare",
+      awaitingScan: "Awaiting scan",
+      cheaperThanTargetPrefix: "Below target by",
+      exactTarget: "At target (0₫)",
+      aboveTargetPrefix: "Above target by +",
+      lastCheckedLabel: "Last checked",
+      statusLabel: "Status",
+      statusMatched: "Matching fare found",
+      statusNoNewScan: "No recent scan",
+      statusActive: "Actively monitoring",
     },
   },
 };
