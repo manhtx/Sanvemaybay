@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Bell, Calendar, Clock, Luggage, Plane, Sparkles } from "lucide-react";
+import { AlertCircle, Bell, Calendar, Clock, Luggage, Plane, RefreshCw, Sparkles } from "lucide-react";
 import { getObservedFares } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
 import {
@@ -12,36 +12,79 @@ import {
 import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
 
-export function Tet2027Page() {
-  const [fares, setFares] = useState<Deal[]>([]);
-  const [loading, setLoading] = useState(true);
+export interface Tet2027PageProps {
+  initialFares?: Deal[];
+  initialLoading?: boolean;
+  initialLoadError?: boolean;
+}
+
+export interface LoadTet2027FaresParams {
+  setFares: (fares: Deal[]) => void;
+  setLoading: (loading: boolean) => void;
+  setLoadError: (hasError: boolean) => void;
+  isCancelled?: () => boolean;
+}
+
+export async function loadTet2027Fares({
+  setFares,
+  setLoading,
+  setLoadError,
+  isCancelled = () => false,
+}: LoadTet2027FaresParams): Promise<void> {
+  setLoading(true);
+  setLoadError(false);
+  void trackProductEvent({
+    eventType: "page_view",
+    metadata: { page: "/tet-2027" },
+  });
+
+  try {
+    const res = await getObservedFares({
+      departDateFrom: TET_2027_WINDOW.fullStart,
+      departDateTo: TET_2027_WINDOW.fullEnd,
+      sort: "price_asc",
+      pageSize: 100,
+    });
+    if (!isCancelled()) {
+      setFares(res?.fares ?? []);
+      setLoadError(false);
+    }
+  } catch {
+    if (!isCancelled()) {
+      setFares([]);
+      setLoadError(true);
+    }
+  } finally {
+    if (!isCancelled()) {
+      setLoading(false);
+    }
+  }
+}
+
+export function Tet2027Page({
+  initialFares = [],
+  initialLoading = true,
+  initialLoadError = false,
+}: Tet2027PageProps = {}) {
+  const [fares, setFares] = useState<Deal[]>(initialFares);
+  const [loading, setLoading] = useState(initialLoading);
+  const [loadError, setLoadError] = useState(initialLoadError);
+  const [reloadCount, setReloadCount] = useState(0);
   const [activeTab, setActiveTab] = useState<"outbound_home" | "return_work">("outbound_home");
   const [watchTarget, setWatchTarget] = useState<TetRouteDefinition | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
-      setLoading(true);
-      void trackProductEvent({
-        eventType: "page_view",
-        metadata: { page: "/tet-2027" },
-      });
-      const res = await getObservedFares({
-        departDateFrom: TET_2027_WINDOW.fullStart,
-        departDateTo: TET_2027_WINDOW.fullEnd,
-        sort: "price_asc",
-        pageSize: 100,
-      });
-      if (!cancelled) {
-        setFares(res?.fares ?? []);
-        setLoading(false);
-      }
-    }
-    void load();
+    void loadTet2027Fares({
+      setFares,
+      setLoading,
+      setLoadError,
+      isCancelled: () => cancelled,
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadCount]);
 
   const boards = useMemo(() => buildTet2027RouteBoards({ fares }), [fares]);
   const rows: TetRouteBoardRow[] =
@@ -99,6 +142,31 @@ export function Tet2027Page() {
               />
             ))}
           </div>
+        ) : loadError ? (
+          <section
+            data-testid="tet-2027-load-error"
+            className="rounded-2xl border border-rose-200 bg-rose-50/70 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h2 className="text-sm sm:text-base font-bold text-[var(--color-ink)]">
+                  Không thể tải dữ liệu vé Tết 2027 lúc này
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--color-body)]">
+                  Kết nối tới nguồn giá quan sát đang gặp gián đoạn. Vui lòng thử lại sau ít phút.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReloadCount((c) => c + 1)}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>Thử lại</span>
+            </button>
+          </section>
         ) : (
           <section
             data-testid="tet-2027-route-board"
