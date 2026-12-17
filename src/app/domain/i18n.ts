@@ -228,6 +228,26 @@ export interface LocaleDictionary {
     baggageTotalPrefix: string;
     baggageSourcePrefix: string;
     baggageUpdatedPrefix: string;
+    tripMatrixTitle: string;
+    tripMatrixSubtitlePrefix: string;
+    tripMatrixSubtitleAnd: string;
+    tripMatrixCombosSuffix: string;
+    tripMatrixCheapestPrefix: string;
+    tripMatrixDepartureCol: string;
+    tripMatrixDurationSuffix: string;
+    tripMatrixOutboundFromPrefix: string;
+    tripMatrixReturnPrefix: string;
+    tripMatrixDaysUnit: string;
+    tripMatrixAriaDepart: string;
+    tripMatrixAriaReturn: string;
+    tripMatrixAriaTotal: string;
+    tripMatrixAriaUpdated: string;
+    tripMatrixAriaNoPair: string;
+    tripMatrixNeedsVerificationTitle: string;
+    tripMatrixSelectedTitle: string;
+    tripMatrixOutboundLegLabel: string;
+    tripMatrixReturnLegLabel: string;
+    tripMatrixApplyDatesButton: string;
   };
   searchPage: {
     allDestinations: string;
@@ -294,6 +314,26 @@ export interface LocaleDictionary {
     baggageTotalPrefix: string;
     baggageSourcePrefix: string;
     baggageUpdatedPrefix: string;
+    tripMatrixTitle: string;
+    tripMatrixSubtitlePrefix: string;
+    tripMatrixSubtitleAnd: string;
+    tripMatrixCombosSuffix: string;
+    tripMatrixCheapestPrefix: string;
+    tripMatrixDepartureCol: string;
+    tripMatrixDurationSuffix: string;
+    tripMatrixOutboundFromPrefix: string;
+    tripMatrixReturnPrefix: string;
+    tripMatrixDaysUnit: string;
+    tripMatrixAriaDepart: string;
+    tripMatrixAriaReturn: string;
+    tripMatrixAriaTotal: string;
+    tripMatrixAriaUpdated: string;
+    tripMatrixAriaNoPair: string;
+    tripMatrixNeedsVerificationTitle: string;
+    tripMatrixSelectedTitle: string;
+    tripMatrixOutboundLegLabel: string;
+    tripMatrixReturnLegLabel: string;
+    tripMatrixApplyDatesButton: string;
   };
   explorePage: {
     heroBadge: string;
@@ -1608,6 +1648,26 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       baggageTotalPrefix: "Tổng gồm 20kg:",
       baggageSourcePrefix: "Nguồn:",
       baggageUpdatedPrefix: "Cập nhật:",
+      tripMatrixTitle: "Ma trận ngày đi × thời lượng (3–7 ngày)",
+      tripMatrixSubtitlePrefix: "Tổng giá khứ hồi quan sát cho cặp",
+      tripMatrixSubtitleAnd: "và chiều về",
+      tripMatrixCombosSuffix: "tổ hợp hợp lệ",
+      tripMatrixCheapestPrefix: "Rẻ nhất:",
+      tripMatrixDepartureCol: "Ngày đi",
+      tripMatrixDurationSuffix: "ngày",
+      tripMatrixOutboundFromPrefix: "Đi từ",
+      tripMatrixReturnPrefix: "Về",
+      tripMatrixDaysUnit: "ngày",
+      tripMatrixAriaDepart: "Khởi hành",
+      tripMatrixAriaReturn: "về",
+      tripMatrixAriaTotal: "tổng",
+      tripMatrixAriaUpdated: "cập nhật",
+      tripMatrixAriaNoPair: "chưa có cặp khứ hồi",
+      tripMatrixNeedsVerificationTitle: "Cần xác minh lại trước khi đặt",
+      tripMatrixSelectedTitle: "Chi tiết tổ hợp đã chọn",
+      tripMatrixOutboundLegLabel: "Chiều đi",
+      tripMatrixReturnLegLabel: "Chiều về",
+      tripMatrixApplyDatesButton: "Áp dụng ngày này",
     },
     searchPage: {
       allDestinations: "Tất cả điểm đến",
@@ -1678,6 +1738,26 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       baggageTotalPrefix: "Tổng gồm 20kg:",
       baggageSourcePrefix: "Nguồn:",
       baggageUpdatedPrefix: "Cập nhật:",
+      tripMatrixTitle: "Ma trận ngày đi × thời lượng (3–7 ngày)",
+      tripMatrixSubtitlePrefix: "Tổng giá khứ hồi quan sát cho cặp",
+      tripMatrixSubtitleAnd: "và chiều về",
+      tripMatrixCombosSuffix: "tổ hợp hợp lệ",
+      tripMatrixCheapestPrefix: "Rẻ nhất:",
+      tripMatrixDepartureCol: "Ngày đi",
+      tripMatrixDurationSuffix: "ngày",
+      tripMatrixOutboundFromPrefix: "Đi từ",
+      tripMatrixReturnPrefix: "Về",
+      tripMatrixDaysUnit: "ngày",
+      tripMatrixAriaDepart: "Khởi hành",
+      tripMatrixAriaReturn: "về",
+      tripMatrixAriaTotal: "tổng",
+      tripMatrixAriaUpdated: "cập nhật",
+      tripMatrixAriaNoPair: "chưa có cặp khứ hồi",
+      tripMatrixNeedsVerificationTitle: "Cần xác minh lại trước khi đặt",
+      tripMatrixSelectedTitle: "Chi tiết tổ hợp đã chọn",
+      tripMatrixOutboundLegLabel: "Chiều đi",
+      tripMatrixReturnLegLabel: "Chiều về",
+      tripMatrixApplyDatesButton: "Áp dụng ngày này",
     },
     explorePage: {
       heroBadge: "Khám phá theo ngân sách thực tế",
@@ -3163,6 +3243,26 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       baggageTotalPrefix: "Total w/ 20kg:",
       baggageSourcePrefix: "Source:",
       baggageUpdatedPrefix: "Updated:",
+      tripMatrixTitle: "Flexible date × duration matrix (3–7 days)",
+      tripMatrixSubtitlePrefix: "Observed round-trip totals for",
+      tripMatrixSubtitleAnd: "and return",
+      tripMatrixCombosSuffix: "valid combinations",
+      tripMatrixCheapestPrefix: "Cheapest:",
+      tripMatrixDepartureCol: "Outbound date",
+      tripMatrixDurationSuffix: "days",
+      tripMatrixOutboundFromPrefix: "Out from",
+      tripMatrixReturnPrefix: "Ret",
+      tripMatrixDaysUnit: "days",
+      tripMatrixAriaDepart: "Depart",
+      tripMatrixAriaReturn: "return",
+      tripMatrixAriaTotal: "total",
+      tripMatrixAriaUpdated: "updated",
+      tripMatrixAriaNoPair: "no round-trip pair",
+      tripMatrixNeedsVerificationTitle: "Needs verification before booking",
+      tripMatrixSelectedTitle: "Selected combination details",
+      tripMatrixOutboundLegLabel: "Outbound",
+      tripMatrixReturnLegLabel: "Return",
+      tripMatrixApplyDatesButton: "Apply these dates",
     },
     searchPage: {
       allDestinations: "All destinations",
@@ -3233,6 +3333,26 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       baggageTotalPrefix: "Total w/ 20kg:",
       baggageSourcePrefix: "Source:",
       baggageUpdatedPrefix: "Updated:",
+      tripMatrixTitle: "Flexible date × duration matrix (3–7 days)",
+      tripMatrixSubtitlePrefix: "Observed round-trip totals for",
+      tripMatrixSubtitleAnd: "and return",
+      tripMatrixCombosSuffix: "valid combinations",
+      tripMatrixCheapestPrefix: "Cheapest:",
+      tripMatrixDepartureCol: "Outbound date",
+      tripMatrixDurationSuffix: "days",
+      tripMatrixOutboundFromPrefix: "Out from",
+      tripMatrixReturnPrefix: "Ret",
+      tripMatrixDaysUnit: "days",
+      tripMatrixAriaDepart: "Depart",
+      tripMatrixAriaReturn: "return",
+      tripMatrixAriaTotal: "total",
+      tripMatrixAriaUpdated: "updated",
+      tripMatrixAriaNoPair: "no round-trip pair",
+      tripMatrixNeedsVerificationTitle: "Needs verification before booking",
+      tripMatrixSelectedTitle: "Selected combination details",
+      tripMatrixOutboundLegLabel: "Outbound",
+      tripMatrixReturnLegLabel: "Return",
+      tripMatrixApplyDatesButton: "Apply these dates",
     },
     explorePage: {
       heroBadge: "Explore by real budget",

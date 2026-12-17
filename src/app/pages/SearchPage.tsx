@@ -1,10 +1,12 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router";
-import { AlertTriangle, Bell, Clock, Filter, LoaderCircle, Luggage, Search, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Bell, Calendar, Clock, Filter, LoaderCircle, Luggage, Search, ShieldAlert } from "lucide-react";
 import { Deal } from "../data/deals";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { GLOBAL_HUBS } from "../domain/globalHubs";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
+import { type CalendarPriceTier } from "../domain/routeCalendar";
+import { buildTripMatrix, type TripMatrixCombination } from "../domain/tripMatrix";
 import {
   checkDirectFlightSearchAvailability,
   getDeals,
@@ -110,6 +112,7 @@ export function SearchPage({
   const [observedPool, setObservedPool] = useState<Deal[]>(() => initialObservedPool ?? []);
   const [include20kgBaggage, setInclude20kgBaggage] = useState<boolean>(initialInclude20kgBaggage);
   const [confirmedSelfTransferIds, setConfirmedSelfTransferIds] = useState<Record<string, boolean>>({});
+  const [selectedMatrixCombo, setSelectedMatrixCombo] = useState<TripMatrixCombination | null>(null);
   const [searchStatus, setSearchStatus] = useState<SearchStatus>("healthy");
   const [directSearchAvailable, setDirectSearchAvailable] = useState<boolean>(false);
   const [isScanning, setIsScanning] = useState(false);
@@ -225,25 +228,66 @@ export function SearchPage({
     [results, include20kgBaggage],
   );
 
-  const selfTransferItineraries = useMemo(() => {
-    if (maxStops === 0) return [];
+  const combinedObservedDeals = useMemo(() => {
     const seenIds = new Set<string>();
-    const combinedDeals: Deal[] = [];
+    const combined: Deal[] = [];
     for (const deal of [...results, ...observedPool]) {
       if (!seenIds.has(deal.id)) {
         seenIds.add(deal.id);
-        combinedDeals.push(deal);
+        combined.push(deal);
       }
     }
-    const normalizedDest = destination.trim().toUpperCase();
-    const destinationCode = /^[A-Z]{3}$/.test(normalizedDest) ? normalizedDest : undefined;
-    return buildSelfTransferItineraries(dealsToRouteOptions(combinedDeals), {
+    return combined;
+  }, [results, observedPool]);
+
+  const normalizedDestinationCode = useMemo(() => {
+    const normalized = destination.trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(normalized) ? normalized : "";
+  }, [destination]);
+
+  const selfTransferItineraries = useMemo(() => {
+    if (maxStops === 0) return [];
+    return buildSelfTransferItineraries(dealsToRouteOptions(combinedObservedDeals), {
       origin: fromCity,
-      destination: destinationCode,
+      destination: normalizedDestinationCode || undefined,
       maxBudget: budget,
       minimumBufferMinutes: 120,
     });
-  }, [results, observedPool, fromCity, destination, budget, maxStops]);
+  }, [combinedObservedDeals, fromCity, normalizedDestinationCode, budget, maxStops]);
+
+  const tripMatrix = useMemo(
+    () =>
+      buildTripMatrix({
+        origin: fromCity,
+        destination: normalizedDestinationCode,
+        outboundFares: combinedObservedDeals,
+        returnFares: combinedObservedDeals,
+        directOnly: maxStops === 0,
+        startDate: departureFrom || undefined,
+      }),
+    [fromCity, normalizedDestinationCode, combinedObservedDeals, maxStops, departureFrom],
+  );
+
+  const activeMatrixCombo = useMemo(() => {
+    if (!selectedMatrixCombo) return null;
+    return tripMatrix.combinations.find((c) => c.id === selectedMatrixCombo.id) ?? null;
+  }, [selectedMatrixCombo, tripMatrix.combinations]);
+
+  const matrixTierClasses = (tier: CalendarPriceTier, selected: boolean): string => {
+    const ring = selected ? "ring-2 ring-[var(--color-primary)] ring-offset-1" : "";
+    switch (tier) {
+      case "cheapest":
+        return `bg-emerald-700 text-white border-emerald-800 hover:bg-emerald-800 ${ring}`;
+      case "low":
+        return `bg-emerald-50 text-emerald-950 border-emerald-300 hover:border-emerald-500 ${ring}`;
+      case "typical":
+        return `bg-sky-50 text-sky-950 border-sky-200 hover:border-sky-400 ${ring}`;
+      case "high":
+        return `bg-amber-50 text-amber-950 border-amber-300 hover:border-amber-500 ${ring}`;
+      default:
+        return "bg-stone-50 text-stone-400 border-stone-200/70";
+    }
+  };
 
   const riskBadgeStyle = (risk: SelfTransferRiskLevel): { label: string; className: string } => {
     switch (risk) {
@@ -633,6 +677,203 @@ export function SearchPage({
             })}
           </div>
         )}
+
+        {/* Flexible Outbound-Date × 3–7 Day Trip-Duration Matrix */}
+        {tripMatrix.rows.length > 0 && (() => {
+          const cheapestCombo = tripMatrix.cheapestCombination;
+          const cheapestDisplay = cheapestCombo
+            ? formatCurrencyDisplay(cheapestCombo.totalPrice, preferredCurrency)
+            : null;
+          const activeComboDisplay = activeMatrixCombo
+            ? formatCurrencyDisplay(activeMatrixCombo.totalPrice, preferredCurrency)
+            : null;
+
+          return (
+            <section
+              data-testid="search-trip-matrix"
+              className="rounded-[var(--radius-md)] border border-[var(--color-hairline)] bg-white p-4 sm:p-5 shadow-xs space-y-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)] uppercase tracking-wider">
+                    <Calendar className="w-4 h-4 text-[var(--color-primary)]" />
+                    <h2>{sp.tripMatrixTitle}</h2>
+                  </div>
+                  <p className="text-xs text-[var(--color-muted)] mt-1">
+                    {sp.tripMatrixSubtitlePrefix} {tripMatrix.origin} → {tripMatrix.destination} {sp.tripMatrixSubtitleAnd} {tripMatrix.destination} → {tripMatrix.origin}.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {cheapestCombo && cheapestDisplay && (
+                    <div
+                      data-testid="search-trip-matrix-cheapest"
+                      className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-950"
+                    >
+                      <span className="font-semibold">{sp.tripMatrixCheapestPrefix} </span>
+                      <span className="font-bold tabular-nums">{cheapestDisplay.vndFormatted}</span>
+                      {cheapestDisplay.referenceText && (
+                        <span className="ml-1 text-[11px] text-emerald-800 tabular-nums">
+                          ({cheapestDisplay.referenceText})
+                        </span>
+                      )}
+                      <span className="ml-1.5 text-[11px] text-emerald-800 tabular-nums">
+                        · {cheapestCombo.outboundDate} → {cheapestCombo.returnDate} ({cheapestCombo.durationDays} {sp.tripMatrixDaysUnit})
+                      </span>
+                    </div>
+                  )}
+                  <span className="text-xs font-semibold text-[var(--color-muted)] bg-[var(--color-surface-soft)] border border-[var(--color-hairline)] px-2.5 py-1 rounded-full">
+                    {tripMatrix.observedCombinationCount} {sp.tripMatrixCombosSuffix}
+                  </span>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-separate border-spacing-1.5 text-left">
+                  <thead>
+                    <tr className="text-[11px] font-semibold text-[var(--color-muted)]">
+                      <th className="py-1.5 px-2 min-w-[130px]">{sp.tripMatrixDepartureCol}</th>
+                      {tripMatrix.durations.map((dur) => (
+                        <th key={dur} className="py-1.5 px-2 text-center min-w-[125px]">
+                          {dur} {sp.tripMatrixDurationSuffix}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tripMatrix.rows.map((row) => {
+                      const rowOutboundDisplay = formatCurrencyDisplay(row.bestOutboundPrice, preferredCurrency);
+                      return (
+                        <tr key={row.outboundDate}>
+                          <td className="align-middle px-2 py-1">
+                            <div className="text-xs font-bold text-[var(--color-ink)] tabular-nums">
+                              {row.outboundDate}
+                            </div>
+                            <div className="text-[10px] text-[var(--color-muted)] tabular-nums">
+                              {sp.tripMatrixOutboundFromPrefix} {rowOutboundDisplay.vndFormatted}
+                              {rowOutboundDisplay.referenceText ? ` (${rowOutboundDisplay.referenceText})` : ""} · {row.outboundFreshnessLabel}
+                            </div>
+                          </td>
+                          {tripMatrix.durations.map((dur) => {
+                            const cell = row.cells[dur];
+                            const combo = cell?.combination ?? null;
+                            const isSelected = activeMatrixCombo?.id === combo?.id;
+                            const comboDisplay = combo
+                              ? formatCurrencyDisplay(combo.totalPrice, preferredCurrency)
+                              : null;
+
+                            return (
+                              <td key={dur} className="p-0">
+                                <button
+                                  type="button"
+                                  disabled={!combo}
+                                  data-testid={combo ? `search-matrix-cell-${row.outboundDate}-${dur}` : undefined}
+                                  onClick={() => combo && setSelectedMatrixCombo(combo)}
+                                  aria-label={
+                                    combo && comboDisplay
+                                      ? `${sp.tripMatrixAriaDepart} ${combo.outboundDate}, ${sp.tripMatrixAriaReturn} ${combo.returnDate} (${combo.durationDays} ${sp.tripMatrixDaysUnit}), ${sp.tripMatrixAriaTotal} ${comboDisplay.vndFormatted}${comboDisplay.referenceText ? ` (${comboDisplay.referenceText})` : ""}, ${sp.tripMatrixAriaUpdated} ${combo.freshnessLabel}`
+                                      : `${sp.tripMatrixAriaDepart} ${row.outboundDate}, ${dur} ${sp.tripMatrixDaysUnit}, ${sp.tripMatrixAriaNoPair}`
+                                  }
+                                  className={`w-full min-h-[68px] rounded-lg border p-2 flex flex-col justify-between text-left transition-all ${matrixTierClasses(
+                                    cell?.tier ?? "empty",
+                                    Boolean(combo && isSelected),
+                                  )} ${combo ? "cursor-pointer" : "cursor-default"}`}
+                                >
+                                  {combo && comboDisplay ? (
+                                    <>
+                                      <div className="flex items-center justify-between w-full gap-1">
+                                        <span className="text-[10px] font-semibold opacity-85 truncate">
+                                          {sp.tripMatrixReturnPrefix} {combo.returnDate.slice(5)}
+                                        </span>
+                                        {combo.needsVerification && (
+                                          <span
+                                            className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
+                                            title={sp.tripMatrixNeedsVerificationTitle}
+                                          />
+                                        )}
+                                      </div>
+                                      <div className="min-w-0 space-y-0.5">
+                                        <div className="text-xs font-extrabold leading-tight tabular-nums truncate">
+                                          {comboDisplay.vndFormatted}
+                                        </div>
+                                        {comboDisplay.referenceText && (
+                                          <div className="text-[10px] opacity-85 leading-tight tabular-nums truncate">
+                                            {comboDisplay.referenceText}
+                                          </div>
+                                        )}
+                                        <div className="text-[9px] opacity-75 leading-tight truncate">
+                                          {combo.freshnessLabel}
+                                        </div>
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <div className="text-[10px] leading-tight m-auto">—</div>
+                                  )}
+                                </button>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {activeMatrixCombo && activeComboDisplay && (
+                <div
+                  data-testid="search-matrix-selected-detail"
+                  className="rounded-xl border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-3.5 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="space-y-1 text-xs">
+                    <div className="font-bold text-[var(--color-ink)]">
+                      {sp.tripMatrixSelectedTitle}: {activeMatrixCombo.outboundDate} → {activeMatrixCombo.returnDate} ({activeMatrixCombo.durationDays} {sp.tripMatrixDaysUnit})
+                    </div>
+                    <div className="text-[var(--color-muted)] flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
+                      <span>
+                        {sp.tripMatrixOutboundLegLabel}: {activeMatrixCombo.outboundDeal.airline} ({activeMatrixCombo.outboundDeal.flightNumber}) · {formatCurrencyDisplay(activeMatrixCombo.outboundDeal.price, preferredCurrency).vndFormatted}
+                      </span>
+                      <span>
+                        {sp.tripMatrixReturnLegLabel}: {activeMatrixCombo.returnDeal.airline} ({activeMatrixCombo.returnDeal.flightNumber}) · {formatCurrencyDisplay(activeMatrixCombo.returnDeal.price, preferredCurrency).vndFormatted}
+                      </span>
+                      <span className="font-semibold text-[var(--color-ink)]">
+                        {activeComboDisplay.vndFormatted}
+                        {activeComboDisplay.referenceText ? ` (${activeComboDisplay.referenceText})` : ""}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDepartureFrom(activeMatrixCombo.outboundDate);
+                        setDepartureTo(activeMatrixCombo.returnDate);
+                        saveUserPreferences({
+                          departureFrom: activeMatrixCombo.outboundDate,
+                          departureTo: activeMatrixCombo.returnDate,
+                        });
+                      }}
+                      className="rounded-lg border border-[var(--color-hairline)] bg-white hover:bg-[var(--color-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-ink)] transition-colors"
+                    >
+                      {sp.tripMatrixApplyDatesButton}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedWatchDeal(activeMatrixCombo.outboundDeal);
+                        setWatchOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+                    >
+                      <Bell className="w-3.5 h-3.5" />
+                      <span>{sp.createAlert}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
         {/* Self-Transfer Route Combinations (>= 120-minute buffer with explicit risk disclosures) */}
         {selfTransferItineraries.length > 0 && (
