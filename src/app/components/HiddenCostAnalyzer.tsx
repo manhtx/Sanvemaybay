@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle, HelpCircle, Info, Luggage, Scale } from "lucide-react";
 import { Deal, formatVND } from "../data/deals";
 import {
@@ -7,16 +7,40 @@ import {
   evaluateTrueCost,
   getCarrier20kgBaggageTariff,
 } from "../domain/costEpistemic";
+import {
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
 
 interface HiddenCostAnalyzerProps {
   deal: Deal;
   vietnamAirlinesComparableFare?: number | null;
+  locale?: Locale;
 }
 
 export function HiddenCostAnalyzer({
   deal,
   vietnamAirlinesComparableFare = null,
+  locale: controlledLocale,
 }: HiddenCostAnalyzerProps) {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const copy = getDictionary(activeLocale).hiddenCostAnalyzer;
   const [userCosts, setUserCosts] = useState({ baggage: 0, seat: 0, payment: 0 });
   const [include20kgBaggage, setInclude20kgBaggage] = useState(true);
   const [customVnFare, setCustomVnFare] = useState<number>(
@@ -85,12 +109,46 @@ export function HiddenCostAnalyzer({
   const userFields = useMemo(
     () =>
       [
-        ["baggage", "Hành lý phát sinh thêm"],
-        ["seat", "Chọn chỗ"],
-        ["payment", "Phí thanh toán"],
+        ["baggage", copy.userFields.baggage],
+        ["seat", copy.userFields.seat],
+        ["payment", copy.userFields.payment],
       ] as const,
-    [],
+    [copy.userFields.baggage, copy.userFields.payment, copy.userFields.seat],
   );
+
+  const unknownComponents = useMemo(() => {
+    const base = trueCost.components.filter(
+      (c) => c.state === "UNKNOWN" || c.state === "OPTIONAL",
+    );
+    const hasTaxesComponent = trueCost.components.some((c) => c.category === "taxes_fees");
+    if (!hasTaxesComponent) {
+      const unknownTaxFee = trueCost.itemizedFees.find(
+        (fee) =>
+          fee.id === "taxes_and_fees" &&
+          (fee.status === "UNKNOWN" || fee.status === "OPTIONAL"),
+      );
+      if (unknownTaxFee) {
+        return [
+          {
+            category: "taxes_fees" as const,
+            label: unknownTaxFee.name,
+            amount: unknownTaxFee.amount,
+            state: unknownTaxFee.status,
+            note: unknownTaxFee.explanation,
+          },
+          ...base,
+        ];
+      }
+    }
+    return base;
+  }, [trueCost.components, trueCost.itemizedFees]);
+
+  const resolvedTotalLabel =
+    activeLocale === "en"
+      ? trueCost.totalLabel === "Tổng ước tính"
+        ? copy.totalEstimatedLabel
+        : copy.totalCostLabel
+      : trueCost.totalLabel;
 
   return (
     <div
@@ -103,12 +161,8 @@ export function HiddenCostAnalyzer({
             <Scale className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-stone-900 font-bold text-sm">
-              Tổng Chi Phí Thật (True Cost & Hành Lý 20kg)
-            </h3>
-            <p className="text-stone-500 text-xs">
-              Cộng kiện ký gửi 20kg theo bảng phí hãng để so sánh công bằng với Vietnam Airlines
-            </p>
+            <h3 className="text-stone-900 font-bold text-sm">{copy.title}</h3>
+            <p className="text-stone-500 text-xs">{copy.subtitle}</p>
           </div>
         </div>
 
@@ -120,7 +174,9 @@ export function HiddenCostAnalyzer({
             className="rounded accent-[#0068b8]"
           />
           <Luggage className="w-3.5 h-3.5 text-[#0068b8]" />
-          <span>Cộng 20kg ký gửi ({tripLegs === 2 ? "khứ hồi 2 chặng" : "1 chặng"})</span>
+          <span>
+            {copy.toggle20kgPrefix} ({tripLegs === 2 ? copy.legsRoundTrip : copy.legsOneWay})
+          </span>
         </label>
       </div>
 
@@ -132,16 +188,17 @@ export function HiddenCostAnalyzer({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-[#0068b8]">
-              So sánh công bằng kèm 20kg hành lý ký gửi
+              {copy.fairComparisonTitle}
             </div>
             <div className="text-xs text-stone-600 mt-0.5">
               {fairComparison.candidateCarrierName} ({fairComparison.candidateCarrierCode}) ·{" "}
-              {isInternational ? "Chặng quốc tế" : "Chặng nội địa"}
+              {isInternational ? copy.internationalRoute : copy.domesticRoute}
             </div>
           </div>
           <div className="text-right">
             <span className="text-[11px] text-stone-500 block">
-              Tổng vé + 20kg ({tripLegs === 2 && include20kgBaggage ? "2 chiều" : "1 chiều"})
+              {copy.totalWith20kgPrefix} (
+              {tripLegs === 2 && include20kgBaggage ? copy.directionRoundTrip : copy.directionOneWay})
             </span>
             <span
               data-testid="true-cost-20kg-total"
@@ -162,18 +219,21 @@ export function HiddenCostAnalyzer({
               {fairComparison.candidateCarrierName}
             </div>
             <div className="flex justify-between text-stone-600">
-              <span>Giá vé quan sát:</span>
+              <span>{copy.observedFareLabel}</span>
               <span className="font-semibold text-stone-900 tabular-nums">
                 {formatVND(deal.advertisedTotal)}
               </span>
             </div>
             <div className="flex justify-between text-stone-600">
-              <span>Kiện 20kg ({include20kgBaggage ? `${tripLegs} chặng` : "tắt"}):</span>
+              <span>
+                {copy.bag20kgPrefix} (
+                {include20kgBaggage ? `${tripLegs} ${copy.legsUnit}` : copy.offLabel}):
+              </span>
               <span className="font-semibold text-amber-800 tabular-nums">
                 {!include20kgBaggage
                   ? "0₫"
                   : fairComparison.candidateBaggage20kgVnd === 0
-                    ? "Đã gồm (23kg)"
+                    ? copy.included23kg
                     : `+${formatVND(fairComparison.candidateBaggage20kgVnd)}`}
               </span>
             </div>
@@ -181,23 +241,21 @@ export function HiddenCostAnalyzer({
 
           <div className="rounded-lg bg-white border border-stone-200 p-3 space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-stone-900">
-                Vietnam Airlines (VN · gồm 23kg)
-              </span>
+              <span className="font-semibold text-stone-900">{copy.vnCarrierLabel}</span>
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
-                0₫ phí 20kg
+                {copy.vnZero20kgBadge}
               </span>
             </div>
             <label className="flex items-center justify-between gap-2 text-stone-600">
-              <span>Giá VN đối chiếu:</span>
+              <span>{copy.vnReferenceFareLabel}</span>
               <input
-                aria-label="Giá Vietnam Airlines đối chiếu"
+                aria-label={copy.vnReferenceFareAria}
                 type="number"
                 min={0}
                 step={100000}
                 value={effectiveVnFare ?? ""}
                 onChange={(e) => setCustomVnFare(Math.max(0, Number(e.target.value) || 0))}
-                placeholder="Nhập giá VN (₫)"
+                placeholder={copy.vnReferenceFarePlaceholder}
                 className="w-32 rounded border border-stone-300 bg-white px-2 py-1 text-right text-xs text-stone-900 tabular-nums focus:border-[#0068b8] focus:outline-none"
               />
             </label>
@@ -213,10 +271,10 @@ export function HiddenCostAnalyzer({
                 }`}
               >
                 {fairComparison.deltaVsVietnamAirlinesVnd < 0
-                  ? `Sau khi cộng 20kg, ${fairComparison.candidateCarrierCode} vẫn rẻ hơn VN ${formatVND(Math.abs(fairComparison.deltaVsVietnamAirlinesVnd))}`
+                  ? `${copy.verdictCheaperPrefix} ${fairComparison.candidateCarrierCode} ${copy.verdictCheaperMiddle} ${formatVND(Math.abs(fairComparison.deltaVsVietnamAirlinesVnd))}`
                   : fairComparison.deltaVsVietnamAirlinesVnd > 0
-                    ? `Sau khi cộng 20kg, Vietnam Airlines rẻ hơn ${formatVND(fairComparison.deltaVsVietnamAirlinesVnd)}!`
-                    : "Tổng chi phí kèm 20kg ngang bằng Vietnam Airlines"}
+                    ? `${copy.verdictVnCheaperPrefix} ${formatVND(fairComparison.deltaVsVietnamAirlinesVnd)}!`
+                    : copy.verdictEqual}
               </div>
             )}
           </div>
@@ -226,14 +284,15 @@ export function HiddenCostAnalyzer({
         <div className="text-[11px] text-stone-600 pt-1 border-t border-sky-200/80 space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              <strong>Nguồn biểu phí:</strong> {fairComparison.tariffSourceName}
+              <strong>{copy.tariffSourceLabel}</strong> {fairComparison.tariffSourceName}
             </span>
             <span className="text-stone-500">
-              Cập nhật bảng phí: <strong>{fairComparison.tariffUpdatedAt}</strong>
+              {copy.tariffUpdatedLabel} <strong>{fairComparison.tariffUpdatedAt}</strong>
             </span>
           </div>
           <div className="text-stone-500">
-            Tham chiếu 20kg/chặng (cập nhật {CARRIER_20KG_BAGGAGE_TARIFFS.VJ.updatedAt}): Vietjet{" "}
+            {copy.referencePerLegPrefix} ({copy.referencePerLegUpdatedPrefix}{" "}
+            {CARRIER_20KG_BAGGAGE_TARIFFS.VJ.updatedAt}): Vietjet{" "}
             {formatVND(
               isInternational
                 ? CARRIER_20KG_BAGGAGE_TARIFFS.VJ.international20kgVnd
@@ -251,7 +310,7 @@ export function HiddenCostAnalyzer({
                 ? CARRIER_20KG_BAGGAGE_TARIFFS.TR.international20kgVnd
                 : CARRIER_20KG_BAGGAGE_TARIFFS.TR.domestic20kgVnd,
             )}{" "}
-            · Vietnam Airlines 0₫ (Phổ thông Tiêu chuẩn 23kg).
+            · {copy.vnReferenceZeroNote}
           </div>
         </div>
       </div>
@@ -260,15 +319,17 @@ export function HiddenCostAnalyzer({
         {/* 1. GIÁ ĐÃ BIẾT */}
         <div className="space-y-2">
           <div className="text-stone-600 text-xs font-bold uppercase tracking-wider flex items-center justify-between">
-            <span>1. Chi phí đã biết</span>
+            <span>{copy.knownSectionTitle}</span>
             <span className="text-[10px] text-emerald-700 font-semibold">
-              Giá quan sát từ nguồn quét
+              {copy.knownSectionBadge}
             </span>
           </div>
           <div className="flex items-center justify-between p-3 bg-stone-50 border border-stone-200 rounded-lg">
             <div className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-emerald-600" />
-              <span className="text-stone-900 text-sm font-medium">Giá vé cơ bản quan sát</span>
+              <span className="text-stone-900 text-sm font-medium">
+                {copy.observedBaseFareLabel}
+              </span>
             </div>
             <span className="text-emerald-700 text-sm font-bold tabular-nums">
               {formatVND(deal.advertisedTotal)}
@@ -285,14 +346,16 @@ export function HiddenCostAnalyzer({
                 <div className="flex items-center gap-2">
                   <CheckCircle className="w-4 h-4 text-emerald-600" />
                   <div>
-                    <span className="text-stone-800 text-sm">{cost.label}</span>
+                    <span className="text-stone-800 text-sm">
+                      {activeLocale === "en" ? copy.feeCategories[cost.category] : cost.label}
+                    </span>
                     {cost.note && (
                       <span className="text-emerald-700 text-xs ml-2">({cost.note})</span>
                     )}
                   </div>
                 </div>
                 <span className="text-sm text-emerald-700 font-semibold tabular-nums">
-                  {cost.amount === 0 ? "Bao gồm" : `+${formatVND(cost.amount ?? 0)}`}
+                  {cost.amount === 0 ? copy.includedLabel : `+${formatVND(cost.amount ?? 0)}`}
                 </span>
               </div>
             ))}
@@ -301,9 +364,9 @@ export function HiddenCostAnalyzer({
         {/* 2. CÓ THỂ PHÁT SINH */}
         <div className="pt-3 border-t border-stone-100 space-y-2">
           <div className="text-stone-600 text-xs font-bold uppercase tracking-wider flex items-center justify-between">
-            <span>2. Có thể phát sinh</span>
+            <span>{copy.estimatedSectionTitle}</span>
             <span className="text-[10px] text-amber-700 font-semibold">
-              Dự kiến theo hãng và hạng vé
+              {copy.estimatedSectionBadge}
             </span>
           </div>
 
@@ -315,7 +378,9 @@ export function HiddenCostAnalyzer({
                 className="flex items-center justify-between p-3 bg-amber-50/60 border border-amber-200 rounded-lg"
               >
                 <div>
-                  <span className="text-stone-900 text-sm font-medium">{cost.label}</span>
+                  <span className="text-stone-900 text-sm font-medium">
+                    {activeLocale === "en" ? copy.feeCategories[cost.category] : cost.label}
+                  </span>
                   {cost.note && <p className="text-[11px] text-stone-600">{cost.note}</p>}
                 </div>
                 <span className="text-sm text-amber-800 font-semibold tabular-nums">
@@ -326,7 +391,7 @@ export function HiddenCostAnalyzer({
 
           <div className="pt-2 space-y-2">
             <span className="text-[11px] text-stone-600 block font-medium">
-              Tự ước tính thêm theo nhu cầu:
+              {copy.userEstimatePrompt}
             </span>
             {userFields.map(([key, label]) => (
               <label
@@ -357,22 +422,22 @@ export function HiddenCostAnalyzer({
         {/* 3. CHƯA XÁC ĐỊNH */}
         <div className="pt-3 border-t border-stone-100 space-y-2">
           <div className="text-stone-600 text-xs font-bold uppercase tracking-wider flex items-center justify-between">
-            <span>3. Chưa xác định</span>
-            <span className="text-[10px] text-stone-500">Cần đối chiếu tại bước thanh toán</span>
+            <span>{copy.unknownSectionTitle}</span>
+            <span className="text-[10px] text-stone-500">{copy.unknownSectionBadge}</span>
           </div>
 
           <div className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs text-stone-600 leading-relaxed space-y-1.5">
-            {trueCost.components
-              .filter((c) => c.state === "UNKNOWN" || c.state === "OPTIONAL")
-              .map((c, idx) => (
-                <div key={idx} className="flex items-start gap-2">
-                  <HelpCircle className="w-3.5 h-3.5 mt-0.5 text-stone-400 shrink-0" />
-                  <div>
-                    <span className="text-stone-800 font-medium">{c.label}: </span>
-                    <span className="text-stone-600">{c.note}</span>
-                  </div>
+            {unknownComponents.map((c, idx) => (
+              <div key={idx} className="flex items-start gap-2">
+                <HelpCircle className="w-3.5 h-3.5 mt-0.5 text-stone-400 shrink-0" />
+                <div>
+                  <span className="text-stone-800 font-medium">
+                    {activeLocale === "en" ? copy.feeCategories[c.category] : c.label}:{" "}
+                  </span>
+                  <span className="text-stone-600">{c.note}</span>
                 </div>
-              ))}
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -381,17 +446,15 @@ export function HiddenCostAnalyzer({
       <div className="border-t border-stone-200 pt-4">
         <div className="flex items-center justify-between">
           <div>
-            <span className="text-stone-900 font-semibold text-sm">{trueCost.totalLabel}</span>
-            <p className="text-[11px] text-stone-500">
-              Chưa bao gồm các phụ phí thanh toán chưa xác định
-            </p>
+            <span className="text-stone-900 font-semibold text-sm">{resolvedTotalLabel}</span>
+            <p className="text-[11px] text-stone-500">{copy.totalSubnote}</p>
           </div>
           <div className="text-right">
             <div className="text-stone-900 text-xl font-bold tabular-nums">
               {formatVND(grandEstimatedTotal)}
             </div>
             <div className="text-stone-500 text-xs">
-              Giá quan sát gốc: {formatVND(deal.advertisedTotal)}
+              {copy.originalObservedPrefix} {formatVND(deal.advertisedTotal)}
             </div>
           </div>
         </div>
@@ -400,11 +463,7 @@ export function HiddenCostAnalyzer({
       {/* Epistemic disclaimer */}
       <div className="flex items-start gap-3 p-3 rounded-lg bg-sky-50 border border-sky-200">
         <Info className="w-4 h-4 text-[#0068b8] mt-0.5 shrink-0" />
-        <p className="text-stone-700 text-xs leading-relaxed">
-          Hành lý, chỗ ngồi và phí thanh toán có thể chưa được nhà cung cấp trả về. Farely không tự
-          động coi các chi phí chưa rõ là 0₫. Luôn đối chiếu kỹ hạng vé (ví dụ Economy Lite vs
-          Classic) và phụ phí thanh toán trước khi hoàn tất đặt vé.
-        </p>
+        <p className="text-stone-700 text-xs leading-relaxed">{copy.epistemicDisclaimer}</p>
       </div>
     </div>
   );

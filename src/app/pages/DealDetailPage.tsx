@@ -808,7 +808,11 @@ export function DealDetailPage({
 
             {/* True Cost Analyzer (Hidden fees & Baggage breakdown) */}
             <div className="py-6 border-b border-[#ebebeb]">
-              <HiddenCostAnalyzer deal={deal} vietnamAirlinesComparableFare={vnComparableFare} />
+              <HiddenCostAnalyzer
+                deal={deal}
+                vietnamAirlinesComparableFare={vnComparableFare}
+                locale={activeLocale}
+              />
 
               {userPromotionEvaluation && (
                 <div

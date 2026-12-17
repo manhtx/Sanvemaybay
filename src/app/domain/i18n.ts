@@ -768,6 +768,88 @@ export interface LocaleDictionary {
     mobileCtaAffiliate: string;
     mobileCtaDefault: string;
   };
+  hiddenCostAnalyzer: {
+    title: string;
+    subtitle: string;
+    toggle20kgPrefix: string;
+    legsRoundTrip: string;
+    legsOneWay: string;
+    fairComparisonTitle: string;
+    internationalRoute: string;
+    domesticRoute: string;
+    totalWith20kgPrefix: string;
+    directionRoundTrip: string;
+    directionOneWay: string;
+    observedFareLabel: string;
+    bag20kgPrefix: string;
+    legsUnit: string;
+    offLabel: string;
+    included23kg: string;
+    vnCarrierLabel: string;
+    vnZero20kgBadge: string;
+    vnReferenceFareLabel: string;
+    vnReferenceFareAria: string;
+    vnReferenceFarePlaceholder: string;
+    verdictCheaperPrefix: string;
+    verdictCheaperMiddle: string;
+    verdictVnCheaperPrefix: string;
+    verdictEqual: string;
+    tariffSourceLabel: string;
+    tariffUpdatedLabel: string;
+    referencePerLegPrefix: string;
+    referencePerLegUpdatedPrefix: string;
+    vnReferenceZeroNote: string;
+    knownSectionTitle: string;
+    knownSectionBadge: string;
+    observedBaseFareLabel: string;
+    includedLabel: string;
+    estimatedSectionTitle: string;
+    estimatedSectionBadge: string;
+    userEstimatePrompt: string;
+    userFields: {
+      baggage: string;
+      seat: string;
+      payment: string;
+    };
+    unknownSectionTitle: string;
+    unknownSectionBadge: string;
+    feeCategories: {
+      fare: string;
+      taxes_fees: string;
+      checked_baggage: string;
+      carry_on: string;
+      seat_selection: string;
+      payment_fee: string;
+    };
+    totalEstimatedLabel: string;
+    totalCostLabel: string;
+    totalSubnote: string;
+    originalObservedPrefix: string;
+    epistemicDisclaimer: string;
+  };
+  aiInsightPanel: {
+    title: string;
+    subtitle: string;
+    reasonTitle: string;
+    riskLevelLabel: string;
+    riskLabels: {
+      low: string;
+      medium: string;
+      high: string;
+    };
+    recommendationTitle: string;
+    recommendations: {
+      buy_now: string;
+      wait: string;
+      book_alternative: string;
+    };
+    savingScoreLabel: string;
+    scoreMinLabel: string;
+    scoreMaxLabel: string;
+    expiresPrefix: string;
+    seatsLeftPrefix: string;
+    seatsLeftSuffix: string;
+  };
   tripAdvisor: {
     title: string;
     subtitle: string;
@@ -1756,6 +1838,90 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       mobileWatchAria: "Theo dõi biến động giá",
       mobileCtaAffiliate: "Kiểm tra giá chuyến này",
       mobileCtaDefault: "Kiểm tra giá",
+    },
+    hiddenCostAnalyzer: {
+      title: "Tổng Chi Phí Thật (True Cost & Hành Lý 20kg)",
+      subtitle:
+        "Cộng kiện ký gửi 20kg theo bảng phí hãng để so sánh công bằng với Vietnam Airlines",
+      toggle20kgPrefix: "Cộng 20kg ký gửi",
+      legsRoundTrip: "khứ hồi 2 chặng",
+      legsOneWay: "1 chặng",
+      fairComparisonTitle: "So sánh công bằng kèm 20kg hành lý ký gửi",
+      internationalRoute: "Chặng quốc tế",
+      domesticRoute: "Chặng nội địa",
+      totalWith20kgPrefix: "Tổng vé + 20kg",
+      directionRoundTrip: "2 chiều",
+      directionOneWay: "1 chiều",
+      observedFareLabel: "Giá vé quan sát:",
+      bag20kgPrefix: "Kiện 20kg",
+      legsUnit: "chặng",
+      offLabel: "tắt",
+      included23kg: "Đã gồm (23kg)",
+      vnCarrierLabel: "Vietnam Airlines (VN · gồm 23kg)",
+      vnZero20kgBadge: "0₫ phí 20kg",
+      vnReferenceFareLabel: "Giá VN đối chiếu:",
+      vnReferenceFareAria: "Giá Vietnam Airlines đối chiếu",
+      vnReferenceFarePlaceholder: "Nhập giá VN (₫)",
+      verdictCheaperPrefix: "Sau khi cộng 20kg,",
+      verdictCheaperMiddle: "vẫn rẻ hơn VN",
+      verdictVnCheaperPrefix: "Sau khi cộng 20kg, Vietnam Airlines rẻ hơn",
+      verdictEqual: "Tổng chi phí kèm 20kg ngang bằng Vietnam Airlines",
+      tariffSourceLabel: "Nguồn biểu phí:",
+      tariffUpdatedLabel: "Cập nhật bảng phí:",
+      referencePerLegPrefix: "Tham chiếu 20kg/chặng",
+      referencePerLegUpdatedPrefix: "cập nhật",
+      vnReferenceZeroNote: "Vietnam Airlines 0₫ (Phổ thông Tiêu chuẩn 23kg).",
+      knownSectionTitle: "1. Chi phí đã biết",
+      knownSectionBadge: "Giá quan sát từ nguồn quét",
+      observedBaseFareLabel: "Giá vé cơ bản quan sát",
+      includedLabel: "Bao gồm",
+      estimatedSectionTitle: "2. Có thể phát sinh",
+      estimatedSectionBadge: "Dự kiến theo hãng và hạng vé",
+      userEstimatePrompt: "Tự ước tính thêm theo nhu cầu:",
+      userFields: {
+        baggage: "Hành lý phát sinh thêm",
+        seat: "Chọn chỗ",
+        payment: "Phí thanh toán",
+      },
+      unknownSectionTitle: "3. Chưa xác định",
+      unknownSectionBadge: "Cần đối chiếu tại bước thanh toán",
+      feeCategories: {
+        fare: "Giá vé cơ bản",
+        taxes_fees: "Thuế & phụ phí sân bay",
+        checked_baggage: "Hành lý ký gửi",
+        carry_on: "Hành lý xách tay",
+        seat_selection: "Chọn chỗ ngồi",
+        payment_fee: "Phí thanh toán",
+      },
+      totalEstimatedLabel: "Tổng ước tính",
+      totalCostLabel: "Tổng chi phí",
+      totalSubnote: "Chưa bao gồm các phụ phí thanh toán chưa xác định",
+      originalObservedPrefix: "Giá quan sát gốc:",
+      epistemicDisclaimer:
+        "Hành lý, chỗ ngồi và phí thanh toán có thể chưa được nhà cung cấp trả về. Farely không tự động coi các chi phí chưa rõ là 0₫. Luôn đối chiếu kỹ hạng vé (ví dụ Economy Lite vs Classic) và phụ phí thanh toán trước khi hoàn tất đặt vé.",
+    },
+    aiInsightPanel: {
+      title: "Phân Tích AI",
+      subtitle: "Vì sao deal này rẻ? Có nên mua không?",
+      reasonTitle: "Lý do giá giảm",
+      riskLevelLabel: "Mức độ rủi ro:",
+      riskLabels: {
+        low: "Thấp",
+        medium: "Trung Bình",
+        high: "Cao",
+      },
+      recommendationTitle: "Khuyến nghị của AI",
+      recommendations: {
+        buy_now: "MUA NGAY",
+        wait: "ĐỢI GIÁ TỐT HƠN",
+        book_alternative: "TÌM BAY KHÁC",
+      },
+      savingScoreLabel: "Điểm Deal (AI Score)",
+      scoreMinLabel: "Không đáng",
+      scoreMaxLabel: "Xuất sắc",
+      expiresPrefix: "Deal hết hạn trong",
+      seatsLeftPrefix: "Còn",
+      seatsLeftSuffix: "ghế",
     },
     tripAdvisor: {
       title: "Cố Vấn Hành Trình",
@@ -2785,6 +2951,90 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       mobileWatchAria: "Watch price changes",
       mobileCtaAffiliate: "Check this flight",
       mobileCtaDefault: "Check price",
+    },
+    hiddenCostAnalyzer: {
+      title: "True Cost & 20kg Baggage Analyzer",
+      subtitle:
+        "Add a 20kg checked bag using carrier tariffs for a fair comparison with Vietnam Airlines",
+      toggle20kgPrefix: "Add 20kg checked bag",
+      legsRoundTrip: "2-leg round-trip",
+      legsOneWay: "1 leg",
+      fairComparisonTitle: "Fair comparison with 20kg checked baggage",
+      internationalRoute: "International route",
+      domesticRoute: "Domestic route",
+      totalWith20kgPrefix: "Fare + 20kg total",
+      directionRoundTrip: "round-trip",
+      directionOneWay: "one-way",
+      observedFareLabel: "Observed fare:",
+      bag20kgPrefix: "20kg bag",
+      legsUnit: "leg(s)",
+      offLabel: "off",
+      included23kg: "Included (23kg)",
+      vnCarrierLabel: "Vietnam Airlines (VN · 23kg included)",
+      vnZero20kgBadge: "0₫ for 20kg bag",
+      vnReferenceFareLabel: "VN reference fare:",
+      vnReferenceFareAria: "Vietnam Airlines reference fare",
+      vnReferenceFarePlaceholder: "Enter VN fare (₫)",
+      verdictCheaperPrefix: "With 20kg added,",
+      verdictCheaperMiddle: "is still cheaper than VN by",
+      verdictVnCheaperPrefix: "With 20kg added, Vietnam Airlines is cheaper by",
+      verdictEqual: "Total cost with 20kg matches Vietnam Airlines",
+      tariffSourceLabel: "Tariff source:",
+      tariffUpdatedLabel: "Tariff updated:",
+      referencePerLegPrefix: "Reference 20kg/leg",
+      referencePerLegUpdatedPrefix: "updated",
+      vnReferenceZeroNote: "Vietnam Airlines 0₫ (Economy Standard 23kg included).",
+      knownSectionTitle: "1. Known costs",
+      knownSectionBadge: "Observed from fare scan",
+      observedBaseFareLabel: "Observed base fare",
+      includedLabel: "Included",
+      estimatedSectionTitle: "2. Possible extra costs",
+      estimatedSectionBadge: "Estimated by carrier & fare class",
+      userEstimatePrompt: "Add your own estimates:",
+      userFields: {
+        baggage: "Additional checked baggage",
+        seat: "Seat selection",
+        payment: "Payment fee",
+      },
+      unknownSectionTitle: "3. Unknown / unconfirmed",
+      unknownSectionBadge: "Verify at checkout",
+      feeCategories: {
+        fare: "Base fare",
+        taxes_fees: "Taxes & airport fees",
+        checked_baggage: "Checked baggage",
+        carry_on: "Carry-on baggage",
+        seat_selection: "Seat selection",
+        payment_fee: "Payment fee",
+      },
+      totalEstimatedLabel: "Estimated total",
+      totalCostLabel: "Total cost",
+      totalSubnote: "Excludes unconfirmed payment surcharges",
+      originalObservedPrefix: "Observed base fare:",
+      epistemicDisclaimer:
+        "Baggage, seat selection, and payment fees may not be returned by the provider. Farely never assumes unknown fees are 0₫. Always verify your fare class (e.g. Economy Lite vs Classic) and checkout surcharges before completing booking.",
+    },
+    aiInsightPanel: {
+      title: "AI Insight",
+      subtitle: "Why is this deal cheap? Should you buy now?",
+      reasonTitle: "Why the price dropped",
+      riskLevelLabel: "Risk level:",
+      riskLabels: {
+        low: "Low",
+        medium: "Medium",
+        high: "High",
+      },
+      recommendationTitle: "AI Recommendation",
+      recommendations: {
+        buy_now: "BUY NOW",
+        wait: "WAIT FOR BETTER PRICE",
+        book_alternative: "FIND ALTERNATIVE",
+      },
+      savingScoreLabel: "Deal Score (AI Score)",
+      scoreMinLabel: "Not worth it",
+      scoreMaxLabel: "Excellent",
+      expiresPrefix: "Deal expires in",
+      seatsLeftPrefix: "Only",
+      seatsLeftSuffix: "seats left",
     },
     tripAdvisor: {
       title: "Trip Advisor",

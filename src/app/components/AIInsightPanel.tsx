@@ -1,18 +1,41 @@
+import { useEffect, useState } from "react";
 import { Sparkles, ShieldCheck, ShieldAlert, TrendingDown, Clock, CheckCircle2 } from "lucide-react";
-import { Deal, getRiskColor, getRiskBg, getRecommendationColor, getRecommendationLabel } from "../data/deals";
+import { Deal, getRiskColor, getRiskBg, getRecommendationColor } from "../data/deals";
+import {
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
 
 interface AIInsightPanelProps {
   deal: Deal;
+  locale?: Locale;
 }
 
-const riskLabel = { low: "Thấp", medium: "Trung Bình", high: "Cao" };
 const riskIcon = {
   low: ShieldCheck,
   medium: ShieldAlert,
   high: ShieldAlert,
 };
 
-export function AIInsightPanel({ deal }: AIInsightPanelProps) {
+export function AIInsightPanel({ deal, locale: controlledLocale }: AIInsightPanelProps) {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const copy = getDictionary(activeLocale).aiInsightPanel;
   const { aiInsight } = deal;
   const RiskIcon = riskIcon[aiInsight.risk];
 
@@ -25,8 +48,8 @@ export function AIInsightPanel({ deal }: AIInsightPanelProps) {
             <Sparkles className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h3 className="text-white" style={{ fontWeight: 700 }}>Phân Tích AI</h3>
-            <p className="text-slate-400 text-sm">Vì sao deal này rẻ? Có nên mua không?</p>
+            <h3 className="text-white" style={{ fontWeight: 700 }}>{copy.title}</h3>
+            <p className="text-slate-400 text-sm">{copy.subtitle}</p>
           </div>
         </div>
       </div>
@@ -36,7 +59,7 @@ export function AIInsightPanel({ deal }: AIInsightPanelProps) {
         <div>
           <div className="flex items-center gap-2 mb-2">
             <TrendingDown className="w-4 h-4 text-sky-400" />
-            <span className="text-sky-400 text-sm" style={{ fontWeight: 600 }}>Lý do giá giảm</span>
+            <span className="text-sky-400 text-sm" style={{ fontWeight: 600 }}>{copy.reasonTitle}</span>
           </div>
           <p className="text-slate-300 text-sm leading-relaxed bg-slate-800/50 rounded-xl p-4">
             {aiInsight.reason}
@@ -61,9 +84,9 @@ export function AIInsightPanel({ deal }: AIInsightPanelProps) {
           <RiskIcon className={`w-5 h-5 mt-0.5 shrink-0 ${getRiskColor(aiInsight.risk)}`} />
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-white text-sm" style={{ fontWeight: 600 }}>Mức độ rủi ro: </span>
+              <span className="text-white text-sm" style={{ fontWeight: 600 }}>{copy.riskLevelLabel} </span>
               <span className={`text-sm ${getRiskColor(aiInsight.risk)}`} style={{ fontWeight: 700 }}>
-                {riskLabel[aiInsight.risk]}
+                {copy.riskLabels[aiInsight.risk]}
               </span>
             </div>
             <p className="text-slate-400 text-sm leading-relaxed">{aiInsight.riskDetails}</p>
@@ -74,9 +97,9 @@ export function AIInsightPanel({ deal }: AIInsightPanelProps) {
         <div className="bg-slate-800/50 rounded-xl p-4">
           <div className="flex items-center gap-2 mb-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span className="text-slate-300 text-sm" style={{ fontWeight: 600 }}>Khuyến nghị của AI</span>
+            <span className="text-slate-300 text-sm" style={{ fontWeight: 600 }}>{copy.recommendationTitle}</span>
             <span className={`ml-auto px-3 py-0.5 rounded-full text-xs ${getRecommendationColor(aiInsight.recommendation)}`} style={{ fontWeight: 700 }}>
-              {getRecommendationLabel(aiInsight.recommendation)}
+              {copy.recommendations[aiInsight.recommendation]}
             </span>
           </div>
           <p className="text-slate-400 text-sm leading-relaxed">{aiInsight.recommendationNote}</p>
@@ -85,7 +108,7 @@ export function AIInsightPanel({ deal }: AIInsightPanelProps) {
         {/* Saving score */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <span className="text-slate-400 text-sm">Điểm Deal (AI Score)</span>
+            <span className="text-slate-400 text-sm">{copy.savingScoreLabel}</span>
             <span className="text-emerald-400" style={{ fontWeight: 800, fontSize: "1.1rem" }}>
               {aiInsight.savingScore}
               <span className="text-slate-500 text-sm" style={{ fontWeight: 400 }}>/100</span>
@@ -98,8 +121,8 @@ export function AIInsightPanel({ deal }: AIInsightPanelProps) {
             />
           </div>
           <div className="flex justify-between mt-1">
-            <span className="text-slate-600 text-xs">Không đáng</span>
-            <span className="text-slate-600 text-xs">Xuất sắc</span>
+            <span className="text-slate-600 text-xs">{copy.scoreMinLabel}</span>
+            <span className="text-slate-600 text-xs">{copy.scoreMaxLabel}</span>
           </div>
         </div>
 
@@ -107,8 +130,12 @@ export function AIInsightPanel({ deal }: AIInsightPanelProps) {
         <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
           <Clock className="w-4 h-4 text-red-400 shrink-0" />
           <div>
-            <span className="text-red-300 text-sm" style={{ fontWeight: 600 }}>Deal hết hạn trong {deal.expiresIn}</span>
-            <span className="text-slate-500 text-xs ml-2">• Còn {deal.seatsLeft} ghế</span>
+            <span className="text-red-300 text-sm" style={{ fontWeight: 600 }}>
+              {copy.expiresPrefix} {deal.expiresIn}
+            </span>
+            <span className="text-slate-500 text-xs ml-2">
+              • {copy.seatsLeftPrefix} {deal.seatsLeft} {copy.seatsLeftSuffix}
+            </span>
           </div>
         </div>
       </div>
