@@ -16,27 +16,67 @@ import { getObservedFares, getDealsResult, getTrackedRoutes } from "../data/api"
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 import { buildDealsCatalogView, type DealsCatalogSortMode } from "../domain/dealsCatalogView";
+import {
+  LOCALE_CHANGE_EVENT,
+  getDictionary,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
 import { DealCard, isQualifiedDiscountForDisplay } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
 
 type SortType = DealsCatalogSortMode;
 
-const sortOptions: { value: SortType; label: string }[] = [
-  { value: "score", label: "Đề xuất tốt nhất (điểm × tin cậy)" },
-  { value: "personalized", label: "Phù hợp với bạn (cá nhân hóa)" },
-  { value: "discount", label: "Mức giảm nhiều nhất" },
-  { value: "price_asc", label: "Giá thấp đến cao" },
-  { value: "date_near", label: "Bay sớm nhất" },
+const SORT_VALUES: SortType[] = [
+  "score",
+  "personalized",
+  "discount",
+  "price_asc",
+  "date_near",
 ];
 
-export function DealsPage() {
-  const [opportunities, setOpportunities] = useState<Deal[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+export interface DealsPageProps {
+  locale?: Locale;
+  initialDeals?: Deal[];
+  initialTotalCount?: number;
+  initialFeedStatus?: string;
+  initialFeedAgeMinutes?: number;
+  initialSort?: SortType;
+}
+
+export function DealsPage({
+  locale: controlledLocale,
+  initialDeals,
+  initialTotalCount,
+  initialFeedStatus = "healthy",
+  initialFeedAgeMinutes,
+  initialSort = "score",
+}: DealsPageProps = {}) {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const dict = getDictionary(activeLocale);
+  const dp = dict.dealsPage;
+
+  useEffect(() => {
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      const next = normalizeLocale(detail?.locale ?? readStoredLocale());
+      setInternalLocale(next);
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+
+  const [opportunities, setOpportunities] = useState<Deal[]>(() => initialDeals ?? []);
+  const [totalCount, setTotalCount] = useState(
+    () => initialTotalCount ?? (initialDeals ? initialDeals.length : 0),
+  );
   const [currentPage, setCurrentPage] = useState(1);
-  const [isLoading, setIsLoading] = useState(true);
-  const [sort, setSort] = useState<SortType>("score");
-  const [feedStatus, setFeedStatus] = useState<string>("healthy");
-  const [feedAgeMinutes, setFeedAgeMinutes] = useState<number | undefined>(undefined);
+  const [isLoading, setIsLoading] = useState(() => initialDeals === undefined);
+  const [sort, setSort] = useState<SortType>(initialSort);
+  const [feedStatus, setFeedStatus] = useState<string>(initialFeedStatus);
+  const [feedAgeMinutes, setFeedAgeMinutes] = useState<number | undefined>(initialFeedAgeMinutes);
   const [originFilter, setOriginFilter] = useState<string>("all");
   const [originOptions, setOriginOptions] = useState<OriginOption[]>(() => mergeOriginOptions());
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
@@ -147,16 +187,16 @@ export function DealsPage() {
         <div className="flex items-start justify-between flex-wrap gap-4">
           <div className="min-w-0">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-ink)] mb-1.5">
-              Cơ hội giá vé đã ghi nhận
+              {dp.title}
             </h1>
             <p className="max-w-2xl text-xs sm:text-sm leading-relaxed text-[var(--color-muted)]">
               {isLoading
-                ? "Đang đối chiếu mức giá quan sát từ các chu kỳ quét 48 giờ gần nhất…"
+                ? dp.subtitleLoading
                 : totalCount === 0
-                  ? "Tất cả các tuyến bay đang theo dõi hiện giữ mức giá thông thường."
+                  ? dp.subtitleEmpty
                   : qualifiedCount > 0
-                    ? `Đang theo dõi ${totalCount} hành trình tươi trong 48 giờ qua (${qualifiedCount} hành trình đủ lịch sử xác nhận giảm giá).`
-                    : `Giá thấp nhất đang theo dõi trên ${totalCount} hành trình trong 48 giờ qua (đang tích lũy đủ ≥ 8 ngày lịch sử).`}
+                    ? `${dp.subtitleQualifiedPrefix} ${totalCount} ${dp.subtitleQualifiedMiddle}${qualifiedCount} ${dp.subtitleQualifiedSuffix}`
+                    : `${dp.subtitleLowestPrefix} ${totalCount} ${dp.subtitleLowestSuffix}`}
             </p>
           </div>
 
@@ -170,7 +210,7 @@ export function DealsPage() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] px-4 py-2.5 min-h-[44px] text-xs font-semibold text-white transition-colors shadow-xs"
             >
               <Bell className="w-3.5 h-3.5" />
-              <span>Tạo cảnh báo giá</span>
+              <span>{dp.createAlert}</span>
             </button>
 
             <button
@@ -179,7 +219,7 @@ export function DealsPage() {
               className="flex items-center gap-2 rounded-xl border border-[var(--color-hairline)] bg-white px-3.5 py-2.5 min-h-[44px] text-xs text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-soft)] sm:hidden font-semibold shadow-xs"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--color-primary)]" />
-              <span>Bộ lọc</span>
+              <span>{dp.filtersButton}</span>
               {activeFilterCount > 0 && (
                 <span className="rounded-full bg-[var(--color-primary)] px-1.5 text-[10px] font-bold text-white">
                   {activeFilterCount}
@@ -199,7 +239,7 @@ export function DealsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
             <div>
               <label htmlFor="origin-filter" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
-                Điểm khởi hành
+                {dp.originLabel}
               </label>
               <select
                 id="origin-filter"
@@ -210,7 +250,7 @@ export function DealsPage() {
                 }}
                 className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
-                <option value="all">Tất cả điểm đi</option>
+                <option value="all">{dp.allOrigins}</option>
                 {originOptions.map((opt) => (
                   <option key={opt.code} value={opt.code}>
                     {formatOriginLabel(opt)}
@@ -221,7 +261,7 @@ export function DealsPage() {
 
             <div>
               <label htmlFor="month-filter" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
-                Thời gian bay
+                {dp.monthLabel}
               </label>
               <select
                 id="month-filter"
@@ -232,10 +272,10 @@ export function DealsPage() {
                 }}
                 className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
-                <option value="all">Tất cả các tháng</option>
+                <option value="all">{dp.allMonths}</option>
                 {monthOptions.map((m) => (
                   <option key={m} value={m}>
-                    Tháng {m}
+                    {`${dp.monthOptionPrefix} ${m}`}
                   </option>
                 ))}
               </select>
@@ -243,7 +283,7 @@ export function DealsPage() {
 
             <div>
               <label htmlFor="budget-filter" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
-                Ngân sách tối đa
+                {dp.budgetLabel}
               </label>
               <select
                 id="budget-filter"
@@ -254,12 +294,12 @@ export function DealsPage() {
                 }}
                 className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
-                <option value="all">Tất cả ngân sách</option>
+                <option value="all">{dp.allBudgets}</option>
                 {[3000000, 5000000, 7000000, 10000000].map((val) => {
                   const display = formatCurrencyDisplay(val, preferredCurrency);
                   return (
                     <option key={val} value={val}>
-                      Dưới {display.vndFormatted}
+                      {`${dp.budgetUnderPrefix} ${display.vndFormatted}`}
                       {display.referenceText ? ` (${display.referenceText})` : ""}
                     </option>
                   );
@@ -269,7 +309,7 @@ export function DealsPage() {
 
             <div>
               <span className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
-                Số điểm dừng
+                {dp.stopsLabel}
               </span>
               <button
                 type="button"
@@ -283,13 +323,13 @@ export function DealsPage() {
                     : "bg-white border-[var(--color-hairline)] text-[var(--color-ink)] hover:bg-[var(--color-surface-soft)]"
                 }`}
               >
-                {directOnly ? "✓ Chỉ bay thẳng (0 dừng)" : "Tất cả điểm dừng"}
+                {directOnly ? dp.directOnlyActive : dp.allStops}
               </button>
             </div>
 
             <div>
               <label htmlFor="sort-select" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
-                Sắp xếp
+                {dp.sortLabel}
               </label>
               <select
                 id="sort-select"
@@ -300,9 +340,9 @@ export function DealsPage() {
                 }}
                 className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)] focus:outline-none"
               >
-                {sortOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                {SORT_VALUES.map((val) => (
+                  <option key={val} value={val}>
+                    {dp.sortOptions[val]}
                   </option>
                 ))}
               </select>
@@ -316,9 +356,10 @@ export function DealsPage() {
             role="status"
             className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
           >
-            <span className="font-bold">Dữ liệu quan sát đã quá 6 giờ</span>
-            {feedAgeMinutes != null && ` (lần quét gần nhất cách đây ${Math.max(1, Math.round(feedAgeMinutes / 60))} giờ)`}.{" "}
-            Các vé quá 48 giờ đã được ẩn khỏi danh sách mặc định; vui lòng kiểm tra lại giá trực tiếp trước khi đặt.
+            <span className="font-bold">{dp.staleBannerTitle}</span>
+            {feedAgeMinutes != null &&
+              ` (${dp.staleBannerAgePrefix} ${Math.max(1, Math.round(feedAgeMinutes / 60))} ${dp.staleBannerAgeSuffix})`}
+            . {dp.staleBannerBody}
           </div>
         )}
 
@@ -326,8 +367,8 @@ export function DealsPage() {
         {!isLoading && opportunities.length > 0 && qualifiedCount === 0 && (
           <div className="rounded-xl border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] px-4 py-3 text-xs text-[var(--color-body)] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <span className="font-bold text-[var(--color-ink)]">Giá thấp nhất đang theo dõi:</span>{" "}
-              Các tuyến dưới đây chưa đủ ≥ 8 ngày quét độc lập hoặc chưa thấp hơn trung vị lịch sử nên không gắn nhãn deal giảm giá.
+              <span className="font-bold text-[var(--color-ink)]">{dp.monitoringBannerTitle}</span>{" "}
+              {dp.monitoringBannerBody}
             </div>
             <button
               type="button"
@@ -337,7 +378,7 @@ export function DealsPage() {
               }}
               className="font-semibold text-[var(--color-primary)] hover:underline"
             >
-              Nhận cảnh báo khi giá giảm →
+              {dp.monitoringBannerCta}
             </button>
           </div>
         )}
@@ -347,18 +388,18 @@ export function DealsPage() {
           <div className="flex flex-wrap items-center gap-2">
             {totalCount > 0 && (
               <span>
-                Hiển thị {startIdx} – {endIdx} trên tổng số {totalCount} hành trình
+                {`${dp.showingPrefix} ${startIdx} – ${endIdx} ${dp.showingOf} ${totalCount} ${dp.showingSuffix}`}
               </span>
             )}
             {sort === "personalized" && totalCount > 0 && (
               <span className="text-[11px] text-sky-700 font-medium">
-                · Xếp hạng theo ưu tiên cá nhân (điểm bay, ngân sách, khu vực)
+                {dp.personalizedNote}
               </span>
             )}
           </div>
           {totalPages > 1 && (
             <div className="tabular-nums">
-              Trang {currentPage} / {totalPages}
+              {`${dp.pageLabel} ${currentPage} / ${totalPages}`}
             </div>
           )}
         </div>
@@ -367,15 +408,15 @@ export function DealsPage() {
         {isLoading ? (
           <div className="rounded-[var(--radius-md)] border border-[var(--color-hairline)] bg-white p-12 text-center text-[var(--color-muted)] text-xs shadow-xs">
             <LoaderCircle className="w-5 h-5 animate-spin text-[var(--color-primary)] mx-auto mb-2" />
-            <span>Đang nạp dữ liệu quan sát…</span>
+            <span>{dp.loadingText}</span>
           </div>
         ) : opportunities.length === 0 ? (
           <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-12 text-center space-y-3">
             <h2 className="text-base font-bold text-[var(--color-ink)]">
-              Giá thấp nhất đang theo dõi
+              {dp.emptyTitle}
             </h2>
             <p className="text-[var(--color-muted)] text-xs max-w-md mx-auto leading-relaxed">
-              Hiện chưa có bản ghi giá đạt chuẩn trong 48 giờ qua cho bộ lọc này. Hãy tạo cảnh báo giá để nhận email hoặc Telegram ngay khi xuất hiện mức giá thấp như bạn mong muốn.
+              {dp.emptyBody}
             </p>
             <div className="pt-2">
               <button
@@ -387,7 +428,7 @@ export function DealsPage() {
                 className="inline-flex items-center gap-2 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] px-5 py-2.5 min-h-[44px] text-xs font-bold text-white transition-colors"
               >
                 <Bell className="w-4 h-4" />
-                <span>Tạo cảnh báo giá</span>
+                <span>{dp.createAlert}</span>
               </button>
             </div>
           </div>
@@ -406,6 +447,7 @@ export function DealsPage() {
                 <DealCard
                   deal={deal}
                   preferredCurrency={preferredCurrency}
+                  locale={activeLocale}
                   onWatch={(d) => {
                     setSelectedWatchDeal(d);
                     setWatchOpen(true);
@@ -435,16 +477,16 @@ export function DealsPage() {
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-sky-800">
                       <span>
-                        Hiệu lực đến {new Date(bestPromotion.validUntil).toLocaleDateString("vi-VN")}
+                        {`${dp.promoValidUntilPrefix} ${new Date(bestPromotion.validUntil).toLocaleDateString(activeLocale === "en" ? "en-US" : "vi-VN")}`}
                       </span>
                       <span>
                         ·{" "}
                         {minFareDisplay
-                          ? `Giá vé tối thiểu ${minFareDisplay.vndFormatted}${minFareDisplay.referenceText ? ` (${minFareDisplay.referenceText})` : ""}`
-                          : "Không yêu cầu giá tối thiểu"}
+                          ? `${dp.promoMinFarePrefix} ${minFareDisplay.vndFormatted}${minFareDisplay.referenceText ? ` (${minFareDisplay.referenceText})` : ""}`
+                          : dp.promoNoMinFare}
                       </span>
                       {matchedPromotions.length > 1 && (
-                        <span>· +{matchedPromotions.length - 1} ưu đãi khác</span>
+                        <span>{`· +${matchedPromotions.length - 1} ${dp.promoMoreSuffix}`}</span>
                       )}
                     </div>
                   </div>
@@ -463,7 +505,7 @@ export function DealsPage() {
               disabled={currentPage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-[var(--color-hairline)] bg-white text-[var(--color-ink)] disabled:opacity-40 hover:bg-[var(--color-surface-soft)] transition-colors"
-              aria-label="Trang trước"
+              aria-label={dp.prevPageAriaLabel}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -475,7 +517,7 @@ export function DealsPage() {
               disabled={currentPage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-[var(--color-hairline)] bg-white text-[var(--color-ink)] disabled:opacity-40 hover:bg-[var(--color-surface-soft)] transition-colors"
-              aria-label="Trang tiếp"
+              aria-label={dp.nextPageAriaLabel}
             >
               <ChevronRight className="w-4 h-4" />
             </button>

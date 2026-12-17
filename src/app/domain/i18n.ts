@@ -158,6 +158,58 @@ export interface LocaleDictionary {
     insufficientHistory: string;
     detailsCta: string;
   };
+  dealsPage: {
+    title: string;
+    subtitleLoading: string;
+    subtitleEmpty: string;
+    subtitleQualifiedPrefix: string;
+    subtitleQualifiedMiddle: string;
+    subtitleQualifiedSuffix: string;
+    subtitleLowestPrefix: string;
+    subtitleLowestSuffix: string;
+    createAlert: string;
+    filtersButton: string;
+    originLabel: string;
+    allOrigins: string;
+    monthLabel: string;
+    allMonths: string;
+    monthOptionPrefix: string;
+    budgetLabel: string;
+    allBudgets: string;
+    budgetUnderPrefix: string;
+    stopsLabel: string;
+    directOnlyActive: string;
+    allStops: string;
+    sortLabel: string;
+    sortOptions: {
+      score: string;
+      personalized: string;
+      discount: string;
+      price_asc: string;
+      date_near: string;
+    };
+    staleBannerTitle: string;
+    staleBannerAgePrefix: string;
+    staleBannerAgeSuffix: string;
+    staleBannerBody: string;
+    monitoringBannerTitle: string;
+    monitoringBannerBody: string;
+    monitoringBannerCta: string;
+    showingPrefix: string;
+    showingOf: string;
+    showingSuffix: string;
+    personalizedNote: string;
+    pageLabel: string;
+    loadingText: string;
+    emptyTitle: string;
+    emptyBody: string;
+    promoValidUntilPrefix: string;
+    promoMinFarePrefix: string;
+    promoNoMinFare: string;
+    promoMoreSuffix: string;
+    prevPageAriaLabel: string;
+    nextPageAriaLabel: string;
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -327,6 +379,61 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       insufficientHistory: "Chưa đủ lịch sử giá",
       detailsCta: "Chi tiết →",
     },
+    dealsPage: {
+      title: "Cơ hội giá vé đã ghi nhận",
+      subtitleLoading: "Đang đối chiếu mức giá quan sát từ các chu kỳ quét 48 giờ gần nhất…",
+      subtitleEmpty: "Tất cả các tuyến bay đang theo dõi hiện giữ mức giá thông thường.",
+      subtitleQualifiedPrefix: "Đang theo dõi",
+      subtitleQualifiedMiddle: "hành trình tươi trong 48 giờ qua (",
+      subtitleQualifiedSuffix: "hành trình đủ lịch sử xác nhận giảm giá).",
+      subtitleLowestPrefix: "Giá thấp nhất đang theo dõi trên",
+      subtitleLowestSuffix: "hành trình trong 48 giờ qua (đang tích lũy đủ ≥ 8 ngày lịch sử).",
+      createAlert: "Tạo cảnh báo giá",
+      filtersButton: "Bộ lọc",
+      originLabel: "Điểm khởi hành",
+      allOrigins: "Tất cả điểm đi",
+      monthLabel: "Thời gian bay",
+      allMonths: "Tất cả các tháng",
+      monthOptionPrefix: "Tháng",
+      budgetLabel: "Ngân sách tối đa",
+      allBudgets: "Tất cả ngân sách",
+      budgetUnderPrefix: "Dưới",
+      stopsLabel: "Số điểm dừng",
+      directOnlyActive: "✓ Chỉ bay thẳng (0 dừng)",
+      allStops: "Tất cả điểm dừng",
+      sortLabel: "Sắp xếp",
+      sortOptions: {
+        score: "Đề xuất tốt nhất (điểm × tin cậy)",
+        personalized: "Phù hợp với bạn (cá nhân hóa)",
+        discount: "Mức giảm nhiều nhất",
+        price_asc: "Giá thấp đến cao",
+        date_near: "Bay sớm nhất",
+      },
+      staleBannerTitle: "Dữ liệu quan sát đã quá 6 giờ",
+      staleBannerAgePrefix: "lần quét gần nhất cách đây",
+      staleBannerAgeSuffix: "giờ",
+      staleBannerBody:
+        "Các vé quá 48 giờ đã được ẩn khỏi danh sách mặc định; vui lòng kiểm tra lại giá trực tiếp trước khi đặt.",
+      monitoringBannerTitle: "Giá thấp nhất đang theo dõi:",
+      monitoringBannerBody:
+        "Các tuyến dưới đây chưa đủ ≥ 8 ngày quét độc lập hoặc chưa thấp hơn trung vị lịch sử nên không gắn nhãn deal giảm giá.",
+      monitoringBannerCta: "Nhận cảnh báo khi giá giảm →",
+      showingPrefix: "Hiển thị",
+      showingOf: "trên tổng số",
+      showingSuffix: "hành trình",
+      personalizedNote: "· Xếp hạng theo ưu tiên cá nhân (điểm bay, ngân sách, khu vực)",
+      pageLabel: "Trang",
+      loadingText: "Đang nạp dữ liệu quan sát…",
+      emptyTitle: "Giá thấp nhất đang theo dõi",
+      emptyBody:
+        "Hiện chưa có bản ghi giá đạt chuẩn trong 48 giờ qua cho bộ lọc này. Hãy tạo cảnh báo giá để nhận email hoặc Telegram ngay khi xuất hiện mức giá thấp như bạn mong muốn.",
+      promoValidUntilPrefix: "Hiệu lực đến",
+      promoMinFarePrefix: "Giá vé tối thiểu",
+      promoNoMinFare: "Không yêu cầu giá tối thiểu",
+      promoMoreSuffix: "ưu đãi khác",
+      prevPageAriaLabel: "Trang trước",
+      nextPageAriaLabel: "Trang tiếp",
+    },
   },
   en: {
     nav: {
@@ -493,6 +600,61 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       awaitingRescan: "Awaiting new scan",
       insufficientHistory: "Insufficient price history",
       detailsCta: "Details →",
+    },
+    dealsPage: {
+      title: "Observed Flight Fare Opportunities",
+      subtitleLoading: "Comparing observed fares from the latest 48-hour scan cycles…",
+      subtitleEmpty: "All monitored routes are currently at normal fare levels.",
+      subtitleQualifiedPrefix: "Tracking",
+      subtitleQualifiedMiddle: "fresh itineraries from the past 48 hours (",
+      subtitleQualifiedSuffix: "with sufficient history for verified discounts).",
+      subtitleLowestPrefix: "Lowest observed fares across",
+      subtitleLowestSuffix: "itineraries in the past 48 hours (accumulating ≥ 8 days of history).",
+      createAlert: "Create price alert",
+      filtersButton: "Filters",
+      originLabel: "Origin",
+      allOrigins: "All origins",
+      monthLabel: "Travel month",
+      allMonths: "All months",
+      monthOptionPrefix: "Month",
+      budgetLabel: "Max budget",
+      allBudgets: "All budgets",
+      budgetUnderPrefix: "Under",
+      stopsLabel: "Stops",
+      directOnlyActive: "✓ Nonstop only (0 stops)",
+      allStops: "All stops",
+      sortLabel: "Sort by",
+      sortOptions: {
+        score: "Best recommendations (score × confidence)",
+        personalized: "Best for you (personalized)",
+        discount: "Biggest discount",
+        price_asc: "Price: low to high",
+        date_near: "Earliest departure",
+      },
+      staleBannerTitle: "Observed data is over 6 hours old",
+      staleBannerAgePrefix: "last scanned",
+      staleBannerAgeSuffix: "hours ago",
+      staleBannerBody:
+        "Fares older than 48 hours are hidden from the default list; please verify live prices directly before booking.",
+      monitoringBannerTitle: "Lowest observed fares:",
+      monitoringBannerBody:
+        "The routes below do not yet have ≥ 8 independent scan days or are not below their historical median, so they are not labeled as discount deals.",
+      monitoringBannerCta: "Get alerted when prices drop →",
+      showingPrefix: "Showing",
+      showingOf: "of",
+      showingSuffix: "itineraries",
+      personalizedNote: "· Ranked by your preferences (origin, budget, region)",
+      pageLabel: "Page",
+      loadingText: "Loading observed fare data…",
+      emptyTitle: "Lowest observed fares",
+      emptyBody:
+        "No qualifying fare observations in the past 48 hours match these filters. Create a price alert to get notified by email or Telegram as soon as a fare drops to your target.",
+      promoValidUntilPrefix: "Valid until",
+      promoMinFarePrefix: "Min fare",
+      promoNoMinFare: "No minimum fare",
+      promoMoreSuffix: "more offers",
+      prevPageAriaLabel: "Previous page",
+      nextPageAriaLabel: "Next page",
     },
   },
 };
