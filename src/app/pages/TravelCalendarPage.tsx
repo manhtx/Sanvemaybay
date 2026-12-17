@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   Calendar,
   Clock,
@@ -26,7 +26,10 @@ import {
 } from "../domain/i18n";
 import {
   buildTravelCalendar,
+  buildTravelCalendarSearchParams,
   ConfidenceTier,
+  parseTravelCalendarSearchParams,
+  type TravelCalendarFilterState,
 } from "../domain/travelCalendar";
 import { trackProductEvent } from "../lib/analytics";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
@@ -134,11 +137,45 @@ export function TravelCalendarPage({
   const [loading, setLoading] = useState<boolean>(() =>
     initialLoading ?? (initialFares ? false : true),
   );
-  const [originCode, setOriginCode] = useState("ALL");
-  const [maxBudget, setMaxBudget] = useState<number>(0);
-  const [include20kg, setInclude20kg] = useState(false);
-  const [onlyConfident, setOnlyConfident] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [originCode, setOriginCode] = useState(
+    () => parseTravelCalendarSearchParams(searchParams).originCode,
+  );
+  const [maxBudget, setMaxBudget] = useState<number>(
+    () => parseTravelCalendarSearchParams(searchParams).maxBudget,
+  );
+  const [include20kg, setInclude20kg] = useState<boolean>(
+    () => parseTravelCalendarSearchParams(searchParams).include20kg,
+  );
+  const [onlyConfident, setOnlyConfident] = useState<boolean>(
+    () => parseTravelCalendarSearchParams(searchParams).onlyConfident,
+  );
   const preferredCurrency = getPreferredCurrency(getUserPreferences());
+
+  const searchParamsKey = searchParams.toString();
+  useEffect(() => {
+    const parsed = parseTravelCalendarSearchParams(new URLSearchParams(searchParamsKey));
+    setOriginCode(parsed.originCode);
+    setMaxBudget(parsed.maxBudget);
+    setInclude20kg(parsed.include20kg);
+    setOnlyConfident(parsed.onlyConfident);
+  }, [searchParamsKey]);
+
+  const updateFilters = (patch: Partial<TravelCalendarFilterState>) => {
+    const nextFilters: TravelCalendarFilterState = {
+      originCode: patch.originCode ?? originCode,
+      maxBudget: patch.maxBudget ?? maxBudget,
+      include20kg: patch.include20kg ?? include20kg,
+      onlyConfident: patch.onlyConfident ?? onlyConfident,
+    };
+    setOriginCode(nextFilters.originCode);
+    setMaxBudget(nextFilters.maxBudget);
+    setInclude20kg(nextFilters.include20kg);
+    setOnlyConfident(nextFilters.onlyConfident);
+    setSearchParams(buildTravelCalendarSearchParams(nextFilters, searchParams), {
+      replace: true,
+    });
+  };
 
   useEffect(() => {
     if (initialFares) {
@@ -181,6 +218,16 @@ export function TravelCalendarPage({
       }),
     [fares, originCode, maxBudget, include20kg, onlyConfident],
   );
+
+  const originOptions = useMemo(() => {
+    if (
+      originCode !== "ALL" &&
+      !calendar.origins.some((origin) => origin.code === originCode)
+    ) {
+      return [...calendar.origins, { code: originCode, name: originCode }];
+    }
+    return calendar.origins;
+  }, [calendar.origins, originCode]);
 
   return (
     <main className="min-h-screen bg-[var(--canvas-bg)] text-[var(--color-ink)] pt-24 pb-20 px-4 sm:px-8 lg:px-12">
@@ -234,11 +281,11 @@ export function TravelCalendarPage({
               <select
                 aria-label={dict.originAriaLabel}
                 value={originCode}
-                onChange={(e) => setOriginCode(e.target.value)}
+                onChange={(e) => updateFilters({ originCode: e.target.value })}
                 className="w-full min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 text-sm font-medium text-[var(--color-ink)]"
               >
                 <option value="ALL">{dict.allOriginsOption}</option>
-                {calendar.origins.map((origin) => (
+                {originOptions.map((origin) => (
                   <option key={origin.code} value={origin.code}>
                     {formatOriginLabel(origin)}
                   </option>
@@ -254,7 +301,7 @@ export function TravelCalendarPage({
               <select
                 aria-label={dict.maxBudgetAriaLabel}
                 value={maxBudget}
-                onChange={(e) => setMaxBudget(Number(e.target.value))}
+                onChange={(e) => updateFilters({ maxBudget: Number(e.target.value) })}
                 className="w-full min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 text-sm font-medium text-[var(--color-ink)]"
               >
                 {budgetOptions.map((opt) => (
@@ -269,7 +316,7 @@ export function TravelCalendarPage({
               <input
                 type="checkbox"
                 checked={include20kg}
-                onChange={(e) => setInclude20kg(e.target.checked)}
+                onChange={(e) => updateFilters({ include20kg: e.target.checked })}
                 className="h-4 w-4 accent-[var(--color-primary)]"
               />
               <span className="text-xs sm:text-sm font-medium text-[var(--color-ink)] inline-flex items-center gap-1.5">
@@ -282,7 +329,7 @@ export function TravelCalendarPage({
               <input
                 type="checkbox"
                 checked={onlyConfident}
-                onChange={(e) => setOnlyConfident(e.target.checked)}
+                onChange={(e) => updateFilters({ onlyConfident: e.target.checked })}
                 className="h-4 w-4 accent-[var(--color-primary)]"
               />
               <span className="text-xs sm:text-sm font-medium text-[var(--color-ink)] inline-flex items-center gap-1.5">

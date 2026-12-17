@@ -1,7 +1,9 @@
 import { Deal } from "../data/deals";
 import { getDestinationVisual } from "../data/destinations";
-import { mergeOriginOptions, OriginOption } from "../data/origins";
+import { DEFAULT_ORIGIN_HUBS, mergeOriginOptions, OriginOption } from "../data/origins";
 import { compareTrueCostWithVietnamAirlines } from "./costEpistemic";
+import { GLOBAL_HUBS } from "./globalHubs";
+import { REGIONAL_ORIGIN_HUBS } from "./regionalHubs";
 
 export type ConfidenceTier = "high" | "medium" | "low";
 
@@ -72,6 +74,99 @@ export const VIETNAMESE_HOLIDAY_WINDOWS: ReadonlyArray<VietnameseHolidayWindow> 
     descriptionVi: "Kỳ nghỉ lễ Quốc Khánh 02/09.",
   },
 ]);
+
+/**
+ * Combined default, Asia-Pacific regional, and global long-haul origin hubs
+ * surfaced in the Travel Calendar departure selector (deduplicated by code).
+ */
+export const TRAVEL_CALENDAR_ORIGIN_HUBS: ReadonlyArray<OriginOption> = Object.freeze(
+  mergeOriginOptions(null, [
+    ...DEFAULT_ORIGIN_HUBS,
+    ...REGIONAL_ORIGIN_HUBS.map((hub) => ({ code: hub.code, name: hub.name })),
+    ...GLOBAL_HUBS.map((hub) => ({ code: hub.code, name: hub.name })),
+  ]),
+);
+
+export interface TravelCalendarFilterState {
+  originCode: string;
+  maxBudget: number;
+  include20kg: boolean;
+  onlyConfident: boolean;
+}
+
+function parseTravelCalendarOriginParam(raw: string | null): string {
+  const normalized = (raw ?? "").trim().toUpperCase();
+  if (!normalized || normalized === "ALL") {
+    return "ALL";
+  }
+  return /^[A-Z]{3}$/.test(normalized) ? normalized : "ALL";
+}
+
+function parseTravelCalendarMaxBudgetParam(raw: string | null): number {
+  if (!raw) return 0;
+  const trimmed = raw.trim();
+  if (!trimmed) return 0;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function parseTravelCalendarBooleanParam(raw: string | null): boolean {
+  if (!raw) return false;
+  const normalized = raw.trim().toLowerCase();
+  return normalized === "1" || normalized === "true";
+}
+
+/**
+ * Parses Travel Calendar filter state (`origin`, `maxBudget`, `include20kg`,
+ * `onlyConfident`) from URLSearchParams with safe fallbacks for invalid values.
+ */
+export function parseTravelCalendarSearchParams(
+  searchParams: URLSearchParams,
+): TravelCalendarFilterState {
+  return {
+    originCode: parseTravelCalendarOriginParam(searchParams.get("origin")),
+    maxBudget: parseTravelCalendarMaxBudgetParam(searchParams.get("maxBudget")),
+    include20kg: parseTravelCalendarBooleanParam(searchParams.get("include20kg")),
+    onlyConfident: parseTravelCalendarBooleanParam(searchParams.get("onlyConfident")),
+  };
+}
+
+/**
+ * Serializes Travel Calendar filter state into URLSearchParams, omitting default
+ * values so default discovery URLs remain clean while preserving unrelated params.
+ */
+export function buildTravelCalendarSearchParams(
+  filters: TravelCalendarFilterState,
+  baseParams?: URLSearchParams,
+): URLSearchParams {
+  const next = new URLSearchParams(baseParams ? baseParams.toString() : undefined);
+  const origin = parseTravelCalendarOriginParam(filters.originCode);
+  if (origin !== "ALL") {
+    next.set("origin", origin);
+  } else {
+    next.delete("origin");
+  }
+
+  if (Number.isFinite(filters.maxBudget) && filters.maxBudget > 0) {
+    next.set("maxBudget", String(filters.maxBudget));
+  } else {
+    next.delete("maxBudget");
+  }
+
+  if (filters.include20kg) {
+    next.set("include20kg", "true");
+  } else {
+    next.delete("include20kg");
+  }
+
+  if (filters.onlyConfident) {
+    next.set("onlyConfident", "true");
+  } else {
+    next.delete("onlyConfident");
+  }
+
+  return next;
+}
 
 export interface TravelCalendarOptions {
   originCode?: string; // "ALL" or IATA code e.g. "HAN"
@@ -656,7 +751,7 @@ export function buildTravelCalendar(
     valueRank: index + 1,
   }));
 
-  const origins = mergeOriginOptions(validOriginRoutes);
+  const origins = mergeOriginOptions(validOriginRoutes, TRAVEL_CALENDAR_ORIGIN_HUBS);
 
   return {
     months,
