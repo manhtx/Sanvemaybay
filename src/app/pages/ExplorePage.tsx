@@ -6,6 +6,9 @@ import { Deal, formatVND } from "../data/deals";
 import { getDestinationVisual, getDestinationWebpPath } from "../data/destinations";
 import { rankCheapDestinations } from "../domain/cheapDestinations";
 import {
+  DEFAULT_EXPLORE_VISA_FILTER,
+  ExploreVisaFilter,
+  filterRankedDestinationsByVisa,
   joinRankedDestinationsWithContext,
   VisaBadgeTone,
 } from "../domain/exploreDestinationContext";
@@ -52,12 +55,14 @@ export interface ExplorePageProps {
   locale?: Locale;
   initialOriginCode?: string;
   initialFares?: Deal[];
+  initialVisaFilter?: ExploreVisaFilter;
 }
 
 export function ExplorePage({
   locale: controlledLocale,
   initialOriginCode = "HAN",
   initialFares,
+  initialVisaFilter,
 }: ExplorePageProps = {}) {
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
@@ -89,6 +94,9 @@ export function ExplorePage({
   const [maxBudget, setMaxBudget] = useState<number>(0);
   const [include20kg, setInclude20kg] = useState(false);
   const [query, setQuery] = useState("");
+  const [visaFilter, setVisaFilter] = useState<ExploreVisaFilter>(
+    initialVisaFilter ?? DEFAULT_EXPLORE_VISA_FILTER,
+  );
 
   useEffect(() => {
     if (initialFares !== undefined) {
@@ -150,6 +158,19 @@ export function ExplorePage({
     ],
     [ep.budgetOptions],
   );
+  const visaFilterOptions = useMemo<
+    Array<{ value: ExploreVisaFilter; label: string }>
+  >(
+    () => [
+      { value: "ALL", label: ep.visaFilterOptions.ALL },
+      {
+        value: "DOMESTIC_OR_VISA_FREE",
+        label: ep.visaFilterOptions.DOMESTIC_OR_VISA_FREE,
+      },
+      { value: "EVISA_INCLUDED", label: ep.visaFilterOptions.EVISA_INCLUDED },
+    ],
+    [ep.visaFilterOptions],
+  );
   const monthOptions = useMemo(() => buildRollingMonthOptions(), []);
   const formatMonthLabel = (month: { value: string; label: string }) => {
     if (month.value === "ALL") {
@@ -203,12 +224,19 @@ export function ExplorePage({
     [ranked],
   );
 
+  const filteredRankedWithContext = useMemo(
+    () => filterRankedDestinationsByVisa(rankedWithContext, visaFilter),
+    [rankedWithContext, visaFilter],
+  );
+
   const selectedGlobalHubReference = useMemo(() => {
     if (!selectedGlobalHub) return null;
     const sampleAmountVnd =
-      ranked.length > 0 ? ranked[0].lowestEffectivePrice : 10_000_000;
+      filteredRankedWithContext.length > 0
+        ? filteredRankedWithContext[0].item.lowestEffectivePrice
+        : 10_000_000;
     return convertVndToGlobalHubCurrency(sampleAmountVnd, selectedGlobalHub.code);
-  }, [selectedGlobalHub, ranked]);
+  }, [selectedGlobalHub, filteredRankedWithContext]);
 
   const matrix = useMemo(
     () =>
@@ -427,6 +455,37 @@ export function ExplorePage({
             </div>
           )}
 
+          <div
+            data-testid="explore-visa-filter"
+            role="group"
+            aria-label={ep.visaFilterLabel}
+            className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--color-hairline-soft)]"
+          >
+            <span className="text-xs font-semibold text-[var(--color-muted)] inline-flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0068b8]" />
+              <span>{ep.visaFilterLabel}</span>
+            </span>
+            {visaFilterOptions.map((option) => {
+              const isActive = visaFilter === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  data-testid={`explore-visa-filter-${option.value}`}
+                  onClick={() => setVisaFilter(option.value)}
+                  aria-pressed={isActive}
+                  className={`px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
+                    isActive
+                      ? "border-[#0068b8] bg-[#0068b8] text-white"
+                      : "border-[var(--color-hairline)] bg-white text-[var(--color-ink)] hover:border-[#0068b8]/60"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--color-ink)] cursor-pointer select-none">
               <input
@@ -440,7 +499,7 @@ export function ExplorePage({
             </label>
 
             <span className="text-xs font-semibold text-[var(--color-muted)]">
-              {ep.foundCountPrefix} {ranked.length} {ep.foundCountSuffix}
+              {ep.foundCountPrefix} {filteredRankedWithContext.length} {ep.foundCountSuffix}
             </span>
           </div>
         </section>
@@ -549,7 +608,7 @@ export function ExplorePage({
               />
             ))}
           </div>
-        ) : ranked.length === 0 ? (
+        ) : filteredRankedWithContext.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-10 text-center space-y-3">
             <h2 className="text-lg font-bold text-[var(--color-ink)]">
               {ep.emptyTitle}
@@ -565,6 +624,7 @@ export function ExplorePage({
                   setDepartMonth("ALL");
                   setMaxBudget(0);
                   setQuery("");
+                  setVisaFilter(DEFAULT_EXPLORE_VISA_FILTER);
                 }}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--color-primary)] text-white text-xs font-bold cursor-pointer"
               >
@@ -583,7 +643,7 @@ export function ExplorePage({
             data-testid="cheap-destinations-grid"
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
           >
-            {rankedWithContext.map(({ item, context }, index) => {
+            {filteredRankedWithContext.map(({ item, context }, index) => {
               const visual = getDestinationVisual(
                 item.destinationCode,
                 item.destinationName,

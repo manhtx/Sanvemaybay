@@ -14,6 +14,13 @@ import {
 
 export const DEFAULT_EXPLORE_CONTEXT_NIGHTS = 3;
 
+export type ExploreVisaFilter =
+  | "ALL"
+  | "DOMESTIC_OR_VISA_FREE"
+  | "EVISA_INCLUDED";
+
+export const DEFAULT_EXPLORE_VISA_FILTER: ExploreVisaFilter = "ALL";
+
 export type VisaBadgeTone = "neutral" | "positive" | "caution" | "warning" | "unknown";
 
 export interface ExploreDestinationContextInput {
@@ -282,4 +289,44 @@ export function joinRankedDestinationsWithContext(
     });
     return { item, context };
   });
+}
+
+/**
+ * Pure deterministic predicate checking whether a Vietnamese-passport visa entry
+ * status satisfies the selected Explore visa filter.
+ */
+export function matchesExploreVisaFilter(
+  entryStatus: VisaEntryStatus,
+  filter: ExploreVisaFilter,
+): boolean {
+  switch (filter) {
+    case "ALL":
+      return true;
+    case "DOMESTIC_OR_VISA_FREE":
+      return entryStatus === "DOMESTIC" || entryStatus === "VISA_EXEMPT";
+    case "EVISA_INCLUDED":
+      return (
+        entryStatus === "DOMESTIC" ||
+        entryStatus === "VISA_EXEMPT" ||
+        entryStatus === "EVISA_OR_CONDITIONAL"
+      );
+    default:
+      return true;
+  }
+}
+
+/**
+ * Filters ranked destinations with context by Vietnamese-passport visa entry status
+ * without mutating the input array, destination items, or observed flight fares.
+ */
+export function filterRankedDestinationsByVisa(
+  items: readonly ExploreRankedDestinationWithContext[],
+  filter: ExploreVisaFilter,
+): ExploreRankedDestinationWithContext[] {
+  if (filter === "ALL") {
+    return [...items];
+  }
+  return items.filter((entry) =>
+    matchesExploreVisaFilter(entry.context.visa.entryStatus, filter),
+  );
 }

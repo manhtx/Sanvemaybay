@@ -405,6 +405,12 @@ export interface LocaleDictionary {
       VISA_REQUIRED: string;
       UNKNOWN: string;
     };
+    visaFilterLabel: string;
+    visaFilterOptions: {
+      ALL: string;
+      DOMESTIC_OR_VISA_FREE: string;
+      EVISA_INCLUDED: string;
+    };
     destinationCostAssumedLabel: string;
     destinationCostUnknownLabel: string;
     destinationCostUnknownValue: string;
@@ -1842,6 +1848,12 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         EVISA_OR_CONDITIONAL: "E-visa / Có điều kiện",
         VISA_REQUIRED: "Cần xin visa",
         UNKNOWN: "Chưa có thông tin visa",
+      },
+      visaFilterLabel: "Thị thực (hộ chiếu VN):",
+      visaFilterOptions: {
+        ALL: "Tất cả điểm đến",
+        DOMESTIC_OR_VISA_FREE: "Nội địa hoặc miễn visa",
+        EVISA_INCLUDED: "Bao gồm E-visa",
       },
       destinationCostAssumedLabel: "Chi phí điểm đến (giả định):",
       destinationCostUnknownLabel: "Chi phí điểm đến:",
@@ -3448,6 +3460,12 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         EVISA_OR_CONDITIONAL: "E-visa / Conditional",
         VISA_REQUIRED: "Visa required",
         UNKNOWN: "Visa info unavailable",
+      },
+      visaFilterLabel: "Visa entry (VN passport):",
+      visaFilterOptions: {
+        ALL: "All destinations",
+        DOMESTIC_OR_VISA_FREE: "Domestic or visa-free",
+        EVISA_INCLUDED: "E-visa included",
       },
       destinationCostAssumedLabel: "Destination cost (assumed):",
       destinationCostUnknownLabel: "Destination cost:",
