@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation } from "react-router";
 import { AlertTriangle, Bell, Calendar, Clock, ExternalLink, Filter, LoaderCircle, Luggage, Search, ShieldAlert, Tag } from "lucide-react";
 import { Deal } from "../data/deals";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
@@ -28,11 +28,11 @@ import {
 import { matchPromotions, type Promotion } from "../domain/promotionMatching";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
 import {
-  getPreferredCurrency,
   getUserPreferences,
   loadRemoteUserPreferences,
   saveRemoteUserPreferences,
   saveUserPreferences,
+  usePreferredCurrency,
 } from "../lib/preferences";
 import { DealCard } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
@@ -143,7 +143,8 @@ export function SearchPage({
     window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
     return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
   }, []);
-  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const urlFrom = searchParams.get("from");
   const rawUrlDest = searchParams.get("destination");
   const urlDest = rawUrlDest === "BKK_ALL" ? "BKK_METRO" : rawUrlDest === "TYO_ALL" ? "TYO_METRO" : rawUrlDest;
@@ -151,9 +152,7 @@ export function SearchPage({
   const urlReturn = searchParams.get("returnDate") || searchParams.get("departureTo");
 
   const [departureCities, setDepartureCities] = useState<OriginOption[]>(() => mergeOriginOptions());
-  const [preferredCurrency, setPreferredCurrency] = useState(() =>
-    getPreferredCurrency(getUserPreferences()),
-  );
+  const preferredCurrency = usePreferredCurrency();
   const [budget, setBudget] = useState(() => initialBudget ?? (getUserPreferences().budget || 10000000));
   const [fromCity, setFromCity] = useState(() => urlFrom || getUserPreferences().homeAirport || "HAN");
   const [destination, setDestination] = useState(() => urlDest || "");
@@ -195,7 +194,6 @@ export function SearchPage({
       });
     loadRemoteUserPreferences().then((remote) => {
       if (!remote) return;
-      if (remote.preferredCurrency) setPreferredCurrency(getPreferredCurrency(remote));
       if (remote.budget) setBudget(remote.budget);
       if (!urlFrom && remote.homeAirport) setFromCity(remote.homeAirport);
       if (remote.maxStops != null) setMaxStops(remote.maxStops);

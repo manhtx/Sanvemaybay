@@ -19,7 +19,7 @@ import {
 import { Deal } from "../data/deals";
 import { getObservedFares, getDeals, getTrackedRoutes } from "../data/api";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
-import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { getUserPreferences, usePreferredCurrency } from "../lib/preferences";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
@@ -170,7 +170,7 @@ export function HomePage({
     return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
   }, []);
 
-  const preferredCurrency = getPreferredCurrency(getUserPreferences());
+  const preferredCurrency = usePreferredCurrency();
   const [deals, setDeals] = useState<Deal[]>(() =>
     initialDeals ? rankPersonalizedFeed(initialDeals, getUserPreferences()) : [],
   );
@@ -517,6 +517,7 @@ export function HomePage({
                     <DealCard
                       deal={deal}
                       locale={activeLocale}
+                      preferredCurrency={preferredCurrency}
                       onWatch={(d) => {
                         setSelectedWatchDeal(d);
                         setWatchOpen(true);

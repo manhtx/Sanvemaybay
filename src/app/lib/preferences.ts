@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import {
   DEFAULT_CURRENCY,
@@ -159,6 +160,20 @@ export function subscribeCurrencyChange(
   return () => {
     target.removeEventListener(CURRENCY_CHANGE_EVENT, handleCurrencyEvent);
   };
+}
+
+export function usePreferredCurrency(): SupportedCurrency {
+  const [preferredCurrency, setPreferredCurrency] = useState<SupportedCurrency>(() =>
+    getPreferredCurrency(getUserPreferences()),
+  );
+
+  useEffect(() => {
+    return subscribeCurrencyChange((nextCurrency) => {
+      setPreferredCurrency(nextCurrency);
+    });
+  }, []);
+
+  return preferredCurrency;
 }
 
 export async function loadRemoteUserPreferences(): Promise<UserPreferences | undefined> {

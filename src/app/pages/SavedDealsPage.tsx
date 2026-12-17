@@ -17,7 +17,7 @@ import {
   formatTripPlanJson,
   formatTripPlanText,
 } from "../domain/tripPlanShare";
-import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { getPreferredCurrency, getUserPreferences, usePreferredCurrency } from "../lib/preferences";
 import {
   syncSavedWithRemote,
   mutateBookmarkOptimistic,
@@ -325,7 +325,7 @@ export function SavedDealsPage({
   const [savedPlans, setSavedPlans] = useState<SavedTripPlan[]>(() => listSavedTripPlans());
   const [loading, setLoading] = useState(() => initialDeals === undefined);
   const [selectedWatchDeal, setSelectedWatchDeal] = useState<Deal | null>(null);
-  const preferredCurrency = getPreferredCurrency(getUserPreferences());
+  const preferredCurrency = usePreferredCurrency();
 
   useEffect(() => {
     const handleLocaleEvent = (event: Event) => {

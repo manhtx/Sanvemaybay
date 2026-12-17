@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   SlidersHorizontal,
   ChevronDown,
@@ -15,7 +15,7 @@ import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import { getObservedFares, getDealsResult, getTrackedRoutes } from "../data/api";
 import { formatOriginLabel, mergeOriginOptions, OriginOption } from "../data/origins";
-import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
+import { getUserPreferences, usePreferredCurrency } from "../lib/preferences";
 import { buildDealsCatalogView, type DealsCatalogSortMode } from "../domain/dealsCatalogView";
 import {
   LOCALE_CHANGE_EVENT,
@@ -127,7 +127,13 @@ export function DealsPage({
     }
   }, [sort, currentPage, originFilter, selectedMonth, maxBudget, directOnly]);
 
+  const skipInitialFetchRef = useRef(initialDeals !== undefined);
+
   useEffect(() => {
+    if (skipInitialFetchRef.current) {
+      skipInitialFetchRef.current = false;
+      return;
+    }
     void loadOpportunities();
   }, [loadOpportunities]);
 
@@ -168,7 +174,7 @@ export function DealsPage({
   }, []);
 
   const preferences = useMemo(() => getUserPreferences(), []);
-  const preferredCurrency = getPreferredCurrency(preferences);
+  const preferredCurrency = usePreferredCurrency();
 
   const catalogEntries = useMemo(
     () =>
