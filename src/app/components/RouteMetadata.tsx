@@ -1,5 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
+import {
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
 import { getRouteMetadata } from "../lib/routeMetadata";
 
 function upsertMeta(selector: string, attributes: Record<string, string>, content: string) {
@@ -24,9 +30,20 @@ function upsertCanonical(href: string) {
 
 export function RouteMetadata() {
   const { pathname } = useLocation();
+  const [locale, setLocale] = useState<Locale>(() => readStoredLocale());
 
   useEffect(() => {
-    const metadata = getRouteMetadata(pathname);
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+
+  useEffect(() => {
+    const metadata = getRouteMetadata(pathname, locale);
     const configuredOrigin = import.meta.env.VITE_PUBLIC_SITE_URL?.replace(/\/$/, "");
     const origin = configuredOrigin || window.location.origin;
     const canonicalUrl = new URL(pathname, `${origin}/`).toString();
@@ -38,7 +55,7 @@ export function RouteMetadata() {
     upsertMeta('meta[property="og:description"]', { property: "og:description" }, metadata.description);
     upsertMeta('meta[property="og:url"]', { property: "og:url" }, canonicalUrl);
     upsertCanonical(canonicalUrl);
-  }, [pathname]);
+  }, [pathname, locale]);
 
   return null;
 }
