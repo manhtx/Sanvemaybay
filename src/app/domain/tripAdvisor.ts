@@ -1,5 +1,10 @@
 import { Deal } from "../data/deals";
 import {
+  CURRENCY_CONFIG,
+  isSupportedCurrency,
+  type SupportedCurrency,
+} from "./currency";
+import {
   calculateTripBudget,
   DESTINATION_COST_REFERENCES,
   getDestinationCostReference,
@@ -37,12 +42,33 @@ export interface TripAdvice {
   epistemicDisclaimerVi: string;
 }
 
-function isDealFreshAndValid(deal: Deal, maxFreshnessMinutes: number): boolean {
+function resolveDealCurrency(currency: unknown): SupportedCurrency | null {
+  if (currency === undefined || currency === null || currency === "") {
+    return "VND";
+  }
+  if (typeof currency !== "string") return null;
+  if (currency === "VND") return "VND";
+  const normalized = currency.trim().toUpperCase();
+  return isSupportedCurrency(normalized) ? normalized : null;
+}
+
+function normalizeDealFareToVnd(deal: Deal): number | null {
+  const currency = resolveDealCurrency(deal.currency);
+  if (!currency) return null;
+  const config = CURRENCY_CONFIG[currency];
+  if (!config || !Number.isFinite(config.vndPerUnit) || config.vndPerUnit <= 0) {
+    return null;
+  }
+  const vnd = currency === "VND" ? deal.realTotal : Math.round(deal.realTotal * config.vndPerUnit);
+  return Number.isFinite(vnd) && vnd > 0 ? vnd : null;
+}
+
+export function isDealFreshAndValid(deal: Deal, maxFreshnessMinutes: number): boolean {
   if (!deal || typeof deal !== "object") return false;
   if (!deal.id || !deal.fromCode?.trim() || !deal.toCode?.trim()) return false;
   if (!Number.isFinite(deal.realTotal) || deal.realTotal <= 0) return false;
   if (!Number.isFinite(deal.price) || deal.price <= 0) return false;
-  if (deal.currency && deal.currency.trim().toUpperCase() !== "VND") return false;
+  if (normalizeDealFareToVnd(deal) === null) return false;
   if (deal.linkKind === "stale" || deal.linkKind === "historical") return false;
   if (
     typeof deal.freshnessMinutes === "number" &&
@@ -129,13 +155,15 @@ export function buildTripAdvice(deals: readonly Deal[], input: TripAdvisorInput)
     if (!isDealFreshAndValid(deal, maxFreshnessMinutes)) continue;
     if (deal.fromCode.trim().toUpperCase() !== origin) continue;
 
+    const observedFlightTotalVnd = normalizeDealFareToVnd(deal);
+    if (observedFlightTotalVnd === null) continue;
+
     const destinationCode = deal.toCode.trim().toUpperCase();
     const isDomestic = deal.tripType === "domestic";
     const hasDestinationReference = Boolean(DESTINATION_COST_REFERENCES[destinationCode]);
 
     if (!useEpistemicBudget) {
       const dailyCost = isDomestic ? 700_000 : 1_200_000;
-      const observedFlightTotalVnd = deal.realTotal;
       const assumedDestinationTotalVnd = days * dailyCost;
       const estimatedTripBudget = observedFlightTotalVnd + assumedDestinationTotalVnd;
       const budgetRemaining = budget - estimatedTripBudget;
@@ -176,7 +204,7 @@ export function buildTripAdvice(deals: readonly Deal[], input: TripAdvisorInput)
     }
 
     const tripBudget = calculateTripBudget({
-      flightFareVnd: deal.realTotal,
+      flightFareVnd: observedFlightTotalVnd,
       destinationCode,
       isDomestic,
       nights,

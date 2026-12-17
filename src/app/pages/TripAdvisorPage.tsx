@@ -15,10 +15,17 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { getDeals } from "../data/api";
+import { getDeals, getTrackedRoutes } from "../data/api";
 import { Deal, formatVND } from "../data/deals";
+import {
+  DEFAULT_ORIGIN_HUBS,
+  formatOriginLabel,
+  mergeOriginOptions,
+  type OriginOption,
+} from "../data/origins";
 import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
+import { GLOBAL_HUBS } from "../domain/globalHubs";
 import {
   estimateHotelIntelligence,
   type HotelSeason,
@@ -119,7 +126,10 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
   const [deals, setDeals] = useState<Deal[]>(() => initialDeals ?? []);
   const [loading, setLoading] = useState(() => !initialDeals);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [origin, setOrigin] = useState(() => getUserPreferences().homeAirport);
+  const [origin, setOrigin] = useState(() => getUserPreferences().homeAirport || "HAN");
+  const [trackedOriginOptions, setTrackedOriginOptions] = useState<OriginOption[]>(() =>
+    mergeOriginOptions(undefined, DEFAULT_ORIGIN_HUBS),
+  );
   const [budget, setBudget] = useState(() => getUserPreferences().budget);
   const preferredCurrency = getPreferredCurrency(getUserPreferences());
   const budgetDisplay = formatCurrencyDisplay(budget, preferredCurrency);
@@ -208,6 +218,50 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
     };
   }, [initialDeals, ta.loadErrorText]);
 
+  useEffect(() => {
+    let cancelled = false;
+    getTrackedRoutes()
+      .then((routes) => {
+        if (!cancelled) {
+          setTrackedOriginOptions(mergeOriginOptions(routes, DEFAULT_ORIGIN_HUBS));
+        }
+      })
+      .catch(() => {
+        // Keep default origin hubs when tracked routes fail to load
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const originOptions = useMemo(() => {
+    const dealRoutes = deals.map((deal) => ({
+      originCode: deal.fromCode,
+      originName: deal.from,
+    }));
+    const globalHubOptions: OriginOption[] = GLOBAL_HUBS.map((hub) => ({
+      code: hub.code,
+      name: hub.name,
+    }));
+    const merged = mergeOriginOptions(dealRoutes, [
+      ...trackedOriginOptions,
+      ...globalHubOptions,
+    ]);
+    const normalizedOrigin = origin.trim().toUpperCase();
+    if (normalizedOrigin && !merged.some((opt) => opt.code === normalizedOrigin)) {
+      return [...merged, { code: normalizedOrigin, name: normalizedOrigin }];
+    }
+    return merged;
+  }, [deals, trackedOriginOptions, origin]);
+
+  const hasNonVndAdvice = useMemo(
+    () =>
+      advice.some(
+        (item) => Boolean(item.deal.currency) && item.deal.currency.trim().toUpperCase() !== "VND",
+      ),
+    [advice],
+  );
+
   return (
     <main className="min-h-screen bg-stone-50 text-stone-900 pt-10 pb-20 px-4">
       <div className="max-w-5xl mx-auto">
@@ -233,12 +287,18 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
               <MapPin className="w-4 h-4 text-sky-600" />
               {ta.originLabel}
             </span>
-            <input
+            <select
               aria-label={ta.originAriaLabel}
               value={origin}
               onChange={(event) => setOrigin(event.target.value.toUpperCase())}
               className="mt-1.5 w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
-            />
+            >
+              {originOptions.map((option) => (
+                <option key={option.code} value={option.code}>
+                  {formatOriginLabel(option)}
+                </option>
+              ))}
+            </select>
           </label>
 
           <label className="text-xs font-semibold text-stone-700">
@@ -428,7 +488,7 @@ export function TripAdvisorPage({ initialDeals, locale }: TripAdvisorPageProps) 
           <Info className="h-4 w-4 shrink-0 text-sky-700 mt-0.5" />
           <div className="space-y-1">
             <p>{ta.nonLiveHotelDisclosure}</p>
-            {preferredCurrency !== "VND" && (
+            {(preferredCurrency !== "VND" || hasNonVndAdvice) && (
               <p data-testid="trip-advisor-currency-disclaimer" className="text-sky-800">
                 {REFERENCE_RATE_DISCLAIMER}
               </p>
