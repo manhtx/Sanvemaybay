@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Bell, Calendar, Clock, Heart, Plane, ShieldCheck, Trash2 } from "lucide-react";
 import { Deal, formatVND } from "../data/deals";
 import { getDestinationVisual, getDestinationWebpPath } from "../data/destinations";
-import { formatFreshnessAgeVi } from "../data/api";
 import {
   createOpportunitySnapshot,
   isBookmarkedDeal,
@@ -11,6 +10,14 @@ import {
 } from "../lib/bookmarks";
 import { trackProductEvent } from "../lib/analytics";
 import { convertFromVnd, type SupportedCurrency } from "../domain/currency";
+import {
+  LOCALE_CHANGE_EVENT,
+  formatFreshnessLabel,
+  getDictionary,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 import { isPartnerAffiliateDeal } from "../lib/bookingUrls";
 
@@ -28,38 +35,58 @@ export interface DealCardProps {
   onWatch?: (deal: Deal) => void;
   savedMeta?: SavedCardMeta;
   preferredCurrency?: SupportedCurrency;
+  locale?: Locale;
 }
 
-function formatShortDateVi(dateStr?: string) {
+function formatShortDate(dateStr: string | undefined, locale: Locale) {
   if (!dateStr) return "";
   const parsed = Date.parse(dateStr);
   if (!Number.isFinite(parsed)) return dateStr;
-  return new Date(parsed).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+  return new Date(parsed).toLocaleDateString(locale === "en" ? "en-US" : "vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+  });
 }
 
-export function getConfidenceBadgeInfo(confidence?: number): {
+function getFreshnessMinutes(deal: Deal): number {
+  const minutes = Number(deal.freshnessMinutes);
+  if (Number.isFinite(minutes) && minutes >= 0) {
+    return minutes;
+  }
+  const parsed = Date.parse(String(deal.observedAt ?? ""));
+  if (Number.isFinite(parsed)) {
+    return Math.max(0, Math.round((Date.now() - parsed) / 60_000));
+  }
+  return Number.NaN;
+}
+
+export function getConfidenceBadgeInfo(
+  confidence?: number,
+  locale: Locale = "vi",
+): {
   level: "high" | "medium" | "low";
   label: string;
   className: string;
 } {
+  const { dealCard } = getDictionary(locale);
   const c = confidence ?? 0;
   if (c >= 0.75) {
     return {
       level: "high",
-      label: "Tin cậy: Cao",
+      label: dealCard.confidenceHigh,
       className: "bg-emerald-50 text-emerald-900 border-emerald-300",
     };
   }
   if (c >= 0.5) {
     return {
       level: "medium",
-      label: "Tin cậy: TB",
+      label: dealCard.confidenceMedium,
       className: "bg-sky-50 text-sky-900 border-sky-300",
     };
   }
   return {
     level: "low",
-    label: "Tin cậy: Thấp",
+    label: dealCard.confidenceLow,
     className: "bg-stone-100 text-stone-800 border-stone-300",
   };
 }
@@ -75,12 +102,31 @@ export function isQualifiedDiscountForDisplay(deal: Deal): boolean {
   return confidence >= 0.5;
 }
 
-export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCardProps) {
+export function DealCard({
+  deal,
+  onWatch,
+  savedMeta,
+  preferredCurrency,
+  locale: controlledLocale,
+}: DealCardProps) {
   const targetId = deal.opportunityId || deal.id;
   const [bookmarked, setBookmarked] = useState(
     () => isBookmarkedDeal(targetId) || isBookmarkedDeal(deal.id),
   );
   const [imgFailed, setImgFailed] = useState(false);
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const dict = getDictionary(activeLocale);
+
+  useEffect(() => {
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      const next = normalizeLocale(detail?.locale ?? readStoredLocale());
+      setInternalLocale(next);
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
 
   const effectiveCurrency = preferredCurrency ?? getPreferredCurrency(getUserPreferences());
   const convertedReference =
@@ -95,15 +141,21 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
     deal.image && deal.image.startsWith("/") ? deal.image : null;
   const imageSrc = !imgFailed ? (customLocalImage ?? hostedWebp) : null;
 
-  const confBadge = getConfidenceBadgeInfo(deal.confidence);
+  const confBadge = getConfidenceBadgeInfo(deal.confidence, activeLocale);
   const showDiscount = isQualifiedDiscountForDisplay(deal);
   const isPartnerAffiliate = isPartnerAffiliateDeal(deal);
   const discountVal = deal.discountPercent != null ? deal.discountPercent : deal.discount;
   const freshnessLabel =
-    deal.expiresIn && deal.expiresIn.startsWith("Cập nhật")
+    activeLocale === "vi" && deal.expiresIn && deal.expiresIn.startsWith("Cập nhật")
       ? deal.expiresIn
-      : formatFreshnessAgeVi(deal.freshnessMinutes, deal.observedAt);
-  const tripPassengerLabel = deal.returnDate ? "Khứ hồi · 1 người lớn" : "Một chiều · 1 người lớn";
+      : formatFreshnessLabel(getFreshnessMinutes(deal), activeLocale);
+  const tripPassengerLabel = deal.returnDate
+    ? dict.dealCard.roundTripPassenger
+    : dict.dealCard.oneWayPassenger;
+  const stopsLabel =
+    deal.stops === 0
+      ? dict.dealCard.nonstop
+      : `${deal.stops} ${deal.stops === 1 ? dict.dealCard.stopSingular : dict.dealCard.stopPlural}`;
 
   // Accessible WCAG AA color-coded discount pill (>= 5.5:1 contrast)
   const discountBadgeClass =
@@ -138,11 +190,11 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
     savedMeta?.onRemove?.();
   };
 
-  const departFormatted = formatShortDateVi(deal.departDate);
-  const returnFormatted = formatShortDateVi(deal.returnDate);
+  const departFormatted = formatShortDate(deal.departDate, activeLocale);
+  const returnFormatted = formatShortDate(deal.returnDate, activeLocale);
   const dateRangeText = returnFormatted
     ? `${departFormatted} – ${returnFormatted}`
-    : `Khởi hành ${departFormatted}`;
+    : `${dict.dealCard.departPrefix} ${departFormatted}`;
 
   return (
     <article
@@ -153,13 +205,13 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--color-surface-strong)]">
         <Link
           to={cardTarget}
-          aria-label={`Chi tiết chuyến bay ${deal.fromCode} đến ${deal.toCode}, ${formatVND(deal.price)}`}
+          aria-label={`${dict.dealCard.cardAriaPrefix} ${deal.fromCode} ${dict.dealCard.cardAriaTo} ${deal.toCode}, ${formatVND(deal.price)}`}
           className="block h-full w-full"
         >
           {imageSrc ? (
             <img
               src={imageSrc}
-              alt={`${visual.city} (${deal.toCode}) — chuyến bay từ ${deal.fromCode}`}
+              alt={`${visual.city} (${deal.toCode}) — ${dict.dealCard.imageAltFrom} ${deal.fromCode}`}
               width={640}
               height={400}
               loading="lazy"
@@ -181,7 +233,7 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
                   {visual.flag}
                 </span>
                 <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 backdrop-blur-xs">
-                  {visual.country || "Quốc tế"}
+                  {visual.country || dict.dealCard.internationalFallback}
                 </span>
               </div>
               <div>
@@ -209,7 +261,7 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
           {onWatch && (
             <button
               type="button"
-              aria-label="Theo dõi"
+              aria-label={dict.dealCard.watchAriaLabel}
               onClick={handleWatchClick}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-black/45 hover:bg-black/65 text-white transition-colors"
             >
@@ -219,7 +271,7 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
           {savedMeta?.onRemove ? (
             <button
               type="button"
-              aria-label="Bỏ lưu cơ hội"
+              aria-label={dict.dealCard.removeBookmarkAriaLabel}
               onClick={handleRemoveClick}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-black/45 hover:bg-rose-700 text-white transition-colors"
             >
@@ -228,7 +280,11 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
           ) : (
             <button
               type="button"
-              aria-label={bookmarked ? "Bỏ lưu cơ hội" : "Lưu cơ hội"}
+              aria-label={
+                bookmarked
+                  ? dict.dealCard.removeBookmarkAriaLabel
+                  : dict.dealCard.saveBookmarkAriaLabel
+              }
               onClick={toggleBookmark}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-black/45 hover:bg-black/65 text-white transition-colors"
             >
@@ -244,7 +300,7 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
         {/* Bottom-left Discount Pill ONLY when qualified (or verification warning) */}
         {deal.needsVerification ? (
           <div className="absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[11px] font-semibold shadow-xs">
-            Cần kiểm chứng giá
+            {dict.dealCard.needsVerification}
           </div>
         ) : showDiscount ? (
           <div
@@ -281,7 +337,7 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
             <Plane className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" />
             <span className="font-medium truncate max-w-[180px]">{deal.airline}</span>
             <span aria-hidden="true">·</span>
-            <span>{deal.stops === 0 ? "Bay thẳng" : `${deal.stops} điểm dừng`}</span>
+            <span>{stopsLabel}</span>
             {deal.duration && (
               <>
                 <span aria-hidden="true">·</span>
@@ -305,13 +361,17 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
         {savedMeta && (
           <div className="rounded-lg bg-[var(--color-surface-soft)] border border-[var(--color-hairline-soft)] p-2.5 grid grid-cols-2 gap-2 text-xs">
             <div>
-              <div className="text-[11px] text-[var(--color-muted)]">Giá lúc lưu</div>
+              <div className="text-[11px] text-[var(--color-muted)]">
+                {dict.dealCard.savedPriceLabel}
+              </div>
               <div className="font-bold text-[var(--color-ink)] tabular-nums">
                 {savedMeta.savedPrice > 0 ? formatVND(savedMeta.savedPrice) : "—"}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-[var(--color-muted)]">Biến động</div>
+              <div className="text-[11px] text-[var(--color-muted)]">
+                {dict.dealCard.priceChangeLabel}
+              </div>
               {savedMeta.hasCurrentObservation && savedMeta.priceDiff !== null ? (
                 <div
                   className={`font-semibold tabular-nums ${
@@ -323,11 +383,11 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
                   }`}
                 >
                   {savedMeta.priceDiff === 0
-                    ? "Không đổi"
+                    ? dict.dealCard.priceUnchanged
                     : `${savedMeta.priceDiff < 0 ? "↓ " : "↑ "}${formatVND(Math.abs(savedMeta.priceDiff))} (${savedMeta.priceDiffPercent}%)`}
                 </div>
               ) : (
-                <div className="text-[var(--color-muted)]">Đang chờ quét mới</div>
+                <div className="text-[var(--color-muted)]">{dict.dealCard.awaitingRescan}</div>
               )}
             </div>
           </div>
@@ -352,7 +412,7 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
 
             {!showDiscount && !deal.needsVerification && deal.discountPercent === null && (
               <span className="text-[11px] text-[var(--color-muted)]">
-                Chưa đủ lịch sử giá
+                {dict.dealCard.insufficientHistory}
               </span>
             )}
           </div>
@@ -363,7 +423,7 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
               title={convertedReference.disclaimer}
               className="text-[11px] text-[var(--color-muted)] tabular-nums"
             >
-              ≈ {convertedReference.formatted} (tham chiếu · {convertedReference.rateAsOf.slice(0, 10)})
+              ≈ {convertedReference.formatted} ({dict.disclosures.currencyReferencePrefix} · {convertedReference.rateAsOf.slice(0, 10)})
             </div>
           )}
 
@@ -372,7 +432,7 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
               data-testid="deal-card-affiliate-disclosure"
               className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950"
             >
-              <span>Liên kết đối tác</span>
+              <span>{dict.disclosures.affiliateBadge}</span>
             </div>
           )}
 
@@ -382,7 +442,7 @@ export function DealCard({ deal, onWatch, savedMeta, preferredCurrency }: DealCa
               <span className="truncate">{freshnessLabel}</span>
             </span>
             <span className="font-semibold text-[var(--color-primary)] shrink-0">
-              Chi tiết →
+              {dict.dealCard.detailsCta}
             </span>
           </div>
         </div>

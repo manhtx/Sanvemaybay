@@ -28,6 +28,13 @@ import {
   type SourceCitedPromotion,
 } from "../domain/promotionCatalog";
 import { matchPromotions, type Promotion } from "../domain/promotionMatching";
+import {
+  LOCALE_CHANGE_EVENT,
+  getDictionary,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
 import { rankPersonalizedFeed } from "../domain/travelFeed";
 import { DealCard, isQualifiedDiscountForDisplay } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
@@ -47,6 +54,7 @@ export interface HomePageProps {
   initialDeals?: Deal[];
   promotions?: Promotion[];
   now?: Date;
+  locale?: Locale;
 }
 
 /**
@@ -82,21 +90,36 @@ export function enrichHomeDealsWithPromotions(
   });
 }
 
-const categories = [
-  { id: "all", label: "Tất cả tuyến", icon: Sparkles },
-  { id: "domestic", label: "Nội địa VN", icon: PlaneTakeoff },
-  { id: "asia", label: "Đông Nam Á", icon: Globe2 },
-  { id: "east-asia", label: "Đông Bắc Á", icon: Compass },
-  { id: "direct", label: "Bay thẳng", icon: CalendarDays },
-  { id: "deep-discount", label: "Giảm ≥ 30%", icon: Zap },
-];
+const categoryDefinitions = [
+  { id: "all", key: "all", icon: Sparkles },
+  { id: "domestic", key: "domestic", icon: PlaneTakeoff },
+  { id: "asia", key: "asia", icon: Globe2 },
+  { id: "east-asia", key: "eastAsia", icon: Compass },
+  { id: "direct", key: "direct", icon: CalendarDays },
+  { id: "deep-discount", key: "deepDiscount", icon: Zap },
+] as const;
 
 export function HomePage({
   initialDeals,
   promotions = PROMOTION_CATALOG,
   now,
+  locale: controlledLocale,
 }: HomePageProps = {}) {
   const navigate = useNavigate();
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const dict = getDictionary(activeLocale);
+
+  useEffect(() => {
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      const next = normalizeLocale(detail?.locale ?? readStoredLocale());
+      setInternalLocale(next);
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+
   const preferredCurrency = getPreferredCurrency(getUserPreferences());
   const [deals, setDeals] = useState<Deal[]>(() =>
     initialDeals ? rankPersonalizedFeed(initialDeals, getUserPreferences()) : [],
@@ -205,20 +228,21 @@ export function HomePage({
       <section className="bg-[var(--color-canvas)] pt-8 pb-5 border-b border-[var(--color-hairline-soft)]">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12 text-center">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--color-surface-soft)] border border-[var(--color-hairline)] text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-wider mb-3">
-            <span>Hệ thống giám sát & đối chiếu giá vé độc lập</span>
+            <span>{dict.home.heroBadge}</span>
           </div>
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--color-ink)] tracking-tight leading-[1.15]">
-            Biết mức giá nào <span className="text-[var(--color-primary)]">thực sự đáng chú ý.</span>
+            {dict.home.heroTitleLead}{" "}
+            <span className="text-[var(--color-primary)]">{dict.home.heroTitleHighlight}</span>
           </h1>
           <p className="text-sm sm:text-base text-[var(--color-muted)] leading-relaxed mt-2 max-w-2xl mx-auto">
-            Farely không bán vé và không nhận tiền hoa hồng để đẩy giá. Hệ thống liên tục quét và đối chiếu mức giá quan sát với chuỗi giá lịch sử 30–90 ngày trước khi bạn quyết định mua.
+            {dict.home.heroSubtitle}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
             <Link
               to="/deals"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] text-white rounded-full font-bold text-xs transition-colors shadow-xs"
             >
-              <span>Xem sổ cơ hội hôm nay</span>
+              <span>{dict.home.ctaDeals}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <Link
@@ -226,14 +250,14 @@ export function HomePage({
               className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-white hover:bg-[var(--color-surface-soft)] text-[var(--color-ink)] border border-[var(--color-hairline)] rounded-full font-semibold text-xs transition-colors"
             >
               <CalendarDays className="w-3.5 h-3.5 text-[var(--color-primary)]" />
-              <span>Lịch giá 90 ngày</span>
+              <span>{dict.home.ctaCalendar90d}</span>
             </Link>
             <Link
               to="/tet-2027"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 rounded-full font-bold text-xs transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5 text-rose-700" />
-              <span>Vé Tết 2027</span>
+              <span>{dict.home.ctaTet2027}</span>
             </Link>
             <button
               type="button"
@@ -244,7 +268,7 @@ export function HomePage({
               className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-[var(--color-surface-soft)] hover:bg-[var(--color-surface-strong)] text-[var(--color-ink)] border border-[var(--color-hairline)] rounded-full font-semibold text-xs transition-colors"
             >
               <Bell className="w-3.5 h-3.5 text-[var(--color-primary)]" />
-              <span>Tạo cảnh báo giá</span>
+              <span>{dict.home.ctaCreateAlert}</span>
             </button>
           </div>
         </div>
@@ -259,7 +283,7 @@ export function HomePage({
           >
             <div className="flex-1 min-w-[130px] px-3 sm:px-5 py-1.5 sm:border-r border-[var(--color-hairline-soft)] text-left">
               <label htmlFor="home-origin" className="block text-[11px] font-bold text-[var(--color-ink)] tracking-wider uppercase">
-                Điểm đi
+                {dict.home.originLabel}
               </label>
               <select
                 id="home-origin"
@@ -277,12 +301,12 @@ export function HomePage({
 
             <div className="flex-1 min-w-[150px] px-3 sm:px-5 py-1.5 sm:border-r border-[var(--color-hairline-soft)] text-left">
               <label htmlFor="home-destination" className="block text-[11px] font-bold text-[var(--color-ink)] tracking-wider uppercase">
-                Điểm đến
+                {dict.home.destinationLabel}
               </label>
               <input
                 id="home-destination"
                 type="text"
-                placeholder="Lọc mã sân bay hoặc thành phố"
+                placeholder={dict.home.destinationPlaceholder}
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
                 className="w-full bg-transparent text-sm text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none"
@@ -291,7 +315,7 @@ export function HomePage({
 
             <div className="hidden sm:block flex-1 min-w-0 px-4 py-1.5 border-r border-[var(--color-hairline-soft)] text-left">
               <label htmlFor="home-dates" className="block text-[11px] font-bold text-[var(--color-ink)] tracking-wider uppercase">
-                Ngày đi từ
+                {dict.home.departDateLabel}
               </label>
               <input
                 id="home-dates"
@@ -304,7 +328,7 @@ export function HomePage({
 
             <div className="hidden md:block flex-1 min-w-0 px-4 py-1.5 text-left">
               <label htmlFor="home-return-date" className="block text-[11px] font-bold text-[var(--color-ink)] tracking-wider uppercase">
-                Đến ngày
+                {dict.home.returnDateLabel}
               </label>
               <input
                 id="home-return-date"
@@ -317,7 +341,7 @@ export function HomePage({
 
             <button
               type="submit"
-              aria-label="Lọc vé máy bay đã quan sát"
+              aria-label={dict.home.searchSubmitAriaLabel}
               className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] text-white flex items-center justify-center shrink-0 transition-transform active:scale-95 shadow-xs"
             >
               <Search className="w-5 h-5 text-white stroke-[2.5]" />
@@ -331,7 +355,7 @@ export function HomePage({
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
           <div className="flex items-center justify-between gap-4 py-3">
             <div className="flex items-center gap-5 overflow-x-auto no-scrollbar scroll-smooth">
-              {categories.map((cat) => {
+              {categoryDefinitions.map((cat) => {
                 const Icon = cat.icon;
                 const active = activeCategory === cat.id;
                 return (
@@ -346,7 +370,7 @@ export function HomePage({
                     }`}
                   >
                     <Icon className={`w-5 h-5 ${active ? "text-[var(--color-primary)]" : "text-[var(--color-muted)]"}`} />
-                    <span>{cat.label}</span>
+                    <span>{dict.home.categories[cat.key]}</span>
                   </button>
                 );
               })}
@@ -359,7 +383,7 @@ export function HomePage({
                 className="flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl border border-[var(--color-hairline)] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-ink)] transition-colors"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>Bộ lọc chi tiết</span>
+                <span>{dict.home.detailedFilters}</span>
               </button>
             </div>
           </div>
@@ -373,12 +397,12 @@ export function HomePage({
           <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
             <div className="min-w-0">
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
-                {hasQualifiedDeals ? "Cơ hội vé giảm sâu đã xác thực lịch sử" : "Giá thấp nhất đang theo dõi"}
+                {hasQualifiedDeals ? dict.home.feedTitleQualified : dict.home.feedTitleLowest}
               </h2>
               <p className="text-sm text-[var(--color-muted)] mt-1">
                 {hasQualifiedDeals
-                  ? `Đã xác thực ${qualifiedCount} hành trình thấp hơn trung vị lịch sử (≥ 8 ngày quét độc lập, tin cậy từ TB trở lên).`
-                  : "Chưa có tuyến nào tích lũy đủ ≥ 8 ngày lịch sử để gọi là deal giảm giá. Dưới đây là mức giá thấp nhất vừa ghi nhận trong 48 giờ qua."}
+                  ? `${dict.home.feedSubtitleQualifiedPrefix} ${qualifiedCount} ${dict.home.feedSubtitleQualifiedSuffix}`
+                  : dict.home.feedSubtitleLowest}
               </p>
             </div>
 
@@ -391,7 +415,7 @@ export function HomePage({
               className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl border border-[var(--color-primary)] text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-surface-soft)] transition-colors shrink-0"
             >
               <Bell className="w-3.5 h-3.5" />
-              <span>Tạo cảnh báo giá</span>
+              <span>{dict.home.ctaCreateAlert}</span>
             </button>
           </div>
 
@@ -401,9 +425,10 @@ export function HomePage({
               role="status"
               className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
             >
-              <span className="font-bold">Dữ liệu hiện có đã quá 6 giờ</span>
-              {feedAgeMinutes != null && ` (cập nhật ${Math.max(1, Math.round(feedAgeMinutes / 60))} giờ trước)`}.{" "}
-              Các vé quá 48 giờ đã được loại bỏ; vui lòng kiểm tra lại giá trực tiếp khi đặt vé.
+              <span className="font-bold">{dict.home.staleBannerTitle}</span>
+              {feedAgeMinutes != null &&
+                ` (${dict.home.staleBannerHoursPrefix} ${Math.max(1, Math.round(feedAgeMinutes / 60))} ${dict.home.staleBannerHoursSuffix})`}
+              . {dict.home.staleBannerBody}
             </div>
           )}
 
@@ -433,6 +458,7 @@ export function HomePage({
                   <div key={deal.id} className="flex flex-col gap-2">
                     <DealCard
                       deal={deal}
+                      locale={activeLocale}
                       onWatch={(d) => {
                         setSelectedWatchDeal(d);
                         setWatchOpen(true);
@@ -462,17 +488,21 @@ export function HomePage({
                         </div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-sky-800">
                           <span>
-                            Hiệu lực đến{" "}
-                            {new Date(bestPromotion.promotion.validUntil).toLocaleDateString("vi-VN")}
+                            {dict.home.promoValidUntilPrefix}{" "}
+                            {new Date(bestPromotion.promotion.validUntil).toLocaleDateString(
+                              activeLocale === "en" ? "en-US" : "vi-VN",
+                            )}
                           </span>
                           <span>
                             ·{" "}
                             {minFareDisplay
-                              ? `Giá vé tối thiểu ${minFareDisplay.vndFormatted}${minFareDisplay.referenceText ? ` (${minFareDisplay.referenceText})` : ""}`
-                              : "Không yêu cầu giá tối thiểu"}
+                              ? `${dict.home.promoMinFarePrefix} ${minFareDisplay.vndFormatted}${minFareDisplay.referenceText ? ` (${minFareDisplay.referenceText})` : ""}`
+                              : dict.home.promoNoMinFare}
                           </span>
                           {matchedPromotions.length > 1 && (
-                            <span>· +{matchedPromotions.length - 1} ưu đãi khác</span>
+                            <span>
+                              · +{matchedPromotions.length - 1} {dict.home.promoMoreSuffix}
+                            </span>
                           )}
                         </div>
                         <p className="text-[10px] text-sky-900 leading-snug">
@@ -485,7 +515,9 @@ export function HomePage({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-800 hover:underline"
                           >
-                            <span>Nguồn: {bestPromotion.promotion.sourceLabel}</span>
+                            <span>
+                              {dict.home.promoSourcePrefix} {bestPromotion.promotion.sourceLabel}
+                            </span>
                             <ExternalLink className="w-2.5 h-2.5" />
                           </a>
                         </div>
@@ -498,10 +530,10 @@ export function HomePage({
           ) : (
             <div className="text-center py-14 px-4 border border-dashed border-[var(--color-hairline)] rounded-2xl bg-[var(--color-surface-soft)] space-y-3">
               <p className="text-base font-bold text-[var(--color-ink)]">
-                Giá thấp nhất đang theo dõi — hiện chưa có bản ghi tươi trong 48 giờ qua
+                {dict.home.emptyTitle}
               </p>
               <p className="text-sm text-[var(--color-muted)] max-w-lg mx-auto">
-                Hệ thống không hiển thị vé cũ quá 48 giờ hoặc phần trăm giảm giá chưa đủ 8 ngày lịch sử. Hãy tạo cảnh báo để nhận thông báo ngay khi tuyến bạn chọn giảm dưới mức mong muốn.
+                {dict.home.emptyBody}
               </p>
               <div className="pt-2">
                 <button
@@ -513,7 +545,7 @@ export function HomePage({
                   className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] text-white text-xs font-bold transition-colors"
                 >
                   <Bell className="w-4 h-4" />
-                  <span>Tạo cảnh báo cho tuyến của bạn</span>
+                  <span>{dict.home.emptyCta}</span>
                 </button>
               </div>
             </div>
@@ -535,10 +567,10 @@ export function HomePage({
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
           <div className="text-center max-w-2xl mx-auto mb-8">
             <h2 className="text-xl sm:text-2xl font-bold text-[var(--color-ink)] tracking-tight">
-              3 nguyên tắc đánh giá giá vé tại Farely
+              {dict.home.principlesTitle}
             </h2>
             <p className="text-[var(--color-muted)] text-xs sm:text-sm mt-1">
-              Hệ thống trả lời minh bạch: Giá này có đáng chú ý không, bằng chứng gồm những gì và nên làm gì tiếp theo.
+              {dict.home.principlesSubtitle}
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -547,9 +579,11 @@ export function HomePage({
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[var(--color-ink)]">Dữ liệu minh bạch, độc lập</h3>
+                <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                  {dict.home.principle1Title}
+                </h3>
                 <p className="text-xs text-[var(--color-muted)] mt-1 leading-relaxed">
-                  Chỉ công bố phần trăm giảm giá khi tích lũy đủ tối thiểu 8 ngày quét lịch sử và độ tin cậy từ trung bình trở lên.
+                  {dict.home.principle1Body}
                 </p>
               </div>
             </div>
@@ -559,9 +593,11 @@ export function HomePage({
                 <SlidersHorizontal className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[var(--color-ink)]">Làm rõ chi phí ẩn</h3>
+                <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                  {dict.home.principle2Title}
+                </h3>
                 <p className="text-xs text-[var(--color-muted)] mt-1 leading-relaxed">
-                  Công cụ bóc tách hành lý ký gửi, phụ phí chọn chỗ và rủi ro tự nối chuyến (self-transfer) trước khi bạn thanh toán.
+                  {dict.home.principle2Body}
                 </p>
               </div>
             </div>
@@ -571,9 +607,11 @@ export function HomePage({
                 <Zap className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[var(--color-ink)]">Thông báo khi có giá thật</h3>
+                <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                  {dict.home.principle3Title}
+                </h3>
                 <p className="text-xs text-[var(--color-muted)] mt-1 leading-relaxed">
-                  Cài đặt theo dõi tuyến bay bạn quan tâm và chỉ nhận thông báo khi giá vé chạm ngưỡng thực tế đã kiểm chứng.
+                  {dict.home.principle3Body}
                 </p>
               </div>
             </div>

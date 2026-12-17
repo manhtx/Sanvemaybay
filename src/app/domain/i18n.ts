@@ -79,6 +79,81 @@ export interface LocaleDictionary {
     currencyReferencePrefix: string;
     currencyDisclaimer: string;
   };
+  home: {
+    heroBadge: string;
+    heroTitleLead: string;
+    heroTitleHighlight: string;
+    heroSubtitle: string;
+    ctaDeals: string;
+    ctaCalendar90d: string;
+    ctaTet2027: string;
+    ctaCreateAlert: string;
+    originLabel: string;
+    destinationLabel: string;
+    destinationPlaceholder: string;
+    departDateLabel: string;
+    returnDateLabel: string;
+    searchSubmitAriaLabel: string;
+    categories: {
+      all: string;
+      domestic: string;
+      asia: string;
+      eastAsia: string;
+      direct: string;
+      deepDiscount: string;
+    };
+    detailedFilters: string;
+    feedTitleQualified: string;
+    feedTitleLowest: string;
+    feedSubtitleQualifiedPrefix: string;
+    feedSubtitleQualifiedSuffix: string;
+    feedSubtitleLowest: string;
+    staleBannerTitle: string;
+    staleBannerHoursPrefix: string;
+    staleBannerHoursSuffix: string;
+    staleBannerBody: string;
+    emptyTitle: string;
+    emptyBody: string;
+    emptyCta: string;
+    promoValidUntilPrefix: string;
+    promoMinFarePrefix: string;
+    promoNoMinFare: string;
+    promoMoreSuffix: string;
+    promoSourcePrefix: string;
+    principlesTitle: string;
+    principlesSubtitle: string;
+    principle1Title: string;
+    principle1Body: string;
+    principle2Title: string;
+    principle2Body: string;
+    principle3Title: string;
+    principle3Body: string;
+  };
+  dealCard: {
+    confidenceHigh: string;
+    confidenceMedium: string;
+    confidenceLow: string;
+    watchAriaLabel: string;
+    removeBookmarkAriaLabel: string;
+    saveBookmarkAriaLabel: string;
+    cardAriaPrefix: string;
+    cardAriaTo: string;
+    imageAltFrom: string;
+    internationalFallback: string;
+    needsVerification: string;
+    nonstop: string;
+    stopSingular: string;
+    stopPlural: string;
+    roundTripPassenger: string;
+    oneWayPassenger: string;
+    departPrefix: string;
+    savedPriceLabel: string;
+    priceChangeLabel: string;
+    priceUnchanged: string;
+    awaitingRescan: string;
+    insufficientHistory: string;
+    detailsCta: string;
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -155,6 +230,90 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       currencyDisclaimer:
         "Giá quy đổi chỉ mang tính tham chiếu; thanh toán thực tế theo đơn vị tiền tệ của hãng bay hoặc đại lý.",
     },
+    home: {
+      heroBadge: "Hệ thống giám sát & đối chiếu giá vé độc lập",
+      heroTitleLead: "Biết mức giá nào",
+      heroTitleHighlight: "thực sự đáng chú ý.",
+      heroSubtitle:
+        "Farely không bán vé và không nhận tiền hoa hồng để đẩy giá. Hệ thống liên tục quét và đối chiếu mức giá quan sát với chuỗi giá lịch sử 30–90 ngày trước khi bạn quyết định mua.",
+      ctaDeals: "Xem sổ cơ hội hôm nay",
+      ctaCalendar90d: "Lịch giá 90 ngày",
+      ctaTet2027: "Vé Tết 2027",
+      ctaCreateAlert: "Tạo cảnh báo giá",
+      originLabel: "Điểm đi",
+      destinationLabel: "Điểm đến",
+      destinationPlaceholder: "Lọc mã sân bay hoặc thành phố",
+      departDateLabel: "Ngày đi từ",
+      returnDateLabel: "Đến ngày",
+      searchSubmitAriaLabel: "Lọc vé máy bay đã quan sát",
+      categories: {
+        all: "Tất cả tuyến",
+        domestic: "Nội địa VN",
+        asia: "Đông Nam Á",
+        eastAsia: "Đông Bắc Á",
+        direct: "Bay thẳng",
+        deepDiscount: "Giảm ≥ 30%",
+      },
+      detailedFilters: "Bộ lọc chi tiết",
+      feedTitleQualified: "Cơ hội vé giảm sâu đã xác thực lịch sử",
+      feedTitleLowest: "Giá thấp nhất đang theo dõi",
+      feedSubtitleQualifiedPrefix: "Đã xác thực",
+      feedSubtitleQualifiedSuffix:
+        "hành trình thấp hơn trung vị lịch sử (≥ 8 ngày quét độc lập, tin cậy từ TB trở lên).",
+      feedSubtitleLowest:
+        "Chưa có tuyến nào tích lũy đủ ≥ 8 ngày lịch sử để gọi là deal giảm giá. Dưới đây là mức giá thấp nhất vừa ghi nhận trong 48 giờ qua.",
+      staleBannerTitle: "Dữ liệu hiện có đã quá 6 giờ",
+      staleBannerHoursPrefix: "cập nhật",
+      staleBannerHoursSuffix: "giờ trước",
+      staleBannerBody:
+        "Các vé quá 48 giờ đã được loại bỏ; vui lòng kiểm tra lại giá trực tiếp khi đặt vé.",
+      emptyTitle: "Giá thấp nhất đang theo dõi — hiện chưa có bản ghi tươi trong 48 giờ qua",
+      emptyBody:
+        "Hệ thống không hiển thị vé cũ quá 48 giờ hoặc phần trăm giảm giá chưa đủ 8 ngày lịch sử. Hãy tạo cảnh báo để nhận thông báo ngay khi tuyến bạn chọn giảm dưới mức mong muốn.",
+      emptyCta: "Tạo cảnh báo cho tuyến của bạn",
+      promoValidUntilPrefix: "Hiệu lực đến",
+      promoMinFarePrefix: "Giá vé tối thiểu",
+      promoNoMinFare: "Không yêu cầu giá tối thiểu",
+      promoMoreSuffix: "ưu đãi khác",
+      promoSourcePrefix: "Nguồn:",
+      principlesTitle: "3 nguyên tắc đánh giá giá vé tại Farely",
+      principlesSubtitle:
+        "Hệ thống trả lời minh bạch: Giá này có đáng chú ý không, bằng chứng gồm những gì và nên làm gì tiếp theo.",
+      principle1Title: "Dữ liệu minh bạch, độc lập",
+      principle1Body:
+        "Chỉ công bố phần trăm giảm giá khi tích lũy đủ tối thiểu 8 ngày quét lịch sử và độ tin cậy từ trung bình trở lên.",
+      principle2Title: "Làm rõ chi phí ẩn",
+      principle2Body:
+        "Công cụ bóc tách hành lý ký gửi, phụ phí chọn chỗ và rủi ro tự nối chuyến (self-transfer) trước khi bạn thanh toán.",
+      principle3Title: "Thông báo khi có giá thật",
+      principle3Body:
+        "Cài đặt theo dõi tuyến bay bạn quan tâm và chỉ nhận thông báo khi giá vé chạm ngưỡng thực tế đã kiểm chứng.",
+    },
+    dealCard: {
+      confidenceHigh: "Tin cậy: Cao",
+      confidenceMedium: "Tin cậy: TB",
+      confidenceLow: "Tin cậy: Thấp",
+      watchAriaLabel: "Theo dõi",
+      removeBookmarkAriaLabel: "Bỏ lưu cơ hội",
+      saveBookmarkAriaLabel: "Lưu cơ hội",
+      cardAriaPrefix: "Chi tiết chuyến bay",
+      cardAriaTo: "đến",
+      imageAltFrom: "chuyến bay từ",
+      internationalFallback: "Quốc tế",
+      needsVerification: "Cần kiểm chứng giá",
+      nonstop: "Bay thẳng",
+      stopSingular: "điểm dừng",
+      stopPlural: "điểm dừng",
+      roundTripPassenger: "Khứ hồi · 1 người lớn",
+      oneWayPassenger: "Một chiều · 1 người lớn",
+      departPrefix: "Khởi hành",
+      savedPriceLabel: "Giá lúc lưu",
+      priceChangeLabel: "Biến động",
+      priceUnchanged: "Không đổi",
+      awaitingRescan: "Đang chờ quét mới",
+      insufficientHistory: "Chưa đủ lịch sử giá",
+      detailsCta: "Chi tiết →",
+    },
   },
   en: {
     nav: {
@@ -228,6 +387,90 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       currencyReferencePrefix: "reference",
       currencyDisclaimer:
         "Converted amounts are for reference only; final settlement uses the airline or agency billing currency.",
+    },
+    home: {
+      heroBadge: "Independent airfare monitoring & comparison",
+      heroTitleLead: "Know which fares",
+      heroTitleHighlight: "are truly worth watching.",
+      heroSubtitle:
+        "Farely does not sell tickets or take commissions to inflate prices. We continuously scan and benchmark observed fares against 30–90 day historical price series before you decide to buy.",
+      ctaDeals: "Explore today's deals",
+      ctaCalendar90d: "90-Day Calendar",
+      ctaTet2027: "Tet 2027 Fares",
+      ctaCreateAlert: "Create Price Alert",
+      originLabel: "From",
+      destinationLabel: "To",
+      destinationPlaceholder: "Airport code or city",
+      departDateLabel: "Depart from",
+      returnDateLabel: "Return by",
+      searchSubmitAriaLabel: "Filter observed flights",
+      categories: {
+        all: "All routes",
+        domestic: "Domestic VN",
+        asia: "Southeast Asia",
+        eastAsia: "East Asia",
+        direct: "Nonstop",
+        deepDiscount: "30%+ Off",
+      },
+      detailedFilters: "All filters",
+      feedTitleQualified: "Historically Verified Fare Drops",
+      feedTitleLowest: "Lowest Observed Fares",
+      feedSubtitleQualifiedPrefix: "Verified",
+      feedSubtitleQualifiedSuffix:
+        "routes below historical median (≥ 8 independent scan days, medium+ confidence).",
+      feedSubtitleLowest:
+        "No routes have accumulated ≥ 8 historical days to qualify as verified discounts yet. Below are the lowest fares observed in the past 48 hours.",
+      staleBannerTitle: "Available data is over 6 hours old",
+      staleBannerHoursPrefix: "updated",
+      staleBannerHoursSuffix: "hours ago",
+      staleBannerBody:
+        "Fares older than 48 hours have been removed; please verify live prices before booking.",
+      emptyTitle: "Lowest observed fares — no fresh observations in the past 48 hours",
+      emptyBody:
+        "We do not display fares older than 48 hours or discount percentages without 8 days of history. Create an alert to be notified when your route drops below your target price.",
+      emptyCta: "Create an alert for your route",
+      promoValidUntilPrefix: "Valid until",
+      promoMinFarePrefix: "Min fare",
+      promoNoMinFare: "No minimum fare",
+      promoMoreSuffix: "more offers",
+      promoSourcePrefix: "Source:",
+      principlesTitle: "3 Principles Behind Farely's Fare Intelligence",
+      principlesSubtitle:
+        "Transparent answers: Is this fare noteworthy, what is the evidence, and what should you do next.",
+      principle1Title: "Transparent, Independent Data",
+      principle1Body:
+        "Discount percentages are only shown once at least 8 historical scan days and medium-or-higher confidence are reached.",
+      principle2Title: "Hidden Costs Exposed",
+      principle2Body:
+        "Breaks down checked baggage, seat selection fees, and self-transfer risks before you pay.",
+      principle3Title: "Alerts on Real Price Drops",
+      principle3Body:
+        "Track the routes you care about and get notified only when verified fares hit your target.",
+    },
+    dealCard: {
+      confidenceHigh: "Confidence: High",
+      confidenceMedium: "Confidence: Med",
+      confidenceLow: "Confidence: Low",
+      watchAriaLabel: "Watch price",
+      removeBookmarkAriaLabel: "Remove saved deal",
+      saveBookmarkAriaLabel: "Save deal",
+      cardAriaPrefix: "Flight details",
+      cardAriaTo: "to",
+      imageAltFrom: "flight from",
+      internationalFallback: "International",
+      needsVerification: "Needs price verification",
+      nonstop: "Nonstop",
+      stopSingular: "stop",
+      stopPlural: "stops",
+      roundTripPassenger: "Round-trip · 1 adult",
+      oneWayPassenger: "One-way · 1 adult",
+      departPrefix: "Depart",
+      savedPriceLabel: "Saved price",
+      priceChangeLabel: "Change",
+      priceUnchanged: "Unchanged",
+      awaitingRescan: "Awaiting new scan",
+      insufficientHistory: "Insufficient price history",
+      detailsCta: "Details →",
     },
   },
 };
