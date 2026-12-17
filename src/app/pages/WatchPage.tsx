@@ -23,6 +23,7 @@ import {
   WatchEvaluationStatus,
 } from "../domain/watchEvaluationView";
 import { WatchModal } from "../components/WatchModal";
+import { PlanTiersSummary } from "../components/PlanTiersSummary";
 import { trackProductEvent } from "../lib/analytics";
 import { getUserPreferences } from "../lib/preferences";
 import { MINIMUM_USER_AGE, PRIVACY_POLICY_PATH, TERMS_OF_SERVICE_PATH, validateExplicitConsent } from "../domain/consentPolicy";
@@ -386,6 +387,9 @@ export function WatchPage() {
             })()}
           </div>
         )}
+
+        {/* Read-only Free vs Premium capability matrix & 0% commission-bias guarantee */}
+        <PlanTiersSummary activeWatchCount={watches.length} />
 
         {/* Modal for manual adding */}
         <WatchModal
