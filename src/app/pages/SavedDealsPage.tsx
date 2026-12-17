@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Bookmark, Compass, Trash2 } from "lucide-react";
+import { Bookmark, Check, Compass, Copy, Download, Trash2 } from "lucide-react";
 import { Deal } from "../data/deals";
 import { getObservedFares } from "../data/api";
 import { REFERENCE_RATE_DISCLAIMER, type SupportedCurrency } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
+import {
+  buildTripPlanDownloadFilename,
+  formatTripPlanJson,
+  formatTripPlanText,
+} from "../domain/tripPlanShare";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 import {
   syncSavedWithRemote,
@@ -43,6 +48,64 @@ export function SavedTripPlansSection({
   onDeletePlan,
   preferredCurrency = getPreferredCurrency(getUserPreferences()),
 }: SavedTripPlansSectionProps) {
+  const [copiedPlanId, setCopiedPlanId] = useState<string | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+
+  const handleCopyPlan = async (plan: SavedTripPlan) => {
+    const planLabel = plan.name ?? plan.origin;
+    const summaryText = formatTripPlanText(plan, { preferredCurrency });
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.clipboard ||
+      typeof navigator.clipboard.writeText !== "function"
+    ) {
+      setCopiedPlanId(null);
+      setShareNotice(
+        `Không thể truy cập clipboard cho kế hoạch ${planLabel}. Vui lòng dùng nút Tải .md hoặc Tải JSON.`,
+      );
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(summaryText);
+      setCopiedPlanId(plan.id);
+      setShareNotice(
+        `Đã sao chép tóm tắt kế hoạch ${planLabel} (dữ liệu tham khảo non-live).`,
+      );
+    } catch {
+      setCopiedPlanId(null);
+      setShareNotice(
+        `Sao chép không thành công cho kế hoạch ${planLabel}. Vui lòng thử tải xuống .md hoặc .json.`,
+      );
+    }
+  };
+
+  const handleDownloadPlan = (plan: SavedTripPlan, format: "md" | "json") => {
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      return;
+    }
+    const content =
+      format === "json"
+        ? formatTripPlanJson(plan, { preferredCurrency })
+        : formatTripPlanText(plan, { preferredCurrency });
+    const mimeType =
+      format === "json"
+        ? "application/json;charset=utf-8"
+        : "text/markdown;charset=utf-8";
+    const filename = buildTripPlanDownloadFilename(plan, format);
+
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    setShareNotice(`Đã tải xuống ${filename}.`);
+  };
+
   return (
     <section
       aria-label="Kế hoạch hành trình đã lưu"
@@ -120,27 +183,74 @@ export function SavedTripPlansSection({
                 </p>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--color-hairline-soft)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--color-hairline-soft)]">
                 <Link
                   to="/advisor"
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:underline"
                 >
                   Tiếp tục trên Cố vấn
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => onDeletePlan(plan.id)}
-                  aria-label={`Xóa kế hoạch ${plan.name ?? plan.origin}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Xóa
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPlan(plan)}
+                    aria-label={`Sao chép tóm tắt kế hoạch ${plan.name ?? plan.origin}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-canvas)] transition"
+                  >
+                    {copiedPlanId === plan.id ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    {copiedPlanId === plan.id ? "Đã sao chép" : "Sao chép"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadPlan(plan, "md")}
+                    aria-label={`Tải xuống tóm tắt văn bản kế hoạch ${plan.name ?? plan.origin}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-canvas)] transition"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Tải .md
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadPlan(plan, "json")}
+                    aria-label={`Tải xuống JSON kế hoạch ${plan.name ?? plan.origin}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-canvas)] transition"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Tải JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeletePlan(plan.id)}
+                    aria-label={`Xóa kế hoạch ${plan.name ?? plan.origin}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Xóa
+                  </button>
+                </div>
               </div>
             </li>
             );
           })}
         </ul>
+      )}
+      {plans.length > 0 && (
+        <p className="text-[11px] text-[var(--color-muted)]">
+          Bản sao chép và tệp tải xuống chỉ mang tính tham khảo (non-live), không phải báo giá trực tiếp hay giữ chỗ.
+        </p>
+      )}
+      {shareNotice && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-xs font-medium text-[var(--color-ink)]"
+        >
+          {shareNotice}
+        </p>
       )}
     </section>
   );
