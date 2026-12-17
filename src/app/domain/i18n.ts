@@ -248,6 +248,9 @@ export interface LocaleDictionary {
     tripMatrixOutboundLegLabel: string;
     tripMatrixReturnLegLabel: string;
     tripMatrixApplyDatesButton: string;
+    loadErrorTitle: string;
+    loadErrorBody: string;
+    retryCta: string;
   };
   searchPage: {
     allDestinations: string;
@@ -1705,6 +1708,10 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       tripMatrixOutboundLegLabel: "Chiều đi",
       tripMatrixReturnLegLabel: "Chiều về",
       tripMatrixApplyDatesButton: "Áp dụng ngày này",
+      loadErrorTitle: "Không thể tải danh sách cơ hội giá vé lúc này",
+      loadErrorBody:
+        "Kết nối tới nguồn dữ liệu giá quan sát hoặc bộ nhớ dự phòng tạm thời bị gián đoạn. Vui lòng thử lại sau giây lát.",
+      retryCta: "Thử lại",
     },
     searchPage: {
       allDestinations: "Tất cả điểm đến",
@@ -3343,6 +3350,10 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       tripMatrixOutboundLegLabel: "Outbound",
       tripMatrixReturnLegLabel: "Return",
       tripMatrixApplyDatesButton: "Apply these dates",
+      loadErrorTitle: "Unable to load fare opportunities right now",
+      loadErrorBody:
+        "The connection to the observed fare feed and fallback cache was temporarily interrupted. Please try again in a moment.",
+      retryCta: "Try again",
     },
     searchPage: {
       allDestinations: "All destinations",

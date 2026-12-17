@@ -4,6 +4,8 @@ import {
   ChevronDown,
   ChevronUp,
   LoaderCircle,
+  AlertCircle,
+  RefreshCw,
   Bell,
   ChevronLeft,
   ChevronRight,
@@ -45,6 +47,96 @@ export interface DealsPageProps {
   initialFeedAgeMinutes?: number;
   initialSort?: SortType;
   initialInclude20kgBaggage?: boolean;
+  initialLoading?: boolean;
+  initialLoadError?: boolean;
+}
+
+export interface LoadDealsOpportunitiesParams {
+  sort: SortType;
+  currentPage: number;
+  pageSize: number;
+  originFilter: string;
+  selectedMonth: string;
+  maxBudget: number | "all";
+  directOnly: boolean;
+  setOpportunities: (deals: Deal[]) => void;
+  setTotalCount: (count: number) => void;
+  setFeedStatus: (status: string) => void;
+  setFeedAgeMinutes: (minutes: number | undefined) => void;
+  setIsLoading: (loading: boolean) => void;
+  setLoadError: (hasError: boolean) => void;
+  isCancelled?: () => boolean;
+}
+
+export async function loadDealsOpportunities({
+  sort,
+  currentPage,
+  pageSize,
+  originFilter,
+  selectedMonth,
+  maxBudget,
+  directOnly,
+  setOpportunities,
+  setTotalCount,
+  setFeedStatus,
+  setFeedAgeMinutes,
+  setIsLoading,
+  setLoadError,
+  isCancelled = () => false,
+}: LoadDealsOpportunitiesParams): Promise<void> {
+  if (!isCancelled()) {
+    setIsLoading(true);
+    setLoadError(false);
+  }
+
+  try {
+    let observed: Awaited<ReturnType<typeof getObservedFares>> | null = null;
+    try {
+      observed = await getObservedFares({
+        sort: sort === "personalized" ? "score" : sort,
+        page: currentPage,
+        pageSize,
+        origin: originFilter !== "all" ? originFilter : undefined,
+        month: selectedMonth !== "all" ? selectedMonth : undefined,
+        budget: typeof maxBudget === "number" ? maxBudget : undefined,
+        directOnly: directOnly ? true : undefined,
+      });
+    } catch {
+      observed = null;
+    }
+
+    if (isCancelled()) return;
+
+    if (observed && (observed.fares.length > 0 || observed.status !== "provider_unavailable")) {
+      setOpportunities(observed.fares);
+      setTotalCount(observed.total);
+      setFeedStatus(observed.status);
+      setFeedAgeMinutes(observed.feedAgeMinutes);
+      setLoadError(false);
+      return;
+    }
+
+    const legacy = await getDealsResult();
+    if (isCancelled()) return;
+
+    setFeedStatus(legacy.status);
+    setFeedAgeMinutes(undefined);
+    let fallback = legacy.deals;
+    if (originFilter !== "all") fallback = fallback.filter((d) => d.fromCode === originFilter);
+    if (directOnly) fallback = fallback.filter((d) => d.stops === 0);
+    if (typeof maxBudget === "number") fallback = fallback.filter((d) => d.price <= maxBudget);
+    setOpportunities(fallback.slice((currentPage - 1) * pageSize, currentPage * pageSize));
+    setTotalCount(fallback.length);
+    setLoadError(false);
+  } catch {
+    if (!isCancelled()) {
+      setLoadError(true);
+    }
+  } finally {
+    if (!isCancelled()) {
+      setIsLoading(false);
+    }
+  }
 }
 
 export function DealsPage({
@@ -55,6 +147,8 @@ export function DealsPage({
   initialFeedAgeMinutes,
   initialSort = "score",
   initialInclude20kgBaggage = false,
+  initialLoading,
+  initialLoadError = false,
 }: DealsPageProps = {}) {
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
@@ -76,7 +170,11 @@ export function DealsPage({
     () => initialTotalCount ?? (initialDeals ? initialDeals.length : 0),
   );
   const [currentPage, setCurrentPage] = useState(1);
-  const [isLoading, setIsLoading] = useState(() => initialDeals === undefined);
+  const [isLoading, setIsLoading] = useState(
+    () => initialLoading ?? (initialDeals === undefined && !initialLoadError),
+  );
+  const [loadError, setLoadError] = useState(() => Boolean(initialLoadError));
+  const [reloadCount, setReloadCount] = useState(0);
   const [sort, setSort] = useState<SortType>(initialSort);
   const [feedStatus, setFeedStatus] = useState<string>(initialFeedStatus);
   const [feedAgeMinutes, setFeedAgeMinutes] = useState<number | undefined>(initialFeedAgeMinutes);
@@ -92,50 +190,40 @@ export function DealsPage({
 
   const pageSize = 60;
 
-  const loadOpportunities = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const observed = await getObservedFares({
-        sort: sort === "personalized" ? "score" : sort,
-        page: currentPage,
+  const loadOpportunities = useCallback(
+    (isCancelled: () => boolean = () => false) =>
+      loadDealsOpportunities({
+        sort,
+        currentPage,
         pageSize,
-        origin: originFilter !== "all" ? originFilter : undefined,
-        month: selectedMonth !== "all" ? selectedMonth : undefined,
-        budget: typeof maxBudget === "number" ? maxBudget : undefined,
-        directOnly: directOnly ? true : undefined,
-      });
+        originFilter,
+        selectedMonth,
+        maxBudget,
+        directOnly,
+        setOpportunities,
+        setTotalCount,
+        setFeedStatus,
+        setFeedAgeMinutes,
+        setIsLoading,
+        setLoadError,
+        isCancelled,
+      }),
+    [sort, currentPage, originFilter, selectedMonth, maxBudget, directOnly],
+  );
 
-      if (observed.fares.length > 0 || observed.status !== "provider_unavailable") {
-        setOpportunities(observed.fares);
-        setTotalCount(observed.total);
-        setFeedStatus(observed.status);
-        setFeedAgeMinutes(observed.feedAgeMinutes);
-      } else {
-        const legacy = await getDealsResult();
-        setFeedStatus(legacy.status);
-        let fallback = legacy.deals;
-        if (originFilter !== "all") fallback = fallback.filter((d) => d.fromCode === originFilter);
-        if (directOnly) fallback = fallback.filter((d) => d.stops === 0);
-        if (typeof maxBudget === "number") fallback = fallback.filter((d) => d.price <= maxBudget);
-        setOpportunities(fallback.slice((currentPage - 1) * pageSize, currentPage * pageSize));
-        setTotalCount(fallback.length);
-      }
-    } catch {
-      // Preserve existing state
-    } finally {
-      setIsLoading(false);
-    }
-  }, [sort, currentPage, originFilter, selectedMonth, maxBudget, directOnly]);
-
-  const skipInitialFetchRef = useRef(initialDeals !== undefined);
+  const skipInitialFetchRef = useRef(initialDeals !== undefined || Boolean(initialLoadError));
 
   useEffect(() => {
     if (skipInitialFetchRef.current) {
       skipInitialFetchRef.current = false;
       return;
     }
-    void loadOpportunities();
-  }, [loadOpportunities]);
+    let cancelled = false;
+    void loadOpportunities(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadOpportunities, reloadCount]);
 
   useEffect(() => {
     let cancelled = false;
@@ -203,11 +291,13 @@ export function DealsPage({
             <p className="max-w-2xl text-xs sm:text-sm leading-relaxed text-[var(--color-muted)]">
               {isLoading
                 ? dp.subtitleLoading
-                : totalCount === 0
-                  ? dp.subtitleEmpty
-                  : qualifiedCount > 0
-                    ? `${dp.subtitleQualifiedPrefix} ${totalCount} ${dp.subtitleQualifiedMiddle}${qualifiedCount} ${dp.subtitleQualifiedSuffix}`
-                    : `${dp.subtitleLowestPrefix} ${totalCount} ${dp.subtitleLowestSuffix}`}
+                : loadError
+                  ? dp.loadErrorTitle
+                  : totalCount === 0
+                    ? dp.subtitleEmpty
+                    : qualifiedCount > 0
+                      ? `${dp.subtitleQualifiedPrefix} ${totalCount} ${dp.subtitleQualifiedMiddle}${qualifiedCount} ${dp.subtitleQualifiedSuffix}`
+                      : `${dp.subtitleLowestPrefix} ${totalCount} ${dp.subtitleLowestSuffix}`}
             </p>
           </div>
 
@@ -389,7 +479,7 @@ export function DealsPage({
         </div>
 
         {/* Stale-only transparency banner */}
-        {!isLoading && feedStatus === "stale_only" && (
+        {!isLoading && !loadError && feedStatus === "stale_only" && (
           <div
             role="status"
             className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
@@ -402,7 +492,7 @@ export function DealsPage({
         )}
 
         {/* Monitoring banner when 0 fares qualify as verified discounts (Phase 3.6) */}
-        {!isLoading && opportunities.length > 0 && qualifiedCount === 0 && (
+        {!isLoading && !loadError && opportunities.length > 0 && qualifiedCount === 0 && (
           <div className="rounded-xl border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] px-4 py-3 text-xs text-[var(--color-body)] flex flex-wrap items-center justify-between gap-3">
             <div>
               <span className="font-bold text-[var(--color-ink)]">{dp.monitoringBannerTitle}</span>{" "}
@@ -448,6 +538,33 @@ export function DealsPage({
             <LoaderCircle className="w-5 h-5 animate-spin text-[var(--color-primary)] mx-auto mb-2" />
             <span>{dp.loadingText}</span>
           </div>
+        ) : loadError ? (
+          <section
+            role="alert"
+            data-testid="deals-load-error"
+            className="rounded-[var(--radius-md)] border border-rose-200 bg-rose-50/70 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h2 className="text-sm sm:text-base font-bold text-[var(--color-ink)]">
+                  {dp.loadErrorTitle}
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--color-body)] leading-relaxed">
+                  {dp.loadErrorBody}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="deals-retry-button"
+              onClick={() => setReloadCount((c) => c + 1)}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>{dp.retryCta}</span>
+            </button>
+          </section>
         ) : opportunities.length === 0 ? (
           <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-12 text-center space-y-3">
             <h2 className="text-base font-bold text-[var(--color-ink)]">
