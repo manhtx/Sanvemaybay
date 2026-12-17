@@ -24,7 +24,9 @@ export interface LocaleDictionary {
     brandAriaLabel: string;
     findFlights: string;
     calendar90d: string;
+    travelCalendar: string;
     exploreCheap: string;
+    tripAdvisor: string;
     tet2027: string;
     deals: string;
     watchAlerts: string;
@@ -95,6 +97,8 @@ export interface LocaleDictionary {
     heroSubtitle: string;
     ctaDeals: string;
     ctaCalendar90d: string;
+    ctaTravelCalendar: string;
+    ctaTripAdvisor: string;
     ctaTet2027: string;
     ctaCreateAlert: string;
     originLabel: string;
@@ -1358,7 +1362,9 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       brandAriaLabel: "Farely — Trang chủ",
       findFlights: "Tìm chuyến bay",
       calendar90d: "Lịch giá 90 ngày",
+      travelCalendar: "Lịch du lịch",
       exploreCheap: "Đi đâu rẻ",
+      tripAdvisor: "Cố vấn hành trình",
       tet2027: "Tết 2027",
       deals: "Cơ hội vé rẻ",
       watchAlerts: "Cảnh báo giá",
@@ -1443,6 +1449,8 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         "Farely không bán vé và không nhận tiền hoa hồng để đẩy giá. Hệ thống liên tục quét và đối chiếu mức giá quan sát với chuỗi giá lịch sử 30–90 ngày trước khi bạn quyết định mua.",
       ctaDeals: "Xem sổ cơ hội hôm nay",
       ctaCalendar90d: "Lịch giá 90 ngày",
+      ctaTravelCalendar: "Lịch du lịch",
+      ctaTripAdvisor: "Cố vấn ngân sách",
       ctaTet2027: "Vé Tết 2027",
       ctaCreateAlert: "Tạo cảnh báo giá",
       originLabel: "Điểm đi",
@@ -2890,7 +2898,9 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       brandAriaLabel: "Farely — Home",
       findFlights: "Find Flights",
       calendar90d: "90-Day Calendar",
+      travelCalendar: "Travel Calendar",
       exploreCheap: "Where to Fly Cheap",
+      tripAdvisor: "Trip Advisor",
       tet2027: "Tet 2027",
       deals: "Flight Deals",
       watchAlerts: "Price Alerts",
@@ -2975,6 +2985,8 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         "Farely does not sell tickets or take commissions to inflate prices. We continuously scan and benchmark observed fares against 30–90 day historical price series before you decide to buy.",
       ctaDeals: "Explore today's deals",
       ctaCalendar90d: "90-Day Calendar",
+      ctaTravelCalendar: "Travel Calendar",
+      ctaTripAdvisor: "Trip Budget Advisor",
       ctaTet2027: "Tet 2027 Fares",
       ctaCreateAlert: "Create Price Alert",
       originLabel: "From",

@@ -297,6 +297,20 @@ export function HomePage({
               <span>{dict.home.ctaCalendar90d}</span>
             </Link>
             <Link
+              to="/calendar"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-white hover:bg-[var(--color-surface-soft)] text-[var(--color-ink)] border border-[var(--color-hairline)] rounded-full font-semibold text-xs transition-colors"
+            >
+              <CalendarDays className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+              <span>{dict.home.ctaTravelCalendar}</span>
+            </Link>
+            <Link
+              to="/advisor"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-white hover:bg-[var(--color-surface-soft)] text-[var(--color-ink)] border border-[var(--color-hairline)] rounded-full font-semibold text-xs transition-colors"
+            >
+              <Compass className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+              <span>{dict.home.ctaTripAdvisor}</span>
+            </Link>
+            <Link
               to="/tet-2027"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 rounded-full font-bold text-xs transition-colors"
             >

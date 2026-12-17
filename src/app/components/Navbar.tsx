@@ -94,7 +94,9 @@ export function Navbar({
   const navLinks = [
     { label: dict.nav.findFlights, href: "/search" },
     { label: dict.nav.calendar90d, href: "/route/HAN-SGN" },
+    { label: dict.nav.travelCalendar, href: "/calendar" },
     { label: dict.nav.exploreCheap, href: "/explore" },
+    { label: dict.nav.tripAdvisor, href: "/advisor" },
     { label: dict.nav.tet2027, href: "/tet-2027" },
     { label: dict.nav.deals, href: "/deals" },
     { label: dict.nav.watchAlerts, href: "/watch" },
@@ -123,14 +125,14 @@ export function Navbar({
         </Link>
 
         {/* Center: Airbnb-style Product Tabs */}
-        <nav aria-label={dict.nav.ariaLabel} className="hidden md:flex items-center gap-2">
+        <nav aria-label={dict.nav.ariaLabel} className="hidden md:flex items-center gap-1 lg:gap-1.5">
           {navLinks.map(({ label, href }) => {
             const active = isActive(href);
             return (
               <Link
                 key={href}
                 to={href}
-                className={`px-4 py-2.5 rounded-full text-sm transition-all duration-150 ${
+                className={`px-3 py-2.5 rounded-full text-sm whitespace-nowrap transition-all duration-150 ${
                   active
                     ? "font-semibold text-[#222222] bg-[#f7f7f7]"
                     : "font-normal text-[#6a6a6a] hover:text-[#222222] hover:bg-[#f7f7f7]"
