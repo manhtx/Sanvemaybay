@@ -67,6 +67,7 @@ import {
   type TransitHotelStatus,
 } from "../domain/hotelIntelligence";
 import { convertFromVnd, REFERENCE_RATE_DISCLAIMER, type SupportedCurrency } from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import { getPreferredCurrency, getUserPreferences, subscribeCurrencyChange } from "../lib/preferences";
 import {
   formatFreshnessLabel,
@@ -79,6 +80,36 @@ import {
 } from "../domain/i18n";
 
 type DealDetailCopy = LocaleDictionary["dealDetail"];
+
+/**
+ * Renders a canonical VND amount with an optional deterministic reference conversion
+ * line below it when preferredCurrency is not VND.
+ */
+function CurrencyValue({
+  amountVnd,
+  preferredCurrency,
+  prefix,
+  suffix,
+  referenceClassName = "block text-[10px] font-normal text-stone-500 tabular-nums",
+}: {
+  amountVnd: number;
+  preferredCurrency: SupportedCurrency;
+  prefix?: string;
+  suffix?: React.ReactNode;
+  referenceClassName?: string;
+}) {
+  const display = formatCurrencyDisplay(amountVnd, preferredCurrency);
+  return (
+    <>
+      {prefix}
+      {display.vndFormatted}
+      {suffix}
+      {display.referenceText && (
+        <span className={referenceClassName}>{display.referenceText}</span>
+      )}
+    </>
+  );
+}
 
 function useLocale(controlledLocale?: Locale): Locale {
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
@@ -805,26 +836,40 @@ export function DealDetailPage({
             </div>
 
             {/* Cheaper Alternative Banner */}
-            {cheaperAlternative && (
-              <div className="rounded-[14px] border border-[#bae6fd] bg-[#f0f9ff] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <div className="text-sm font-bold text-[#0369a1] flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#0084e6]" />
-                    <span>{dd.cheaperAltTitle}</span>
+            {cheaperAlternative && (() => {
+              const cheaperPriceDisplay = formatCurrencyDisplay(cheaperAlternative.price, preferredCurrency);
+              const cheaperDeltaDisplay = formatCurrencyDisplay(
+                deal.price - cheaperAlternative.price,
+                preferredCurrency,
+              );
+              return (
+                <div className="rounded-[14px] border border-[#bae6fd] bg-[#f0f9ff] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-bold text-[#0369a1] flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#0084e6]" />
+                      <span>{dd.cheaperAltTitle}</span>
+                    </div>
+                    <p className="text-xs text-[#0284c7] mt-1">
+                      {cheaperAlternative.airline} ({cheaperAlternative.stops === 0 ? dd.directFlight : `${cheaperAlternative.stops} ${dd.stopsSuffix}`}) ·{" "}
+                      <span className="font-bold">
+                        {cheaperPriceDisplay.vndFormatted}
+                        {cheaperPriceDisplay.referenceText && (
+                          <span className="font-normal text-[#0369a1]"> ({cheaperPriceDisplay.referenceText})</span>
+                        )}
+                      </span>{" "}
+                      ({dd.cheaperAltLowerPrefix} {cheaperDeltaDisplay.vndFormatted}
+                      {cheaperDeltaDisplay.referenceText && ` · ${cheaperDeltaDisplay.referenceText}`})
+                    </p>
                   </div>
-                  <p className="text-xs text-[#0284c7] mt-1">
-                    {cheaperAlternative.airline} ({cheaperAlternative.stops === 0 ? dd.directFlight : `${cheaperAlternative.stops} ${dd.stopsSuffix}`}) ·{" "}
-                    <span className="font-bold">{formatVND(cheaperAlternative.price)}</span> ({dd.cheaperAltLowerPrefix} {formatVND(deal.price - cheaperAlternative.price)})
-                  </p>
+                  <Link
+                    to={`/deals/${cheaperAlternative.id}`}
+                    className="px-4 py-2 rounded-xl bg-[#0084e6] hover:bg-[#006ec4] text-white text-xs font-bold shrink-0 transition-colors"
+                  >
+                    {dd.cheaperAltCta}
+                  </Link>
                 </div>
-                <Link
-                  to={`/deals/${cheaperAlternative.id}`}
-                  className="px-4 py-2 rounded-xl bg-[#0084e6] hover:bg-[#006ec4] text-white text-xs font-bold shrink-0 transition-colors"
-                >
-                  {dd.cheaperAltCta}
-                </Link>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Flight Amenities Row (Airbnb Amenity Style) */}
             <div className="py-6 border-b border-[#ebebeb]">
@@ -1106,7 +1151,10 @@ export function DealDetailPage({
                         data-testid="user-promo-observed-fare"
                         className="font-semibold text-stone-900 tabular-nums"
                       >
-                        {formatVND(userPromotionEvaluation.observedBaseFareVnd)}
+                        <CurrencyValue
+                          amountVnd={userPromotionEvaluation.observedBaseFareVnd}
+                          preferredCurrency={preferredCurrency}
+                        />
                       </span>
                     </div>
 
@@ -1118,7 +1166,11 @@ export function DealDetailPage({
                         data-testid="user-promo-saving"
                         className="font-semibold text-[#0068b8] tabular-nums"
                       >
-                        -{formatVND(userPromotionEvaluation.estimatedSavingVnd)}
+                        <CurrencyValue
+                          amountVnd={userPromotionEvaluation.estimatedSavingVnd}
+                          preferredCurrency={preferredCurrency}
+                          prefix="-"
+                        />
                       </span>
                     </div>
 
@@ -1130,7 +1182,10 @@ export function DealDetailPage({
                         data-testid="user-promo-adjusted-true-cost"
                         className="text-sm font-bold text-stone-900 tabular-nums"
                       >
-                        {formatVND(userPromotionEvaluation.adjustedTrueCostVnd)}
+                        <CurrencyValue
+                          amountVnd={userPromotionEvaluation.adjustedTrueCostVnd}
+                          preferredCurrency={preferredCurrency}
+                        />
                       </span>
                     </div>
                   </div>
@@ -1190,10 +1245,16 @@ export function DealDetailPage({
                         {dd.observedFlightNotePrefix} {deal.fromCode} → {deal.toCode} ({tripBudget.travelers} {dd.observedFlightNoteTravelers}), {dd.observedFlightNoteSuffix}
                       </p>
                     </div>
-                    <div className="text-base font-bold text-[#0369a1] tabular-nums">
-                      {tripBudget.observedFlightTotalVnd !== null
-                        ? formatVND(tripBudget.observedFlightTotalVnd)
-                        : dd.unknownLabel}
+                    <div className="text-right text-base font-bold text-[#0369a1] tabular-nums">
+                      {tripBudget.observedFlightTotalVnd !== null ? (
+                        <CurrencyValue
+                          amountVnd={tripBudget.observedFlightTotalVnd}
+                          preferredCurrency={preferredCurrency}
+                          referenceClassName="block text-[10px] font-normal text-[#0284c7] tabular-nums"
+                        />
+                      ) : (
+                        dd.unknownLabel
+                      )}
                     </div>
                   </div>
 
@@ -1393,8 +1454,13 @@ export function DealDetailPage({
                             </div>
                             <p className="text-xs text-stone-500 mt-0.5">{item.detailVi}</p>
                           </div>
-                          <div className="font-bold text-stone-900 tabular-nums shrink-0">
-                            {item.amountVnd !== null ? formatVND(item.amountVnd) : (
+                          <div className="text-right font-bold text-stone-900 tabular-nums shrink-0">
+                            {item.amountVnd !== null ? (
+                              <CurrencyValue
+                                amountVnd={item.amountVnd}
+                                preferredCurrency={preferredCurrency}
+                              />
+                            ) : (
                               <span className="text-amber-700 font-semibold">{dd.unknownLabel}</span>
                             )}
                           </div>
@@ -1407,22 +1473,41 @@ export function DealDetailPage({
                   <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 space-y-2 text-sm">
                     <div className="flex justify-between text-stone-700">
                       <span>{dd.summaryFlightLabel}</span>
-                      <span className="font-semibold tabular-nums">
-                        {tripBudget.observedFlightTotalVnd !== null ? formatVND(tripBudget.observedFlightTotalVnd) : dd.unknownLabel}
+                      <span className="text-right font-semibold tabular-nums">
+                        {tripBudget.observedFlightTotalVnd !== null ? (
+                          <CurrencyValue
+                            amountVnd={tripBudget.observedFlightTotalVnd}
+                            preferredCurrency={preferredCurrency}
+                          />
+                        ) : (
+                          dd.unknownLabel
+                        )}
                       </span>
                     </div>
                     <div className="flex justify-between text-stone-700">
                       <span>{dd.summaryDestinationPrefix} ({tripBudget.nights} {dd.nightsLabel})</span>
-                      <span className="font-semibold tabular-nums">
-                        {tripBudget.estimatedDestinationTotalVnd !== null ? formatVND(tripBudget.estimatedDestinationTotalVnd) : dd.unknownLabel}
+                      <span className="text-right font-semibold tabular-nums">
+                        {tripBudget.estimatedDestinationTotalVnd !== null ? (
+                          <CurrencyValue
+                            amountVnd={tripBudget.estimatedDestinationTotalVnd}
+                            preferredCurrency={preferredCurrency}
+                          />
+                        ) : (
+                          dd.unknownLabel
+                        )}
                       </span>
                     </div>
                     <div className="pt-2 border-t border-stone-200 flex justify-between items-baseline text-base font-bold text-stone-900">
                       <span>{dd.summaryTotalPrefix} ({tripBudget.nights} {dd.nightsLabel})</span>
-                      <span className="text-[#0068b8] tabular-nums">
-                        {tripBudget.estimatedTotalTripBudgetVnd !== null
-                          ? formatVND(tripBudget.estimatedTotalTripBudgetVnd)
-                          : dd.insufficientData}
+                      <span className="text-right text-[#0068b8] tabular-nums">
+                        {tripBudget.estimatedTotalTripBudgetVnd !== null ? (
+                          <CurrencyValue
+                            amountVnd={tripBudget.estimatedTotalTripBudgetVnd}
+                            preferredCurrency={preferredCurrency}
+                          />
+                        ) : (
+                          dd.insufficientData
+                        )}
                       </span>
                     </div>
                   </div>
@@ -1533,13 +1618,26 @@ export function DealDetailPage({
 
                           <div className="flex items-baseline justify-between gap-2 pt-1 border-t border-stone-100">
                             <span className="text-sm font-bold text-stone-900 tabular-nums">
-                              {formatVND(tier.adjustedNightlyVnd)}
-                              <span className="text-[11px] font-normal text-stone-500"> {dd.hotelPerNightSuffix}</span>
+                              <CurrencyValue
+                                amountVnd={tier.adjustedNightlyVnd}
+                                preferredCurrency={preferredCurrency}
+                                suffix={<span className="text-[11px] font-normal text-stone-500"> {dd.hotelPerNightSuffix}</span>}
+                              />
                             </span>
-                            <span className="text-xs font-semibold text-[#0068b8] tabular-nums">
-                              {tier.tier === "overnight_transit"
-                                ? `${dd.hotelTransitSingleNightPrefix} ${formatVND(tier.singleTransitNightVnd)}`
-                                : `${dd.hotelTotalPrefix} ${hotelIntelligence.nights} ${dd.nightsLabel}: ${formatVND(tier.totalForNightsVnd)}`}
+                            <span className="text-right text-xs font-semibold text-[#0068b8] tabular-nums">
+                              <CurrencyValue
+                                amountVnd={
+                                  tier.tier === "overnight_transit"
+                                    ? tier.singleTransitNightVnd
+                                    : tier.totalForNightsVnd
+                                }
+                                preferredCurrency={preferredCurrency}
+                                prefix={
+                                  tier.tier === "overnight_transit"
+                                    ? `${dd.hotelTransitSingleNightPrefix} `
+                                    : `${dd.hotelTotalPrefix} ${hotelIntelligence.nights} ${dd.nightsLabel}: `
+                                }
+                              />
                             </span>
                           </div>
 
@@ -1582,8 +1680,11 @@ export function DealDetailPage({
                     {hotelIntelligence.overnightTransitGuidance.mayNeedTransitHotel && (
                       <div className="pt-1 border-t border-current/10 flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold tabular-nums">
-                          {dd.hotelTransitCostPrefix}{" "}
-                          {formatVND(hotelIntelligence.overnightTransitGuidance.estimatedTransitNightCostVnd)}
+                          <CurrencyValue
+                            amountVnd={hotelIntelligence.overnightTransitGuidance.estimatedTransitNightCostVnd}
+                            preferredCurrency={preferredCurrency}
+                            prefix={`${dd.hotelTransitCostPrefix} `}
+                          />
                         </span>
                         <span className="text-[11px] text-stone-500">
                           {hotelIntelligence.overnightTransitGuidance.assumptionLabelVi}
