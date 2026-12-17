@@ -210,6 +210,62 @@ export interface LocaleDictionary {
     prevPageAriaLabel: string;
     nextPageAriaLabel: string;
   };
+  searchPage: {
+    allDestinations: string;
+    bkkMetroLabel: string;
+    tyoMetroLabel: string;
+    badgeLiveAndHistory: string;
+    badgeObservedOnly: string;
+    title: string;
+    subtitlePrefix: string;
+    subtitleSuffix: string;
+    createAlert: string;
+    originLabel: string;
+    destinationLabel: string;
+    destinationPlaceholder: string;
+    departRangeLabel: string;
+    departFromAriaLabel: string;
+    departToAriaLabel: string;
+    budgetLabel: string;
+    stopsLabel: string;
+    stopsOptions: {
+      direct: string;
+      oneStop: string;
+      twoPlusStops: string;
+    };
+    durationLabel: string;
+    durationOptions: {
+      unlimited: string;
+      hours3: string;
+      hours5: string;
+      hours8: string;
+      hours12: string;
+    };
+    scanningButton: string;
+    directSearchButton: string;
+    resultsCountSuffix: string;
+    summaryOriginPrefix: string;
+    summaryBudgetPrefix: string;
+    providerUnavailableNotice: string;
+    emptyTitle: string;
+    emptyBody: string;
+    emptyCtaPrefix: string;
+    selfTransferTitle: string;
+    selfTransferSubtitle: string;
+    selfTransferCountSuffix: string;
+    riskLevels: {
+      low: string;
+      medium: string;
+      high: string;
+    };
+    connectionPrefix: string;
+    minutesSuffix: string;
+    totalDurationPrefix: string;
+    separateTicketPrefix: string;
+    airportChangeBadge: string;
+    visaTransitBadge: string;
+    confirmationCheckboxLabel: string;
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -434,6 +490,65 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       prevPageAriaLabel: "Trang trước",
       nextPageAriaLabel: "Trang tiếp",
     },
+    searchPage: {
+      allDestinations: "Tất cả điểm đến",
+      bkkMetroLabel: "Bangkok - Tất cả sân bay (BKK, DMK)",
+      tyoMetroLabel: "Tokyo - Tất cả sân bay (NRT, HND)",
+      badgeLiveAndHistory: "Tìm kiếm trực tiếp & đối chiếu lịch sử",
+      badgeObservedOnly: "Bộ lọc trên dữ liệu giá đã quan sát (48 giờ gần nhất)",
+      title: "Tìm kiếm cơ hội vé",
+      subtitlePrefix: "Lọc các mức giá quan sát thực tế (",
+      subtitleSuffix: ") theo điểm khởi hành, khoảng ngày và ngân sách.",
+      createAlert: "Tạo cảnh báo giá",
+      originLabel: "Điểm khởi hành",
+      destinationLabel: "Điểm đến (tuỳ chọn)",
+      destinationPlaceholder: "Lọc mã sân bay (BKK, DXB, LHR) hoặc tên thành phố",
+      departRangeLabel: "Khoảng ngày khởi hành",
+      departFromAriaLabel: "Ngày khởi hành từ",
+      departToAriaLabel: "Ngày khởi hành đến",
+      budgetLabel: "Ngân sách tối đa",
+      stopsLabel: "Số điểm dừng tối đa",
+      stopsOptions: {
+        direct: "0 (Bay thẳng)",
+        oneStop: "1 điểm dừng",
+        twoPlusStops: "2+ điểm dừng",
+      },
+      durationLabel: "Thời lượng bay tối đa",
+      durationOptions: {
+        unlimited: "Không giới hạn",
+        hours3: "3 giờ (180 phút)",
+        hours5: "5 giờ (300 phút)",
+        hours8: "8 giờ (480 phút)",
+        hours12: "12 giờ (720 phút)",
+      },
+      scanningButton: "Đang quét trực tiếp...",
+      directSearchButton: "Tìm trực tiếp",
+      resultsCountSuffix: "Deal Khớp",
+      summaryOriginPrefix: "Khởi hành:",
+      summaryBudgetPrefix: "Ngân sách ≤",
+      providerUnavailableNotice: "Đang hiển thị dữ liệu quan sát gần nhất từ bộ nhớ đệm.",
+      emptyTitle: "Giá thấp nhất đang theo dõi — chưa có hành trình khớp điều kiện lọc hiện tại",
+      emptyBody:
+        "Thử mở rộng mức ngân sách, khoảng ngày khởi hành hoặc cài đặt cảnh báo để nhận thông báo khi tuyến này giảm giá.",
+      emptyCtaPrefix: "Tạo cảnh báo cho tuyến",
+      selfTransferTitle: "Gợi ý ghép chặng tự nối chuyến (Self-transfer ≥ 120 phút)",
+      selfTransferSubtitle:
+        "Các tổ hợp tách vé từ những chặng bay đã quan sát với thời gian nối chuyến tối thiểu 120 phút. Hãng bay không tự động bảo vệ chặng kế tiếp.",
+      selfTransferCountSuffix: "tổ hợp",
+      riskLevels: {
+        low: "Rủi ro thấp",
+        medium: "Rủi ro trung bình",
+        high: "Rủi ro cao",
+      },
+      connectionPrefix: "Nối chuyến",
+      minutesSuffix: "phút",
+      totalDurationPrefix: "Tổng thời gian bay",
+      separateTicketPrefix: "Tách vé (Self-transfer):",
+      airportChangeBadge: "Phải đổi sân bay",
+      visaTransitBadge: "Cần kiểm tra visa transit",
+      confirmationCheckboxLabel:
+        "Tôi hiểu đây là hành trình tách vé tự nối chuyến và tự chịu trách nhiệm nếu trễ chặng kế tiếp.",
+    },
   },
   en: {
     nav: {
@@ -655,6 +770,65 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       promoMoreSuffix: "more offers",
       prevPageAriaLabel: "Previous page",
       nextPageAriaLabel: "Next page",
+    },
+    searchPage: {
+      allDestinations: "All destinations",
+      bkkMetroLabel: "Bangkok - All airports (BKK, DMK)",
+      tyoMetroLabel: "Tokyo - All airports (NRT, HND)",
+      badgeLiveAndHistory: "Live search & historical comparison",
+      badgeObservedOnly: "Filter on observed fare data (past 48 hours)",
+      title: "Search Flight Opportunities",
+      subtitlePrefix: "Filter observed fares (",
+      subtitleSuffix: ") by origin, date range, and budget.",
+      createAlert: "Create price alert",
+      originLabel: "Origin",
+      destinationLabel: "Destination (optional)",
+      destinationPlaceholder: "Filter by airport code (BKK, DXB, LHR) or city",
+      departRangeLabel: "Departure date range",
+      departFromAriaLabel: "Departure date from",
+      departToAriaLabel: "Departure date to",
+      budgetLabel: "Max budget",
+      stopsLabel: "Max stops",
+      stopsOptions: {
+        direct: "0 (Nonstop)",
+        oneStop: "1 stop",
+        twoPlusStops: "2+ stops",
+      },
+      durationLabel: "Max flight duration",
+      durationOptions: {
+        unlimited: "Unlimited",
+        hours3: "3 hours (180 min)",
+        hours5: "5 hours (300 min)",
+        hours8: "8 hours (480 min)",
+        hours12: "12 hours (720 min)",
+      },
+      scanningButton: "Scanning live...",
+      directSearchButton: "Search live",
+      resultsCountSuffix: "Matching Deals",
+      summaryOriginPrefix: "From:",
+      summaryBudgetPrefix: "Budget ≤",
+      providerUnavailableNotice: "Showing latest cached observed fare data.",
+      emptyTitle: "Lowest observed fares — no itineraries match your current filters",
+      emptyBody:
+        "Try expanding your budget, departure date range, or create a price alert to be notified when this route drops.",
+      emptyCtaPrefix: "Create alert for route",
+      selfTransferTitle: "Self-transfer route combinations (≥ 120 min buffer)",
+      selfTransferSubtitle:
+        "Separate-ticket combinations built from observed legs with at least a 120-minute buffer. Airlines do not protect missed connections.",
+      selfTransferCountSuffix: "combinations",
+      riskLevels: {
+        low: "Low risk",
+        medium: "Medium risk",
+        high: "High risk",
+      },
+      connectionPrefix: "Layover",
+      minutesSuffix: "min",
+      totalDurationPrefix: "Total flight time",
+      separateTicketPrefix: "Separate tickets (Self-transfer):",
+      airportChangeBadge: "Airport change required",
+      visaTransitBadge: "Transit visa check required",
+      confirmationCheckboxLabel:
+        "I understand this is a separate-ticket self-transfer itinerary and I am responsible if I miss the next leg.",
     },
   },
 };

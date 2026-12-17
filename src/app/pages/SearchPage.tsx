@@ -28,6 +28,13 @@ import {
 import { DealCard } from "../components/DealCard";
 import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
+import {
+  LOCALE_CHANGE_EVENT,
+  getDictionary,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
 
 export const destinationEntities = [
   { code: "", label: "Tất cả điểm đến" },
@@ -52,16 +59,32 @@ export const destinationEntities = [
 ];
 
 export interface SearchPageProps {
+  locale?: Locale;
   initialDeals?: Deal[];
   initialObservedPool?: Deal[];
   initialBudget?: number;
 }
 
 export function SearchPage({
+  locale: controlledLocale,
   initialDeals,
   initialObservedPool,
   initialBudget,
 }: SearchPageProps = {}) {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const dict = getDictionary(activeLocale);
+  const sp = dict.searchPage;
+
+  useEffect(() => {
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      const next = normalizeLocale(detail?.locale ?? readStoredLocale());
+      setInternalLocale(next);
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
   const [searchParams] = useSearchParams();
   const urlFrom = searchParams.get("from");
   const rawUrlDest = searchParams.get("destination");
@@ -172,11 +195,22 @@ export function SearchPage({
     void runSearch();
   }, [runSearch]);
 
+  const localizedDestinationEntities = useMemo(
+    () =>
+      destinationEntities.map((entity) => {
+        if (entity.code === "") return { ...entity, label: sp.allDestinations };
+        if (entity.code === "BKK_METRO") return { ...entity, label: sp.bkkMetroLabel };
+        if (entity.code === "TYO_METRO") return { ...entity, label: sp.tyoMetroLabel };
+        return entity;
+      }),
+    [sp.allDestinations, sp.bkkMetroLabel, sp.tyoMetroLabel],
+  );
+
   const destinationDisplay = useMemo(() => {
-    if (!destination) return "Tất cả điểm đến";
-    const found = destinationEntities.find((e) => e.code === destination);
+    if (!destination) return sp.allDestinations;
+    const found = localizedDestinationEntities.find((e) => e.code === destination);
     return found ? found.label : destination;
-  }, [destination]);
+  }, [destination, localizedDestinationEntities, sp.allDestinations]);
 
   const selfTransferItineraries = useMemo(() => {
     if (maxStops === 0) return [];
@@ -202,17 +236,17 @@ export function SearchPage({
     switch (risk) {
       case "low":
         return {
-          label: "Rủi ro thấp",
+          label: sp.riskLevels.low,
           className: "bg-emerald-50 text-emerald-800 border-emerald-300",
         };
       case "medium":
         return {
-          label: "Rủi ro trung bình",
+          label: sp.riskLevels.medium,
           className: "bg-amber-50 text-amber-900 border-amber-300",
         };
       case "high":
         return {
-          label: "Rủi ro cao",
+          label: sp.riskLevels.high,
           className: "bg-red-50 text-red-900 border-red-300",
         };
     }
@@ -233,16 +267,16 @@ export function SearchPage({
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--color-surface-soft)] border border-[var(--color-hairline)] text-[11px] font-semibold text-[var(--color-muted)] mb-2">
               <Filter className="w-3 h-3 text-[var(--color-primary)]" />
               <span>
-                {directSearchAvailable
-                  ? "Tìm kiếm trực tiếp & đối chiếu lịch sử"
-                  : "Bộ lọc trên dữ liệu giá đã quan sát (48 giờ gần nhất)"}
+                {directSearchAvailable ? sp.badgeLiveAndHistory : sp.badgeObservedOnly}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-ink)]">
-              Tìm kiếm cơ hội vé
+              {sp.title}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--color-muted)] mt-1 max-w-2xl">
-              Lọc các mức giá quan sát thực tế ({destinationDisplay}) theo điểm khởi hành, khoảng ngày và ngân sách.
+              {sp.subtitlePrefix}
+              {destinationDisplay}
+              {sp.subtitleSuffix}
             </p>
           </div>
 
@@ -255,7 +289,7 @@ export function SearchPage({
             className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl border border-[var(--color-primary)] text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-surface-soft)] transition-colors"
           >
             <Bell className="w-3.5 h-3.5" />
-            <span>Tạo cảnh báo giá</span>
+            <span>{sp.createAlert}</span>
           </button>
         </div>
 
@@ -264,7 +298,7 @@ export function SearchPage({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div>
               <label htmlFor="search-from" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
-                Điểm khởi hành
+                {sp.originLabel}
               </label>
               <select
                 id="search-from"
@@ -287,19 +321,19 @@ export function SearchPage({
 
             <div>
               <label htmlFor="search-destination" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
-                Điểm đến (tuỳ chọn)
+                {sp.destinationLabel}
               </label>
               <input
                 id="search-destination"
-                aria-label="Điểm đến (tuỳ chọn)"
+                aria-label={sp.destinationLabel}
                 list="search-destination-options"
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
-                placeholder="Lọc mã sân bay (BKK, DXB, LHR) hoặc tên thành phố"
+                placeholder={sp.destinationPlaceholder}
                 className="w-full rounded-lg border border-[var(--color-hairline)] bg-white px-3 py-2 min-h-[40px] text-xs text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:border-[var(--color-primary)] focus:outline-none"
               />
               <datalist id="search-destination-options" data-testid="search-destination-options">
-                {destinationEntities
+                {localizedDestinationEntities
                   .filter((entity) => entity.code.length > 0)
                   .map((entity) => (
                     <option key={entity.code} value={entity.code}>
@@ -311,12 +345,12 @@ export function SearchPage({
 
             <div>
               <label htmlFor="search-depart-from" className="block text-[11px] font-bold text-[var(--color-muted)] mb-1 uppercase tracking-wider">
-                Khoảng ngày khởi hành
+                {sp.departRangeLabel}
               </label>
               <div className="grid grid-cols-2 gap-1.5">
                 <input
                   id="search-depart-from"
-                  aria-label="Ngày khởi hành từ"
+                  aria-label={sp.departFromAriaLabel}
                   type="date"
                   value={departureFrom}
                   max={departureTo || undefined}
@@ -330,7 +364,7 @@ export function SearchPage({
                 />
                 <input
                   id="search-depart-to"
-                  aria-label="Ngày khởi hành đến"
+                  aria-label={sp.departToAriaLabel}
                   type="date"
                   value={departureTo}
                   min={departureFrom || undefined}
@@ -348,7 +382,7 @@ export function SearchPage({
             <div>
               <div className="flex justify-between items-center mb-1">
                 <label htmlFor="search-budget-select" className="text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-wider">
-                  Ngân sách tối đa
+                  {sp.budgetLabel}
                 </label>
                 <span className="tabular-nums text-xs font-bold text-emerald-800">
                   {formatCurrencyDisplay(budget, preferredCurrency).vndFormatted}
@@ -387,11 +421,11 @@ export function SearchPage({
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex items-center gap-2">
                 <label htmlFor="search-stops" className="text-xs text-[var(--color-muted)] font-medium">
-                  Số điểm dừng tối đa
+                  {sp.stopsLabel}
                 </label>
                 <select
                   id="search-stops"
-                  aria-label="Số điểm dừng tối đa"
+                  aria-label={sp.stopsLabel}
                   value={maxStops}
                   onChange={(e) => {
                     const val = Number(e.target.value);
@@ -401,19 +435,19 @@ export function SearchPage({
                   }}
                   className="rounded-lg border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 min-h-[36px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)]"
                 >
-                  <option value={0}>0 (Bay thẳng)</option>
-                  <option value={1}>1 điểm dừng</option>
-                  <option value={2}>2+ điểm dừng</option>
+                  <option value={0}>{sp.stopsOptions.direct}</option>
+                  <option value={1}>{sp.stopsOptions.oneStop}</option>
+                  <option value={2}>{sp.stopsOptions.twoPlusStops}</option>
                 </select>
               </div>
 
               <div className="flex items-center gap-2">
                 <label htmlFor="search-duration" className="text-xs text-[var(--color-muted)] font-medium">
-                  Thời lượng bay tối đa
+                  {sp.durationLabel}
                 </label>
                 <select
                   id="search-duration"
-                  aria-label="Thời lượng bay tối đa"
+                  aria-label={sp.durationLabel}
                   value={maxFlightTimeMinutes ?? ""}
                   onChange={(e) => {
                     const val = e.target.value ? Number(e.target.value) : undefined;
@@ -423,11 +457,11 @@ export function SearchPage({
                   }}
                   className="rounded-lg border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 min-h-[36px] text-xs text-[var(--color-ink)] focus:border-[var(--color-primary)]"
                 >
-                  <option value="">Không giới hạn</option>
-                  <option value={180}>3 giờ (180 phút)</option>
-                  <option value={300}>5 giờ (300 phút)</option>
-                  <option value={480}>8 giờ (480 phút)</option>
-                  <option value={720}>12 giờ (720 phút)</option>
+                  <option value="">{sp.durationOptions.unlimited}</option>
+                  <option value={180}>{sp.durationOptions.hours3}</option>
+                  <option value={300}>{sp.durationOptions.hours5}</option>
+                  <option value={480}>{sp.durationOptions.hours8}</option>
+                  <option value={720}>{sp.durationOptions.hours12}</option>
                 </select>
               </div>
             </div>
@@ -446,7 +480,7 @@ export function SearchPage({
                 ) : (
                   <Search className="w-3.5 h-3.5" />
                 )}
-                <span>{isScanning ? "Đang quét trực tiếp..." : "Tìm trực tiếp"}</span>
+                <span>{isScanning ? sp.scanningButton : sp.directSearchButton}</span>
               </button>
             )}
           </div>
@@ -455,9 +489,9 @@ export function SearchPage({
         {/* Results Header / Counter */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm font-bold text-[var(--color-ink)]">
-            <span>{results.length} Deal Khớp</span>
+            <span>{results.length} {sp.resultsCountSuffix}</span>
             <span className="text-xs text-[var(--color-muted)] font-normal ml-2">
-              (Khởi hành: {fromCity} {destination ? `→ ${destination}` : ""} · Ngân sách ≤{" "}
+              ({sp.summaryOriginPrefix} {fromCity} {destination ? `→ ${destination}` : ""} · {sp.summaryBudgetPrefix}{" "}
               {formatCurrencyDisplay(budget, preferredCurrency).vndFormatted}
               {formatCurrencyDisplay(budget, preferredCurrency).referenceText
                 ? ` (${formatCurrencyDisplay(budget, preferredCurrency).referenceText})`
@@ -468,7 +502,7 @@ export function SearchPage({
 
           {searchStatus === "provider_unavailable" && (
             <div className="text-xs text-amber-900 bg-amber-50 border border-amber-300 px-3 py-1.5 rounded-lg">
-              Đang hiển thị dữ liệu quan sát gần nhất từ bộ nhớ đệm.
+              {sp.providerUnavailableNotice}
             </div>
           )}
         </div>
@@ -477,10 +511,10 @@ export function SearchPage({
         {results.length === 0 ? (
           <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-12 text-center space-y-3">
             <p className="text-[var(--color-ink)] font-bold text-sm">
-              Giá thấp nhất đang theo dõi — chưa có hành trình khớp điều kiện lọc hiện tại
+              {sp.emptyTitle}
             </p>
             <p className="text-[var(--color-muted)] text-xs max-w-md mx-auto leading-relaxed">
-              Thử mở rộng mức ngân sách, khoảng ngày khởi hành hoặc cài đặt cảnh báo để nhận thông báo khi tuyến này giảm giá.
+              {sp.emptyBody}
             </p>
             <div className="pt-2">
               <button
@@ -492,7 +526,7 @@ export function SearchPage({
                 className="inline-flex items-center gap-2 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-active)] px-5 py-2.5 min-h-[44px] text-xs font-bold text-white transition-colors"
               >
                 <Bell className="w-4 h-4" />
-                <span>Tạo cảnh báo cho tuyến {fromCity} {destination ? `→ ${destination}` : ""}</span>
+                <span>{sp.emptyCtaPrefix} {fromCity} {destination ? `→ ${destination}` : ""}</span>
               </button>
             </div>
           </div>
@@ -522,14 +556,14 @@ export function SearchPage({
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 uppercase tracking-wider">
                   <ShieldAlert className="w-4 h-4 text-amber-700" />
-                  <span>Gợi ý ghép chặng tự nối chuyến (Self-transfer ≥ 120 phút)</span>
+                  <span>{sp.selfTransferTitle}</span>
                 </div>
                 <p className="text-xs text-[var(--color-muted)] mt-1">
-                  Các tổ hợp tách vé từ những chặng bay đã quan sát với thời gian nối chuyến tối thiểu 120 phút. Hãng bay không tự động bảo vệ chặng kế tiếp.
+                  {sp.selfTransferSubtitle}
                 </p>
               </div>
               <span className="text-xs font-semibold text-amber-900 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-full">
-                {selfTransferItineraries.length} tổ hợp
+                {selfTransferItineraries.length} {sp.selfTransferCountSuffix}
               </span>
             </div>
 
@@ -552,10 +586,10 @@ export function SearchPage({
                         <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-[var(--color-muted)]">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="w-3.5 h-3.5" />
-                            <span>Nối chuyến {item.connectionMinutes} phút</span>
+                            <span>{sp.connectionPrefix} {item.connectionMinutes} {sp.minutesSuffix}</span>
                           </span>
                           <span>·</span>
-                          <span>Tổng thời gian bay {formatDurationLabel(item.totalDurationMinutes)}</span>
+                          <span>{sp.totalDurationPrefix} {formatDurationLabel(item.totalDurationMinutes)}</span>
                         </div>
                       </div>
 
@@ -583,18 +617,18 @@ export function SearchPage({
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-900"
                       >
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        <span>Tách vé (Self-transfer): {item.separateTicketWarning}</span>
+                        <span>{sp.separateTicketPrefix} {item.separateTicketWarning}</span>
                       </span>
 
                       {item.airportChange && (
                         <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-red-50 border border-red-300 text-[11px] font-semibold text-red-900">
-                          Phải đổi sân bay
+                          {sp.airportChangeBadge}
                         </span>
                       )}
 
                       {item.requiresVisaTransit && (
                         <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-red-50 border border-red-300 text-[11px] font-semibold text-red-900">
-                          Cần kiểm tra visa transit
+                          {sp.visaTransitBadge}
                         </span>
                       )}
                     </div>
@@ -627,7 +661,7 @@ export function SearchPage({
                             className="mt-0.5 rounded border-[var(--color-hairline)]"
                           />
                           <span>
-                            Tôi hiểu đây là hành trình tách vé tự nối chuyến và tự chịu trách nhiệm nếu trễ chặng kế tiếp.
+                            {sp.confirmationCheckboxLabel}
                           </span>
                         </label>
                       </div>
