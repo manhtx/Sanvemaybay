@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
 import { Scale, AlertTriangle, CheckCircle2, Calendar, Info } from "lucide-react";
-import { Deal, formatVND } from "../data/deals";
+import { Deal } from "../data/deals";
+import {
+  normalizeCurrency,
+  REFERENCE_RATE_DISCLAIMER,
+  type SupportedCurrency,
+} from "../domain/currency";
+import { formatCurrencyDisplay } from "../domain/currencyDisplay";
+import {
+  getPreferredCurrency,
+  getUserPreferences,
+  subscribeCurrencyChange,
+} from "../lib/preferences";
 import {
   getDictionary,
   LOCALE_CHANGE_EVENT,
@@ -250,6 +261,7 @@ export interface SavedComparisonPanelProps {
   defaultNights?: number;
   defaultTravelers?: number;
   locale?: Locale;
+  preferredCurrency?: SupportedCurrency;
 }
 
 export function SavedComparisonPanel({
@@ -257,10 +269,17 @@ export function SavedComparisonPanel({
   defaultNights = 3,
   defaultTravelers = 1,
   locale: controlledLocale,
+  preferredCurrency: controlledCurrency,
 }: SavedComparisonPanelProps) {
   const [nights, setNights] = useState<number>(() => clampTripNights(defaultNights));
   const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const [internalCurrency, setInternalCurrency] = useState<SupportedCurrency>(() =>
+    getPreferredCurrency(getUserPreferences()),
+  );
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+  const activeCurrency = controlledCurrency
+    ? normalizeCurrency(controlledCurrency)
+    : internalCurrency;
   const sp = getDictionary(activeLocale).savedPage;
 
   useEffect(() => {
@@ -269,7 +288,13 @@ export function SavedComparisonPanel({
       setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
     };
     window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    const unsubscribeCurrency = subscribeCurrencyChange((nextCurrency) => {
+      setInternalCurrency(nextCurrency);
+    });
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+      unsubscribeCurrency();
+    };
   }, []);
 
   if (deals.length < 2) {
@@ -321,6 +346,8 @@ export function SavedComparisonPanel({
           <tbody className="divide-y divide-[var(--color-hairline-soft)]">
             {entries.map((entry) => {
               const { row, deal, isDominated, isBestTotal, tradeoffSummary } = entry;
+              const ticketPriceDisplay = formatCurrencyDisplay(row.ticketPrice, activeCurrency);
+              const totalCostDisplay = formatCurrencyDisplay(row.totalCost, activeCurrency);
               return (
                 <tr
                   key={row.id}
@@ -346,10 +373,20 @@ export function SavedComparisonPanel({
                     </div>
                   </td>
                   <td className="py-3 px-3 align-top text-right tabular-nums text-[var(--color-ink)]">
-                    {formatVND(row.ticketPrice)}
+                    {ticketPriceDisplay.vndFormatted}
+                    {ticketPriceDisplay.referenceText && (
+                      <span className="block text-[11px] font-normal text-[var(--color-muted)]">
+                        {ticketPriceDisplay.referenceText}
+                      </span>
+                    )}
                   </td>
                   <td className="py-3 px-3 align-top text-right tabular-nums font-bold text-[var(--color-ink)]">
-                    {formatVND(row.totalCost)}
+                    {totalCostDisplay.vndFormatted}
+                    {totalCostDisplay.referenceText && (
+                      <span className="block text-[11px] font-normal text-[var(--color-muted)]">
+                        {totalCostDisplay.referenceText}
+                      </span>
+                    )}
                   </td>
                   <td className="py-3 px-3 align-top tabular-nums text-[var(--color-ink)]">
                     {formatDurationMinutesVi(row.durationMinutes, activeLocale)}
@@ -447,6 +484,10 @@ export function SavedComparisonPanel({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {tripBudgetView.entries.map((entry) => {
             const { deal, budget, isLowestEstimatedTotal } = entry;
+            const budgetTotalDisplay =
+              budget.estimatedTotalTripBudgetVnd !== null
+                ? formatCurrencyDisplay(budget.estimatedTotalTripBudgetVnd, activeCurrency)
+                : null;
             return (
               <div
                 key={deal.id}
@@ -488,6 +529,10 @@ export function SavedComparisonPanel({
                       activeLocale === "en"
                         ? sp.budgetCategoryLabels[item.category] ?? item.labelVi
                         : item.labelVi;
+                    const itemDisplay =
+                      item.amountVnd !== null
+                        ? formatCurrencyDisplay(item.amountVnd, activeCurrency)
+                        : null;
                     return (
                       <li
                         key={item.category}
@@ -512,8 +557,19 @@ export function SavedComparisonPanel({
                             {item.detailVi}
                           </div>
                         </div>
-                        <span className="font-semibold tabular-nums text-[var(--color-ink)] shrink-0">
-                          {item.amountVnd !== null ? formatVND(item.amountVnd) : sp.unknownLabel}
+                        <span className="font-semibold tabular-nums text-[var(--color-ink)] shrink-0 text-right">
+                          {itemDisplay ? (
+                            <>
+                              {itemDisplay.vndFormatted}
+                              {itemDisplay.referenceText && (
+                                <span className="block text-[11px] font-normal text-[var(--color-muted)]">
+                                  {itemDisplay.referenceText}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            sp.unknownLabel
+                          )}
                         </span>
                       </li>
                     );
@@ -526,11 +582,20 @@ export function SavedComparisonPanel({
                   </span>
                   <span
                     data-testid={`saved-comparison-budget-total-${deal.id}`}
-                    className="text-sm font-bold tabular-nums text-[#0068b8]"
+                    className="text-sm font-bold tabular-nums text-[#0068b8] text-right"
                   >
-                    {budget.estimatedTotalTripBudgetVnd !== null
-                      ? formatVND(budget.estimatedTotalTripBudgetVnd)
-                      : sp.insufficientData}
+                    {budgetTotalDisplay ? (
+                      <>
+                        {budgetTotalDisplay.vndFormatted}
+                        {budgetTotalDisplay.referenceText && (
+                          <span className="block text-[11px] font-normal text-[var(--color-muted)]">
+                            {budgetTotalDisplay.referenceText}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      sp.insufficientData
+                    )}
                   </span>
                 </div>
 
@@ -548,6 +613,15 @@ export function SavedComparisonPanel({
             {sp.epistemicFooterPrefix}<span className="font-mono">OBSERVED_FLIGHT</span>{sp.epistemicFooterMiddle1}<span className="font-mono">ASSUMED_REFERENCE</span>{sp.epistemicFooterMiddle2}<span className="font-mono">UNKNOWN</span>{sp.epistemicFooterSuffix}
           </p>
         </div>
+
+        {activeCurrency !== "VND" && (
+          <p
+            data-testid="saved-comparison-currency-disclaimer"
+            className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+          >
+            {REFERENCE_RATE_DISCLAIMER}
+          </p>
+        )}
       </div>
     </section>
   );
