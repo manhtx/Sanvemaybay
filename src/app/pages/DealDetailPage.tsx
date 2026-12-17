@@ -1216,7 +1216,10 @@ export function DealDetailPage({
                           {dd.budgetTitlePrefix} ({tripBudget.nights} {dd.nightsLabel} · {tripBudget.days} {dd.daysLabel})
                         </h3>
                         <p className="text-stone-500 text-xs">
-                          {dd.budgetSubtitlePrefix} {tripBudget.reference.labelVi}
+                          {dd.budgetSubtitlePrefix}{" "}
+                          {activeLocale === "en"
+                            ? `${deal.to} (${tripBudget.reference.destinationCode})`
+                            : tripBudget.reference.labelVi}
                         </p>
                       </div>
                     </div>
@@ -1448,12 +1451,20 @@ export function DealDetailPage({
                         >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-stone-900">{item.labelVi}</span>
+                              <span className="font-semibold text-stone-900">
+                                {activeLocale === "en"
+                                  ? item.category === "contingency"
+                                    ? `${dd.budgetCategoryLabels[item.category]} (${tripBudget.contingencyPercent}%)`
+                                    : dd.budgetCategoryLabels[item.category]
+                                  : item.labelVi}
+                              </span>
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${badge.className}`}>
                                 {badge.label}
                               </span>
                             </div>
-                            <p className="text-xs text-stone-500 mt-0.5">{item.detailVi}</p>
+                            {activeLocale === "vi" && (
+                              <p className="text-xs text-stone-500 mt-0.5">{item.detailVi}</p>
+                            )}
                           </div>
                           <div className="text-right font-bold text-stone-900 tabular-nums shrink-0">
                             {item.amountVnd !== null ? (
@@ -1517,8 +1528,16 @@ export function DealDetailPage({
                   <div className="flex items-start gap-2 text-xs text-stone-600 leading-relaxed">
                     <Info className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
                     <div>
-                      <p>{tripBudget.reference.assumptionNoteVi}</p>
-                      <p className="mt-1 text-stone-500">{tripBudget.epistemicDisclaimerVi}</p>
+                      <p>
+                        {activeLocale === "en"
+                          ? dd.budgetAssumptionNote
+                          : tripBudget.reference.assumptionNoteVi}
+                      </p>
+                      <p className="mt-1 text-stone-500">
+                        {activeLocale === "en"
+                          ? dd.budgetEpistemicDisclaimer
+                          : tripBudget.epistemicDisclaimerVi}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -1539,7 +1558,10 @@ export function DealDetailPage({
                           {dd.hotelTitlePrefix} ({hotelIntelligence.nights} {dd.nightsLabel} · {hotelIntelligence.rooms} {dd.roomsLabel})
                         </h3>
                         <p className="text-stone-500 text-xs">
-                          {dd.hotelSubtitlePrefix} {hotelIntelligence.reference.labelVi} · {hotelIntelligence.seasonAdjustment.labelVi} ({hotelIntelligence.seasonAdjustment.adjustmentLabelVi})
+                          {dd.hotelSubtitlePrefix}{" "}
+                          {activeLocale === "en"
+                            ? `${deal.to} (${hotelIntelligence.reference.destinationCode}) · ${dd.hotelSeasonLabels[hotelIntelligence.seasonAdjustment.season]}`
+                            : `${hotelIntelligence.reference.labelVi} · ${hotelIntelligence.seasonAdjustment.labelVi} (${hotelIntelligence.seasonAdjustment.adjustmentLabelVi})`}
                         </p>
                       </div>
                     </div>
@@ -1558,7 +1580,11 @@ export function DealDetailPage({
 
                   {/* Season & Room Context */}
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5">
-                    <span>{hotelIntelligence.roomsAssumptionVi}</span>
+                    <span>
+                      {activeLocale === "en"
+                        ? `${dd.hotelRoomsAssumptionPrefix} ${hotelIntelligence.rooms} ${dd.roomsLabel} · ${hotelIntelligence.travelers} ${dd.observedFlightNoteTravelers} ${dd.hotelRoomsAssumptionSuffix}`
+                        : hotelIntelligence.roomsAssumptionVi}
+                    </span>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {(
                         [
@@ -1604,7 +1630,11 @@ export function DealDetailPage({
                           <div className="flex items-start justify-between gap-2">
                             <div>
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-xs font-bold text-stone-900">{tier.labelVi}</span>
+                                <span className="text-xs font-bold text-stone-900">
+                                  {activeLocale === "en"
+                                    ? dd.hotelTierLabels[tier.tier]
+                                    : tier.labelVi}
+                                </span>
                                 {isRecommended && (
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 text-[#0068b8]">
                                     {dd.hotelBalancedBadge}
@@ -1612,7 +1642,9 @@ export function DealDetailPage({
                                 )}
                               </div>
                               <p className="text-[11px] text-stone-500 mt-0.5 leading-snug">
-                                {tier.descriptionVi}
+                                {activeLocale === "en"
+                                  ? dd.hotelTierDescriptions[tier.tier]
+                                  : tier.descriptionVi}
                               </p>
                             </div>
                           </div>
@@ -1643,7 +1675,10 @@ export function DealDetailPage({
                           </div>
 
                           <div className="text-[10px] text-stone-500 font-medium">
-                            <span className="font-mono">{tier.epistemic}</span> · {tier.assumptionLabelVi}
+                            <span className="font-mono">{tier.epistemic}</span> ·{" "}
+                            {activeLocale === "en"
+                              ? dd.hotelTierAssumptionLabel
+                              : tier.assumptionLabelVi}
                           </div>
                         </div>
                       );
@@ -1674,9 +1709,15 @@ export function DealDetailPage({
                         {getTransitHotelBadge(hotelIntelligence.overnightTransitGuidance.status, dd).label}
                       </span>
                     </div>
-                    <p className="font-medium">{hotelIntelligence.overnightTransitGuidance.reasonVi}</p>
+                    <p className="font-medium">
+                      {activeLocale === "en"
+                        ? dd.overnightTransitReasons[hotelIntelligence.overnightTransitGuidance.status]
+                        : hotelIntelligence.overnightTransitGuidance.reasonVi}
+                    </p>
                     <p className="text-stone-600 leading-relaxed">
-                      {hotelIntelligence.overnightTransitGuidance.guidanceVi}
+                      {activeLocale === "en"
+                        ? dd.overnightTransitGuidances[hotelIntelligence.overnightTransitGuidance.status]
+                        : hotelIntelligence.overnightTransitGuidance.guidanceVi}
                     </p>
                     {hotelIntelligence.overnightTransitGuidance.mayNeedTransitHotel && (
                       <div className="pt-1 border-t border-current/10 flex flex-wrap items-center justify-between gap-2">
@@ -1688,7 +1729,9 @@ export function DealDetailPage({
                           />
                         </span>
                         <span className="text-[11px] text-stone-500">
-                          {hotelIntelligence.overnightTransitGuidance.assumptionLabelVi}
+                          {activeLocale === "en"
+                            ? dd.hotelTierAssumptionLabel
+                            : hotelIntelligence.overnightTransitGuidance.assumptionLabelVi}
                         </span>
                       </div>
                     )}
@@ -1701,10 +1744,16 @@ export function DealDetailPage({
                   >
                     <Info className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
                     <div>
-                      <p>{hotelIntelligence.reference.assumptionNoteVi}</p>
+                      <p>
+                        {activeLocale === "en"
+                          ? dd.hotelAssumptionNote
+                          : hotelIntelligence.reference.assumptionNoteVi}
+                      </p>
                       <p className="mt-1 text-stone-500">
                         <span className="font-mono text-[11px]">{hotelIntelligence.epistemic}</span> (non-live):{" "}
-                        {hotelIntelligence.nonLiveDisclosureVi}
+                        {activeLocale === "en"
+                          ? dd.nonLiveHotelDisclosure
+                          : hotelIntelligence.nonLiveDisclosureVi}
                       </p>
                     </div>
                   </div>
@@ -1726,7 +1775,10 @@ export function DealDetailPage({
                           {dd.visaTitle}
                         </h3>
                         <p className="text-stone-500 text-xs">
-                          {dd.visaDestinationPrefix} {visaGuidance.countryNameVi} ({visaGuidance.destinationCode})
+                          {dd.visaDestinationPrefix}{" "}
+                          {activeLocale === "en"
+                            ? `${deal.to} (${visaGuidance.destinationCode})`
+                            : `${visaGuidance.countryNameVi} (${visaGuidance.destinationCode})`}
                         </p>
                       </div>
                     </div>
@@ -1756,13 +1808,37 @@ export function DealDetailPage({
                   </div>
 
                   <div className="text-xs text-stone-700 space-y-1.5 leading-relaxed">
-                    <p className="font-medium text-stone-900">{visaGuidance.summaryVi}</p>
-                    {visaGuidance.entryNotesVi.length > 0 && (
+                    <p className="font-medium text-stone-900">
+                      {activeLocale === "en"
+                        ? dd.visaStatusSummaries[visaGuidance.entryStatus]
+                        : visaGuidance.summaryVi}
+                    </p>
+                    {activeLocale === "en" ? (
                       <ul className="list-disc list-inside text-stone-600 space-y-1">
-                        {visaGuidance.entryNotesVi.map((note, idx) => (
-                          <li key={`visa-note-${idx}`}>{note}</li>
-                        ))}
+                        <li>
+                          {dd.visaMaxStayLabel}{" "}
+                          {visaGuidance.maxStayDays !== null
+                            ? `${dd.visaMaxStayDaysPrefix} ${visaGuidance.maxStayDays} ${dd.daysLabel}`
+                            : visaGuidance.entryStatus === "DOMESTIC"
+                              ? dd.visaDomesticUnlimited
+                              : dd.unknownLabel}
+                        </li>
+                        {visaGuidance.passportValidityMonths > 0 && (
+                          <li>
+                            {dd.visaPassportLabel} {dd.visaPassportValidityPrefix}{" "}
+                            {visaGuidance.passportValidityMonths} {dd.monthsUnit}
+                          </li>
+                        )}
+                        <li>{dd.visaEntryNotesByStatus[visaGuidance.entryStatus]}</li>
                       </ul>
+                    ) : (
+                      visaGuidance.entryNotesVi.length > 0 && (
+                        <ul className="list-disc list-inside text-stone-600 space-y-1">
+                          {visaGuidance.entryNotesVi.map((note, idx) => (
+                            <li key={`visa-note-${idx}`}>{note}</li>
+                          ))}
+                        </ul>
+                      )
                     )}
                   </div>
 
@@ -1820,20 +1896,42 @@ export function DealDetailPage({
                               : ""}
                           </span>
                         </div>
-                        <ul className="list-disc list-inside space-y-1">
-                          {visaGuidance.transit.warningsVi.map((warning, idx) => (
-                            <li key={`transit-warn-${idx}`}>{warning}</li>
-                          ))}
-                        </ul>
-                        {visaGuidance.transit.checklistVi.length > 0 && (
-                          <div className="pt-1 border-t border-current/15">
-                            <p className="font-semibold mb-1">{dd.transitChecklistHeading}</p>
-                            <ul className="list-disc list-inside space-y-0.5 opacity-90">
-                              {visaGuidance.transit.checklistVi.map((item, idx) => (
-                                <li key={`transit-check-${idx}`}>{item}</li>
+                        {activeLocale === "en" ? (
+                          <>
+                            <ul className="list-disc list-inside space-y-1">
+                              <li>
+                                {visaGuidance.transit.isSelfTransferOrSeparateTicket
+                                  ? dd.transitWarningSelfTransferDetail
+                                  : dd.transitWarningLayoverDetail}
+                              </li>
+                            </ul>
+                            <div className="pt-1 border-t border-current/15">
+                              <p className="font-semibold mb-1">{dd.transitChecklistHeading}</p>
+                              <ul className="list-disc list-inside space-y-0.5 opacity-90">
+                                {dd.transitChecklistItems.map((item, idx) => (
+                                  <li key={`transit-check-${idx}`}>{item}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <ul className="list-disc list-inside space-y-1">
+                              {visaGuidance.transit.warningsVi.map((warning, idx) => (
+                                <li key={`transit-warn-${idx}`}>{warning}</li>
                               ))}
                             </ul>
-                          </div>
+                            {visaGuidance.transit.checklistVi.length > 0 && (
+                              <div className="pt-1 border-t border-current/15">
+                                <p className="font-semibold mb-1">{dd.transitChecklistHeading}</p>
+                                <ul className="list-disc list-inside space-y-0.5 opacity-90">
+                                  {visaGuidance.transit.checklistVi.map((item, idx) => (
+                                    <li key={`transit-check-${idx}`}>{item}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </>
                         )}
                       </div>
                     )}
@@ -1841,7 +1939,11 @@ export function DealDetailPage({
 
                   <div className="flex items-start gap-2 text-[11px] text-stone-500 leading-relaxed">
                     <Info className="w-3.5 h-3.5 text-stone-400 shrink-0 mt-0.5" />
-                    <p>{visaGuidance.epistemicDisclaimerVi}</p>
+                    <p>
+                      {activeLocale === "en"
+                        ? dd.visaEpistemicDisclaimer
+                        : visaGuidance.epistemicDisclaimerVi}
+                    </p>
                   </div>
                 </div>
               </div>

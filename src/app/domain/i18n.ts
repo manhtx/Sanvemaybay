@@ -814,6 +814,16 @@ export interface LocaleDictionary {
       UNKNOWN: string;
       ASSUMED_REFERENCE: string;
     };
+    budgetCategoryLabels: {
+      flight: string;
+      lodging: string;
+      daily_living: string;
+      visa_entry: string;
+      insurance: string;
+      contingency: string;
+    };
+    budgetAssumptionNote: string;
+    budgetEpistemicDisclaimer: string;
     summaryFlightLabel: string;
     summaryDestinationPrefix: string;
     summaryTotalPrefix: string;
@@ -828,6 +838,26 @@ export interface LocaleDictionary {
       shoulder: string;
       peak: string;
     };
+    hotelSeasonLabels: {
+      low: string;
+      shoulder: string;
+      peak: string;
+    };
+    hotelRoomsAssumptionPrefix: string;
+    hotelRoomsAssumptionSuffix: string;
+    hotelTierLabels: {
+      budget: string;
+      three_star: string;
+      four_star: string;
+      overnight_transit: string;
+    };
+    hotelTierDescriptions: {
+      budget: string;
+      three_star: string;
+      four_star: string;
+      overnight_transit: string;
+    };
+    hotelTierAssumptionLabel: string;
     hotelBalancedBadge: string;
     hotelPerNightSuffix: string;
     hotelTransitSingleNightPrefix: string;
@@ -838,7 +868,19 @@ export interface LocaleDictionary {
       CHECK_LAYOVER: string;
       NOT_NEEDED: string;
     };
+    overnightTransitReasons: {
+      RECOMMENDED: string;
+      CHECK_LAYOVER: string;
+      NOT_NEEDED: string;
+    };
+    overnightTransitGuidances: {
+      RECOMMENDED: string;
+      CHECK_LAYOVER: string;
+      NOT_NEEDED: string;
+    };
     hotelTransitCostPrefix: string;
+    hotelAssumptionNote: string;
+    nonLiveHotelDisclosure: string;
     visaTitle: string;
     visaDestinationPrefix: string;
     visaStatuses: {
@@ -848,6 +890,26 @@ export interface LocaleDictionary {
       VISA_REQUIRED: string;
       UNKNOWN: string;
     };
+    visaStatusSummaries: {
+      DOMESTIC: string;
+      VISA_EXEMPT: string;
+      EVISA_OR_CONDITIONAL: string;
+      VISA_REQUIRED: string;
+      UNKNOWN: string;
+    };
+    visaEntryNotesByStatus: {
+      DOMESTIC: string;
+      VISA_EXEMPT: string;
+      EVISA_OR_CONDITIONAL: string;
+      VISA_REQUIRED: string;
+      UNKNOWN: string;
+    };
+    visaMaxStayLabel: string;
+    visaMaxStayDaysPrefix: string;
+    visaDomesticUnlimited: string;
+    visaPassportLabel: string;
+    visaPassportValidityPrefix: string;
+    monthsUnit: string;
     visaFeeSuffix: string;
     visaConnectionPrompt: string;
     connectionTypes: {
@@ -858,7 +920,11 @@ export interface LocaleDictionary {
     };
     transitWarningSelfTransfer: string;
     transitWarningLayover: string;
+    transitWarningSelfTransferDetail: string;
+    transitWarningLayoverDetail: string;
     transitChecklistHeading: string;
+    transitChecklistItems: string[];
+    visaEpistemicDisclaimer: string;
     priceHistoryTitle: string;
     priceHistorySubtitle: string;
     priceHistoryEmpty: string;
@@ -2306,6 +2372,18 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         UNKNOWN: "Chưa rõ",
         ASSUMED_REFERENCE: "Giả định tham chiếu",
       },
+      budgetCategoryLabels: {
+        flight: "Vé máy bay quan sát",
+        lodging: "Lưu trú (khách sạn)",
+        daily_living: "Ăn uống & di chuyển nội địa",
+        visa_entry: "Visa / phí nhập cảnh",
+        insurance: "Bảo hiểm du lịch",
+        contingency: "Dự phòng phát sinh",
+      },
+      budgetAssumptionNote:
+        "Chi phí tại điểm đến là mức giả định tham chiếu, tách bạch hoàn toàn với giá vé máy bay quan sát.",
+      budgetEpistemicDisclaimer:
+        "Giá vé máy bay phản ánh dữ liệu quan sát gần nhất; các khoản lưu trú, ăn uống, visa, bảo hiểm và dự phòng là giả định tham chiếu để so sánh ngân sách.",
       summaryFlightLabel: "Vé máy bay quan sát",
       summaryDestinationPrefix: "Chi phí giả định tại điểm đến",
       summaryTotalPrefix: "Tổng ngân sách ước tính",
@@ -2320,6 +2398,26 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         shoulder: "Trung bình",
         peak: "Cao điểm",
       },
+      hotelSeasonLabels: {
+        low: "Mùa thấp điểm (-15%)",
+        shoulder: "Mùa trung bình (0%)",
+        peak: "Mùa cao điểm (+25%)",
+      },
+      hotelRoomsAssumptionPrefix: "Giả định",
+      hotelRoomsAssumptionSuffix: "(tối đa 2 khách/phòng).",
+      hotelTierLabels: {
+        budget: "Tiết kiệm (Budget / Hostel)",
+        three_star: "Khách sạn 3 sao (Cân bằng)",
+        four_star: "Khách sạn 4 sao (Tiện nghi)",
+        overnight_transit: "Nghỉ quá cảnh 1 đêm",
+      },
+      hotelTierDescriptions: {
+        budget: "Phòng cơ bản hoặc hostel sạch sẽ, phù hợp tối ưu chi phí.",
+        three_star: "Khách sạn 3 sao cân bằng giữa chi phí, vị trí và tiện nghi.",
+        four_star: "Khách sạn 4 sao tiện nghi tốt, phù hợp chuyến đi nghỉ dưỡng hoặc gia đình.",
+        overnight_transit: "Phòng nghỉ 1 đêm gần sân bay hoặc khu vực quá cảnh cho chuyến bay nối chuyến dài.",
+      },
+      hotelTierAssumptionLabel: "Giá tham chiếu giả định · Không phải phòng trống trực tiếp",
       hotelBalancedBadge: "Mức cân bằng",
       hotelPerNightSuffix: "/ đêm",
       hotelTransitSingleNightPrefix: "1 đêm quá cảnh:",
@@ -2330,7 +2428,24 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         CHECK_LAYOVER: "Kiểm tra giờ quá cảnh",
         NOT_NEEDED: "Không cần khách sạn quá cảnh",
       },
+      overnightTransitReasons: {
+        RECOMMENDED: "Quá cảnh dài — nên dự trù 1 đêm khách sạn quá cảnh.",
+        CHECK_LAYOVER: "Chuyến bay có điểm dừng; cần kiểm tra giờ quá cảnh thực tế.",
+        NOT_NEEDED: "Bay thẳng — không cần khách sạn quá cảnh qua đêm.",
+      },
+      overnightTransitGuidances: {
+        RECOMMENDED:
+          "Kiểm tra điều kiện visa quá cảnh nếu rời khu vực cách ly (airside) để nhận phòng ngoài sân bay.",
+        CHECK_LAYOVER:
+          "Nếu thời gian nối chuyến qua đêm hoặc >= 8 giờ, cân nhắc cộng thêm 1 đêm khách sạn quá cảnh vào tổng ngân sách.",
+        NOT_NEEDED:
+          "Mức giá quá cảnh chỉ mang tính tham khảo nếu bạn tự tách chặng bay nối chuyến.",
+      },
       hotelTransitCostPrefix: "Chi phí 1 đêm quá cảnh tham chiếu:",
+      hotelAssumptionNote:
+        "Giá phòng được tính từ mức tham chiếu giả định và hệ số mùa vụ.",
+      nonLiveHotelDisclosure:
+        "Mức giá lưu trú là giả định tham chiếu để dự trù ngân sách, không phải tình trạng phòng trống hoặc giá đặt phòng trực tiếp.",
       visaTitle: "Quy định visa & nối chuyến (Hộ chiếu Việt Nam)",
       visaDestinationPrefix: "Điểm đến:",
       visaStatuses: {
@@ -2340,6 +2455,26 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         VISA_REQUIRED: "Cần xin visa",
         UNKNOWN: "Chưa rõ",
       },
+      visaStatusSummaries: {
+        DOMESTIC: "Chặng bay nội địa Việt Nam — không yêu cầu visa.",
+        VISA_EXEMPT: "Miễn thị thực ngắn ngày cho công dân Việt Nam (kiểm tra giới hạn lưu trú và hạn hộ chiếu).",
+        EVISA_OR_CONDITIONAL: "Áp dụng E-visa hoặc miễn thị thực có điều kiện — kiểm tra kỹ trước khi đặt.",
+        VISA_REQUIRED: "Cần xin visa trước khi khởi hành đối với hộ chiếu Việt Nam.",
+        UNKNOWN: "Chưa có dữ liệu quy định visa trong bảng tham chiếu — vui lòng kiểm tra nguồn chính thức.",
+      },
+      visaEntryNotesByStatus: {
+        DOMESTIC: "Mang theo CCCD/CMND hoặc hộ chiếu còn hiệu lực khi làm thủ tục bay nội địa.",
+        VISA_EXEMPT: "Chuẩn bị vé khứ hồi/đi tiếp và xác nhận lưu trú theo quy định cửa khẩu.",
+        EVISA_OR_CONDITIONAL: "Hoàn tất đơn E-visa hoặc kiểm tra điều kiện miễn visa trước ngày bay.",
+        VISA_REQUIRED: "Nộp hồ sơ xin visa sớm tại Đại sứ quán/Lãnh sự quán hoặc trung tâm tiếp nhận chính thức.",
+        UNKNOWN: "Kiểm tra yêu cầu nhập cảnh mới nhất từ Đại sứ quán/Lãnh sự quán hoặc IATA Timatic.",
+      },
+      visaMaxStayLabel: "Lưu trú tối đa:",
+      visaMaxStayDaysPrefix: "Tối đa",
+      visaDomesticUnlimited: "Không giới hạn (nội địa)",
+      visaPassportLabel: "Hộ chiếu:",
+      visaPassportValidityPrefix: "Còn hạn >=",
+      monthsUnit: "tháng",
       visaFeeSuffix: "lệ phí",
       visaConnectionPrompt:
         "Kiểm tra rủi ro visa quá cảnh theo hình thức nối chuyến:",
@@ -2352,7 +2487,18 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       transitWarningSelfTransfer:
         "Cảnh báo visa quá cảnh cho hành trình tự nối chuyến / tách vé",
       transitWarningLayover: "Lưu ý visa quá cảnh cho chặng dừng",
+      transitWarningSelfTransferDetail:
+        "Hành trình tự nối chuyến hoặc tách vé thường yêu cầu nhập cảnh để lấy hành lý và làm thủ tục lại; bạn có thể cần visa quá cảnh hoặc nhập cảnh tại quốc gia nối chuyến.",
+      transitWarningLayoverDetail:
+        "Kiểm tra quy định visa quá cảnh airside tại sân bay dừng, đặc biệt khi đổi nhà ga hoặc quá cảnh dài.",
       transitChecklistHeading: "Cần kiểm tra trước khi đặt:",
+      transitChecklistItems: [
+        "Xác nhận hành lý có được chuyển thẳng (checked through) hay phải làm thủ tục lại tại điểm nối chuyến.",
+        "Kiểm tra điều kiện miễn visa quá cảnh airside cho hộ chiếu Việt Nam tại sân bay dừng.",
+        "Đảm bảo hộ chiếu còn hạn tối thiểu (thường >= 6 tháng) và giữ bản sao vé chặng tiếp theo.",
+      ],
+      visaEpistemicDisclaimer:
+        "Thông tin visa và lệ phí tham chiếu chỉ mang tính hướng dẫn cho hộ chiếu Việt Nam. Vui lòng xác minh quy định chính thức tại Đại sứ quán/Lãnh sự quán hoặc IATA Timatic trước khi đặt vé.",
       priceHistoryTitle: "Lịch sử biến động giá",
       priceHistorySubtitle:
         "So sánh mức giá quan sát hiện tại với đường trung vị 30 ngày gần nhất của thị trường.",
@@ -3952,6 +4098,18 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         UNKNOWN: "Unknown",
         ASSUMED_REFERENCE: "Assumed reference",
       },
+      budgetCategoryLabels: {
+        flight: "Observed flight fare",
+        lodging: "Accommodation (hotel)",
+        daily_living: "Meals & local transport",
+        visa_entry: "Visa / entry fee",
+        insurance: "Travel insurance",
+        contingency: "Contingency buffer",
+      },
+      budgetAssumptionNote:
+        "Destination costs are assumed reference estimates kept separate from observed flight fares.",
+      budgetEpistemicDisclaimer:
+        "Flight fares reflect the latest observed deal price; lodging, meals, visa, insurance, and contingency items are assumed references for budget comparison.",
       summaryFlightLabel: "Observed flight fare",
       summaryDestinationPrefix: "Assumed destination costs",
       summaryTotalPrefix: "Estimated total trip budget",
@@ -3966,6 +4124,26 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         shoulder: "Shoulder",
         peak: "Peak",
       },
+      hotelSeasonLabels: {
+        low: "Low season (-15%)",
+        shoulder: "Shoulder season (0%)",
+        peak: "Peak season (+25%)",
+      },
+      hotelRoomsAssumptionPrefix: "Assumed",
+      hotelRoomsAssumptionSuffix: "(max 2 guests/room).",
+      hotelTierLabels: {
+        budget: "Budget / Hostel",
+        three_star: "3-star hotel (Balanced)",
+        four_star: "4-star hotel (Comfort)",
+        overnight_transit: "Overnight transit (1 night)",
+      },
+      hotelTierDescriptions: {
+        budget: "Clean basic room or hostel, ideal for minimizing accommodation spend.",
+        three_star: "3-star hotel balancing cost, location, and everyday comfort.",
+        four_star: "4-star hotel with upgraded amenities, suited for leisure or family trips.",
+        overnight_transit: "1-night rest near the airport or transit hub for long layovers.",
+      },
+      hotelTierAssumptionLabel: "Assumed reference · Not live room inventory",
       hotelBalancedBadge: "Balanced",
       hotelPerNightSuffix: "/ night",
       hotelTransitSingleNightPrefix: "1 transit night:",
@@ -3976,7 +4154,24 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         CHECK_LAYOVER: "Check layover hours",
         NOT_NEEDED: "Transit hotel not needed",
       },
+      overnightTransitReasons: {
+        RECOMMENDED: "Long layover — consider budgeting 1 overnight transit hotel night.",
+        CHECK_LAYOVER: "This itinerary has a stopover; verify actual layover hours.",
+        NOT_NEEDED: "Direct flight — no overnight transit hotel stay required.",
+      },
+      overnightTransitGuidances: {
+        RECOMMENDED:
+          "Check transit-visa requirements if leaving the airside transit zone to check into an airport hotel.",
+        CHECK_LAYOVER:
+          "If the connection is overnight or >= 8 hours, consider adding 1 transit hotel night to your total budget.",
+        NOT_NEEDED:
+          "Transit hotel pricing is shown only as a reference if you book separate connecting legs.",
+      },
       hotelTransitCostPrefix: "Reference 1-night transit cost:",
+      hotelAssumptionNote:
+        "Room rates are calculated from assumed reference baselines and seasonal multipliers.",
+      nonLiveHotelDisclosure:
+        "Hotel rates below are reference assumptions for budget planning, not live room availability or real-time booking prices.",
       visaTitle: "Visa & transit rules (Vietnamese passport)",
       visaDestinationPrefix: "Destination:",
       visaStatuses: {
@@ -3986,6 +4181,26 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         VISA_REQUIRED: "Visa required",
         UNKNOWN: "Unknown",
       },
+      visaStatusSummaries: {
+        DOMESTIC: "Domestic Vietnam route — no visa required.",
+        VISA_EXEMPT: "Short-term visa exemption available for Vietnamese passport holders (verify stay limit and passport validity).",
+        EVISA_OR_CONDITIONAL: "E-visa or conditional visa exemption applies — verify eligibility before booking.",
+        VISA_REQUIRED: "Visa required before departure for Vietnamese passport holders.",
+        UNKNOWN: "Visa rules are not yet confirmed in the reference table — verify with official embassy/consulate sources.",
+      },
+      visaEntryNotesByStatus: {
+        DOMESTIC: "Carry a valid national ID or passport for domestic flight check-in.",
+        VISA_EXEMPT: "Prepare return/onward tickets and accommodation confirmation for border inspection.",
+        EVISA_OR_CONDITIONAL: "Complete the e-visa application or verify conditional exemption criteria before departure.",
+        VISA_REQUIRED: "Apply for a visa in advance through the official Embassy/Consulate or authorized visa center.",
+        UNKNOWN: "Verify current entry requirements with the Embassy/Consulate or IATA Timatic before booking.",
+      },
+      visaMaxStayLabel: "Max stay:",
+      visaMaxStayDaysPrefix: "Up to",
+      visaDomesticUnlimited: "Unlimited (domestic)",
+      visaPassportLabel: "Passport:",
+      visaPassportValidityPrefix: "Valid >=",
+      monthsUnit: "months",
       visaFeeSuffix: "fee",
       visaConnectionPrompt:
         "Check transit-visa risk by connection type:",
@@ -3998,7 +4213,18 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       transitWarningSelfTransfer:
         "Transit-visa warning for self-transfer / separate-ticket itinerary",
       transitWarningLayover: "Transit-visa note for layover",
+      transitWarningSelfTransferDetail:
+        "Self-transfer or separate-ticket itineraries usually require clearing immigration to collect baggage and re-check in; you may need a transit or entry visa for the layover country.",
+      transitWarningLayoverDetail:
+        "Check airside transit-visa rules at your layover airport, especially for terminal changes or long layovers.",
       transitChecklistHeading: "Check before booking:",
+      transitChecklistItems: [
+        "Confirm whether baggage is checked through or requires re-check at the transit hub.",
+        "Verify airside transit-visa exemptions for Vietnamese passport holders at the layover airport.",
+        "Ensure your passport meets minimum validity (typically >= 6 months) and keep onward tickets handy.",
+      ],
+      visaEpistemicDisclaimer:
+        "Visa rules and reference fees are indicative guidance for Vietnamese passport holders. Please verify official requirements with the Embassy/Consulate or IATA Timatic before booking.",
       priceHistoryTitle: "Price history",
       priceHistorySubtitle:
         "Compares the current observed fare against the market's recent 30-day median.",
