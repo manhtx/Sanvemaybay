@@ -9,6 +9,7 @@ import {
   joinRankedDestinationsWithContext,
   VisaBadgeTone,
 } from "../domain/exploreDestinationContext";
+import { REFERENCE_RATE_DISCLAIMER, type SupportedCurrency } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
   buildOriginMonthCheapestMatrix,
@@ -33,6 +34,11 @@ import {
   type Locale,
 } from "../domain/i18n";
 import { trackProductEvent } from "../lib/analytics";
+import {
+  getPreferredCurrency,
+  getUserPreferences,
+  subscribeCurrencyChange,
+} from "../lib/preferences";
 
 const VISA_BADGE_CLASS_BY_TONE: Record<VisaBadgeTone, string> = {
   neutral: "bg-stone-100 text-stone-700 border-stone-200",
@@ -57,6 +63,9 @@ export function ExplorePage({
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
   const dict = getDictionary(activeLocale);
   const ep = dict.explorePage;
+  const [preferredCurrency, setPreferredCurrency] = useState<SupportedCurrency>(() =>
+    getPreferredCurrency(getUserPreferences()),
+  );
 
   useEffect(() => {
     const handleLocaleEvent = (event: Event) => {
@@ -65,7 +74,13 @@ export function ExplorePage({
       setInternalLocale(next);
     };
     window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    const unsubscribeCurrency = subscribeCurrencyChange((nextCurrency) => {
+      setPreferredCurrency(nextCurrency);
+    });
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+      unsubscribeCurrency();
+    };
   }, []);
   const [fares, setFares] = useState<Deal[]>(initialFares ?? []);
   const [loading, setLoading] = useState(initialFares === undefined);
@@ -483,6 +498,10 @@ export function ExplorePage({
                             </td>
                           );
                         }
+                        const cellPriceDisplay = formatCurrencyDisplay(
+                          cell.cheapest.lowestEffectivePrice,
+                          preferredCurrency,
+                        );
                         return (
                           <td key={`${cell.originCode}-${cell.month}`} className="py-1.5 px-2">
                             <button
@@ -501,8 +520,13 @@ export function ExplorePage({
                                 → {cell.cheapest.destinationCode}
                               </div>
                               <div className="text-[11px] font-semibold text-[#0068b8] tabular-nums whitespace-nowrap">
-                                {formatVND(cell.cheapest.lowestEffectivePrice)}
+                                {cellPriceDisplay.vndFormatted}
                               </div>
+                              {cellPriceDisplay.referenceText && (
+                                <div className="text-[10px] font-medium text-[var(--color-muted)] tabular-nums whitespace-nowrap">
+                                  {cellPriceDisplay.referenceText}
+                                </div>
+                              )}
                             </button>
                           </td>
                         );
@@ -573,6 +597,32 @@ export function ExplorePage({
                     selectedGlobalHub.code,
                   )
                 : null;
+              const fareDisplay = formatCurrencyDisplay(
+                item.lowestEffectivePrice,
+                preferredCurrency,
+              );
+              const baseFareDisplay = formatCurrencyDisplay(
+                item.lowestBasePrice,
+                preferredCurrency,
+              );
+              const baggage20kgDisplay = formatCurrencyDisplay(
+                item.baggage20kgAddedVnd,
+                preferredCurrency,
+              );
+              const dailyCostDisplay =
+                !context.cost.isUnknown && context.cost.assumedDailyCostPerNightVnd !== null
+                  ? formatCurrencyDisplay(
+                      context.cost.assumedDailyCostPerNightVnd,
+                      preferredCurrency,
+                    )
+                  : null;
+              const nightsTotalCostDisplay =
+                !context.cost.isUnknown && context.cost.assumedNightsTotalVnd !== null
+                  ? formatCurrencyDisplay(
+                      context.cost.assumedNightsTotalVnd,
+                      preferredCurrency,
+                    )
+                  : null;
               return (
                 <article
                   key={`${item.originCode}-${item.destinationCode}`}
@@ -659,16 +709,23 @@ export function ExplorePage({
                           className="rounded-lg bg-stone-50 border border-[var(--color-hairline-soft)] px-2.5 py-1.5 text-[11px] text-[var(--color-muted)] flex items-start gap-1.5"
                         >
                           <Wallet className="w-3.5 h-3.5 text-[#0068b8] shrink-0 mt-0.5" />
-                          {!context.cost.isUnknown ? (
+                          {!context.cost.isUnknown && dailyCostDisplay && nightsTotalCostDisplay ? (
                             <div className="leading-snug">
                               <span className="font-semibold text-[var(--color-ink)]">
                                 {ep.destinationCostAssumedLabel}{" "}
                               </span>
                               <span className="tabular-nums">
                                 {activeLocale === "vi"
-                                  ? `${context.cost.dailyLabelVi} · ${context.cost.nightsTotalLabelVi}`
-                                  : `${formatVND(context.cost.assumedDailyCostPerNightVnd ?? 0)}${ep.destinationCostPerNightSuffix} · ${context.cost.nights} ${ep.destinationCostNightsLabel} ≈ ${formatVND(context.cost.assumedNightsTotalVnd ?? 0)}`}
+                                  ? `~${dailyCostDisplay.vndFormatted}/đêm · ~${nightsTotalCostDisplay.vndFormatted}/${context.cost.nights} đêm`
+                                  : `${dailyCostDisplay.vndFormatted}${ep.destinationCostPerNightSuffix} · ${context.cost.nights} ${ep.destinationCostNightsLabel} ≈ ${nightsTotalCostDisplay.vndFormatted}`}
                               </span>
+                              {dailyCostDisplay.referenceText &&
+                                nightsTotalCostDisplay.referenceText && (
+                                  <div className="text-[10px] font-medium text-[#0068b8] tabular-nums mt-0.5">
+                                    {dailyCostDisplay.referenceText} ·{" "}
+                                    {nightsTotalCostDisplay.referenceText}
+                                  </div>
+                                )}
                             </div>
                           ) : (
                             <div className="leading-snug">
@@ -690,7 +747,7 @@ export function ExplorePage({
                           {include20kg ? ep.totalWith20kgPrefix : ep.lowestFarePrefix}
                         </div>
                         <div className="text-xl font-bold text-[var(--color-ink)] tabular-nums">
-                          {formatVND(item.lowestEffectivePrice)}
+                          {fareDisplay.vndFormatted}
                         </div>
                         {globalHubConversion ? (
                           <div
@@ -707,9 +764,27 @@ export function ExplorePage({
                             </div>
                           )
                         )}
+                        {fareDisplay.referenceText &&
+                          (!globalHubConversion ||
+                            globalHubConversion.currency !== preferredCurrency) &&
+                          (globalHubConversion ||
+                            activeHubCurrency === "VND" ||
+                            activeHubCurrency !== preferredCurrency) && (
+                            <div className="text-[11px] font-medium text-[#0068b8] tabular-nums">
+                              {fareDisplay.referenceText}
+                            </div>
+                          )}
                         {include20kg && item.baggage20kgAddedVnd > 0 && (
                           <div className="text-[11px] text-[var(--color-muted)]">
-                            ({ep.baseFareLabel} {formatVND(item.lowestBasePrice)} + 20kg {formatVND(item.baggage20kgAddedVnd)})
+                            ({ep.baseFareLabel} {baseFareDisplay.vndFormatted}
+                            {baseFareDisplay.referenceText
+                              ? ` · ${baseFareDisplay.referenceText}`
+                              : ""}{" "}
+                            + 20kg {baggage20kgDisplay.vndFormatted}
+                            {baggage20kgDisplay.referenceText
+                              ? ` · ${baggage20kgDisplay.referenceText}`
+                              : ""}
+                            )
                           </div>
                         )}
                       </div>
@@ -741,6 +816,15 @@ export function ExplorePage({
               );
             })}
           </section>
+        )}
+
+        {preferredCurrency !== "VND" && (
+          <p
+            data-testid="explore-currency-disclaimer"
+            className="text-[11px] text-[var(--color-muted)] leading-relaxed"
+          >
+            {REFERENCE_RATE_DISCLAIMER}
+          </p>
         )}
       </div>
     </main>
