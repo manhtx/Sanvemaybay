@@ -876,6 +876,79 @@ export interface LocaleDictionary {
     budgetRemainingLabel: string;
     viewDealCta: string;
   };
+  routeCalendar: {
+    heroBadge: string;
+    titlePrefix: string;
+    subtitle: string;
+    originAriaLabel: string;
+    destinationAriaLabel: string;
+    fromPrefix: string;
+    toPrefix: string;
+    directOnly: string;
+    createAlertCta: string;
+    popularRoutesLabel: string;
+    viewModeAriaLabel: string;
+    viewHeatmap: string;
+    viewMatrix: string;
+    lowestPrice90dLabel: string;
+    awaitingScan: string;
+    departDatePrefix: string;
+    medianObservedLabel: string;
+    observedDaysSuffix: string;
+    cheapestComboLabel: string;
+    departShort: string;
+    returnShort: string;
+    daysUnit: string;
+    medianComboLabel: string;
+    freshCombosSuffix: string;
+    heatmapScaleTitle: string;
+    tierCheapest: string;
+    tierLow: string;
+    tierTypical: string;
+    tierHigh: string;
+    selectedDatePrefix: string;
+    updatedPrefix: string;
+    needsVerificationBadge: string;
+    directFlight: string;
+    stopsSuffix: string;
+    estimatedTotalWith20kgLabel: string;
+    roundTripReturnPrefix: string;
+    oneWayLabel: string;
+    alertWhenCheaper: string;
+    viewDetailsAndBook: string;
+    roundTripTotalLabel: string;
+    outboundLegPrefix: string;
+    returnLegPrefix: string;
+    outboundDetailsCta: string;
+    returnDetailsCta: string;
+    loadingAriaLabel: string;
+    daysWithFaresSuffix: string;
+    weekdayHeaders: string[];
+    monthNames: string[];
+    cellAriaDatePrefix: string;
+    cellAriaLowestFare: string;
+    cellAriaUpdated: string;
+    cellAriaNoData: string;
+    needsVerificationTitle: string;
+    matrixTitle: string;
+    matrixSubtitlePrefix: string;
+    matrixSubtitleAnd: string;
+    matrixSubtitleSuffix: string;
+    validCombosSuffix: string;
+    matrixDepartureCol: string;
+    matrixDurationSuffix: string;
+    matrixOutboundFromPrefix: string;
+    matrixCellAriaDepart: string;
+    matrixCellAriaReturn: string;
+    matrixCellAriaTotal: string;
+    matrixCellAriaUpdated: string;
+    matrixCellAriaNoPair: string;
+    matrixReturnShortPrefix: string;
+    emptyTitlePrefix: string;
+    emptyBody: string;
+    emptyCtaPrefix: string;
+    airportLabels: Record<string, string>;
+  };
 }
 
 export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
@@ -1804,6 +1877,109 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
       budgetRemainingLabel: "Còn lại:",
       viewDealCta: "Xem deal và bằng chứng",
     },
+    routeCalendar: {
+      heroBadge: "Lịch giá rẻ 90 ngày đã quan sát (tươi ≤ 48h)",
+      titlePrefix: "Lịch giá vé",
+      subtitle:
+        "Mỗi ô hiển thị mức giá thấp nhất đã ghi nhận và tuổi dữ liệu. Chỉ hiển thị dữ liệu quét trong 48 giờ gần nhất.",
+      originAriaLabel: "Sân bay đi",
+      destinationAriaLabel: "Sân bay đến",
+      fromPrefix: "Từ:",
+      toPrefix: "Đến:",
+      directOnly: "Chỉ bay thẳng",
+      createAlertCta: "Tạo cảnh báo tuyến này",
+      popularRoutesLabel: "Tuyến phổ biến:",
+      viewModeAriaLabel: "Chế độ xem lịch giá",
+      viewHeatmap: "Lịch 90 ngày",
+      viewMatrix: "Ma trận 3–7 ngày",
+      lowestPrice90dLabel: "Giá thấp nhất 90 ngày tới",
+      awaitingScan: "Đang chờ lượt quét mới",
+      departDatePrefix: "Khởi hành ngày",
+      medianObservedLabel: "Trung vị các ngày đã quan sát",
+      observedDaysSuffix: "ngày có dữ liệu tươi ≤ 48h",
+      cheapestComboLabel: "Tổ hợp khứ hồi rẻ nhất (3–7 ngày)",
+      departShort: "Đi",
+      returnShort: "Về",
+      daysUnit: "ngày",
+      medianComboLabel: "Trung vị khứ hồi 3–7 ngày",
+      freshCombosSuffix: "tổ hợp tươi ≤ 48h",
+      heatmapScaleTitle: "Thang màu heatmap",
+      tierCheapest: "Thấp nhất",
+      tierLow: "Giá tốt (≤P25)",
+      tierTypical: "Trung bình",
+      tierHigh: "Cao (>P75)",
+      selectedDatePrefix: "Ngày chọn:",
+      updatedPrefix: "Cập nhật",
+      needsVerificationBadge: "Cần kiểm chứng giá",
+      directFlight: "Bay thẳng",
+      stopsSuffix: "điểm dừng",
+      estimatedTotalWith20kgLabel: "Tổng ước tính kèm 20kg ký gửi:",
+      roundTripReturnPrefix: "Khứ hồi về",
+      oneWayLabel: "Một chiều",
+      alertWhenCheaper: "Báo khi rẻ hơn",
+      viewDetailsAndBook: "Xem chi tiết & đặt vé",
+      roundTripTotalLabel: "Tổng khứ hồi:",
+      outboundLegPrefix: "Chiều đi",
+      returnLegPrefix: "Chiều về",
+      outboundDetailsCta: "Chi tiết chiều đi",
+      returnDetailsCta: "Chi tiết chiều về",
+      loadingAriaLabel: "Đang tải lịch giá tuyến bay...",
+      daysWithFaresSuffix: "ngày có giá",
+      weekdayHeaders: ["T2", "T3", "T4", "T5", "T6", "T7", "CN"],
+      monthNames: [
+        "Tháng 1",
+        "Tháng 2",
+        "Tháng 3",
+        "Tháng 4",
+        "Tháng 5",
+        "Tháng 6",
+        "Tháng 7",
+        "Tháng 8",
+        "Tháng 9",
+        "Tháng 10",
+        "Tháng 11",
+        "Tháng 12",
+      ],
+      cellAriaDatePrefix: "Ngày",
+      cellAriaLowestFare: "giá thấp nhất",
+      cellAriaUpdated: "cập nhật",
+      cellAriaNoData: "chưa có dữ liệu quét",
+      needsVerificationTitle: "Cần kiểm chứng",
+      matrixTitle: "Ma trận ngày đi × thời lượng chuyến (3–7 ngày)",
+      matrixSubtitlePrefix: "Ghép giá chiều đi",
+      matrixSubtitleAnd: "và chiều về",
+      matrixSubtitleSuffix: "tươi ≤ 48h. Độ tươi ô tính theo chặng cũ nhất.",
+      validCombosSuffix: "tổ hợp hợp lệ",
+      matrixDepartureCol: "Ngày đi",
+      matrixDurationSuffix: "ngày",
+      matrixOutboundFromPrefix: "Đi từ",
+      matrixCellAriaDepart: "Đi",
+      matrixCellAriaReturn: "về",
+      matrixCellAriaTotal: "tổng",
+      matrixCellAriaUpdated: "cập nhật",
+      matrixCellAriaNoPair: "chưa có cặp giá tươi",
+      matrixReturnShortPrefix: "Về",
+      emptyTitlePrefix: "Chưa có giá tươi ≤ 48h cho tuyến",
+      emptyBody:
+        "Farely ẩn các quan sát cũ hơn 48 giờ để không báo giá sai sự thật. Bạn có thể tạo cảnh báo “Giá dưới X ₫” để nhận thông báo ngay khi đợt quét tiếp theo ghi nhận mức giá tốt.",
+      emptyCtaPrefix: "Đặt cảnh báo giá cho",
+      airportLabels: {
+        HAN: "HAN — Hà Nội",
+        SGN: "SGN — TP. Hồ Chí Minh",
+        DAD: "DAD — Đà Nẵng",
+        PQC: "PQC — Phú Quốc",
+        CXR: "CXR — Nha Trang",
+        HUI: "HUI — Huế",
+        HPH: "HPH — Hải Phòng",
+        BKK: "BKK — Bangkok",
+        SIN: "SIN — Singapore",
+        ICN: "ICN — Seoul",
+        TPE: "TPE — Đài Bắc",
+        KUL: "KUL — Kuala Lumpur",
+        NRT: "NRT — Tokyo",
+        HKG: "HKG — Hồng Kông",
+      },
+    },
   },
   en: {
     nav: {
@@ -2729,6 +2905,109 @@ export const LOCALE_DICTIONARIES: Record<Locale, LocaleDictionary> = {
         "Flight fares reflect the latest observed deal price; destination items are assumed references for budget comparison.",
       budgetRemainingLabel: "Remaining:",
       viewDealCta: "View deal & evidence",
+    },
+    routeCalendar: {
+      heroBadge: "90-day observed fare calendar (fresh ≤ 48h)",
+      titlePrefix: "Fare calendar",
+      subtitle:
+        "Each cell shows the lowest observed fare and data age. Only scans from the last 48 hours are shown.",
+      originAriaLabel: "Departure airport",
+      destinationAriaLabel: "Arrival airport",
+      fromPrefix: "From:",
+      toPrefix: "To:",
+      directOnly: "Direct flights only",
+      createAlertCta: "Create route alert",
+      popularRoutesLabel: "Popular routes:",
+      viewModeAriaLabel: "Fare calendar view",
+      viewHeatmap: "90-day calendar",
+      viewMatrix: "3–7 day matrix",
+      lowestPrice90dLabel: "Lowest fare next 90 days",
+      awaitingScan: "Awaiting fresh scan",
+      departDatePrefix: "Departing",
+      medianObservedLabel: "Median of observed days",
+      observedDaysSuffix: "days with fresh data ≤ 48h",
+      cheapestComboLabel: "Cheapest round-trip combo (3–7 days)",
+      departShort: "Depart",
+      returnShort: "Return",
+      daysUnit: "days",
+      medianComboLabel: "Median 3–7 day round-trip",
+      freshCombosSuffix: "fresh combos ≤ 48h",
+      heatmapScaleTitle: "Heatmap color scale",
+      tierCheapest: "Lowest",
+      tierLow: "Good price (≤P25)",
+      tierTypical: "Typical",
+      tierHigh: "High (>P75)",
+      selectedDatePrefix: "Selected date:",
+      updatedPrefix: "Updated",
+      needsVerificationBadge: "Price verification needed",
+      directFlight: "Direct",
+      stopsSuffix: "stop(s)",
+      estimatedTotalWith20kgLabel: "Estimated total with 20kg checked bag:",
+      roundTripReturnPrefix: "Round-trip returning",
+      oneWayLabel: "One-way",
+      alertWhenCheaper: "Alert when cheaper",
+      viewDetailsAndBook: "View details & book",
+      roundTripTotalLabel: "Round-trip total:",
+      outboundLegPrefix: "Outbound",
+      returnLegPrefix: "Return",
+      outboundDetailsCta: "Outbound details",
+      returnDetailsCta: "Return details",
+      loadingAriaLabel: "Loading route fare calendar...",
+      daysWithFaresSuffix: "days with fares",
+      weekdayHeaders: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      monthNames: [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+      ],
+      cellAriaDatePrefix: "Date",
+      cellAriaLowestFare: "lowest fare",
+      cellAriaUpdated: "updated",
+      cellAriaNoData: "no scan data yet",
+      needsVerificationTitle: "Needs verification",
+      matrixTitle: "Departure date × trip duration matrix (3–7 days)",
+      matrixSubtitlePrefix: "Pairs fresh ≤ 48h outbound",
+      matrixSubtitleAnd: "and return",
+      matrixSubtitleSuffix: "fares. Cell freshness reflects the older leg.",
+      validCombosSuffix: "valid combinations",
+      matrixDepartureCol: "Departure",
+      matrixDurationSuffix: "days",
+      matrixOutboundFromPrefix: "From",
+      matrixCellAriaDepart: "Depart",
+      matrixCellAriaReturn: "return",
+      matrixCellAriaTotal: "total",
+      matrixCellAriaUpdated: "updated",
+      matrixCellAriaNoPair: "no fresh fare pair",
+      matrixReturnShortPrefix: "Ret",
+      emptyTitlePrefix: "No fresh fares ≤ 48h for",
+      emptyBody:
+        "Farely hides observations older than 48 hours to avoid showing stale fares. Create a “Price under X” alert to get notified as soon as the next scan finds a good fare.",
+      emptyCtaPrefix: "Set fare alert for",
+      airportLabels: {
+        HAN: "HAN — Hanoi",
+        SGN: "SGN — Ho Chi Minh City",
+        DAD: "DAD — Da Nang",
+        PQC: "PQC — Phu Quoc",
+        CXR: "CXR — Nha Trang",
+        HUI: "HUI — Hue",
+        HPH: "HPH — Hai Phong",
+        BKK: "BKK — Bangkok",
+        SIN: "SIN — Singapore",
+        ICN: "ICN — Seoul",
+        TPE: "TPE — Taipei",
+        KUL: "KUL — Kuala Lumpur",
+        NRT: "NRT — Tokyo",
+        HKG: "HKG — Hong Kong",
+      },
     },
   },
 };

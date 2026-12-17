@@ -7,6 +7,13 @@ import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import { getDestinationVisual } from "../data/destinations";
 import {
+  getDictionary,
+  LOCALE_CHANGE_EVENT,
+  normalizeLocale,
+  readStoredLocale,
+  type Locale,
+} from "../domain/i18n";
+import {
   buildRouteCalendar90Days,
   CalendarPriceTier,
   parseRoutePairSlug,
@@ -19,30 +26,72 @@ import { WatchModal } from "../components/WatchModal";
 import { trackProductEvent } from "../lib/analytics";
 import { getPreferredCurrency, getUserPreferences } from "../lib/preferences";
 
-const WEEKDAY_HEADERS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
+const AIRPORT_CODES = [
+  "HAN",
+  "SGN",
+  "DAD",
+  "PQC",
+  "CXR",
+  "HUI",
+  "HPH",
+  "BKK",
+  "SIN",
+  "ICN",
+  "TPE",
+  "KUL",
+  "NRT",
+  "HKG",
+] as const;
 
-const AIRPORTS = [
-  { code: "HAN", label: "HAN — Hà Nội" },
-  { code: "SGN", label: "SGN — TP. Hồ Chí Minh" },
-  { code: "DAD", label: "DAD — Đà Nẵng" },
-  { code: "PQC", label: "PQC — Phú Quốc" },
-  { code: "CXR", label: "CXR — Nha Trang" },
-  { code: "HUI", label: "HUI — Huế" },
-  { code: "HPH", label: "HPH — Hải Phòng" },
-  { code: "BKK", label: "BKK — Bangkok" },
-  { code: "SIN", label: "SIN — Singapore" },
-  { code: "ICN", label: "ICN — Seoul" },
-  { code: "TPE", label: "TPE — Đài Bắc" },
-  { code: "KUL", label: "KUL — Kuala Lumpur" },
-  { code: "NRT", label: "NRT — Tokyo" },
-  { code: "HKG", label: "HKG — Hồng Kông" },
-];
+export interface RouteCalendarPageProps {
+  locale?: Locale;
+  initialFares?: Deal[];
+  initialReturnFares?: Deal[];
+  initialLoading?: boolean;
+  initialViewMode?: "heatmap" | "matrix";
+  initialSelectedDate?: string;
+}
 
-function formatCompactPriceVi(price: number): string {
+function useLocale(controlledLocale?: Locale): Locale {
+  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
+      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
+  }, []);
+  return controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+}
+
+function formatCompactPrice(price: number, locale: Locale): string {
   if (price >= 1_000_000) {
-    return `${(price / 1_000_000).toFixed(2).replace(/\.?0+$/, "").replace(".", ",")}tr`;
+    const formatted = (price / 1_000_000).toFixed(2).replace(/\.?0+$/, "");
+    return locale === "vi" ? `${formatted.replace(".", ",")}tr` : `${formatted}M`;
   }
   return `${Math.round(price / 1_000)}k`;
+}
+
+function formatMonthLabel(monthKey: string, monthLabelVi: string, locale: Locale, monthNames: string[]): string {
+  if (locale === "vi") {
+    return monthLabelVi;
+  }
+  const [yearStr, monthStr] = monthKey.split("-");
+  const monthIdx = Number(monthStr) - 1;
+  const monthName = monthNames[monthIdx] ?? monthStr;
+  return `${monthName} ${yearStr}`;
+}
+
+function resolveAirportCity(code: string, airportLabels: Record<string, string>): string {
+  const label = airportLabels[code];
+  if (label && label.includes("—")) {
+    return label.split("—")[1].trim();
+  }
+  return getDestinationVisual(code).city;
 }
 
 function tierClasses(tier: CalendarPriceTier, selected: boolean): string {
@@ -61,22 +110,38 @@ function tierClasses(tier: CalendarPriceTier, selected: boolean): string {
   }
 }
 
-export function RouteCalendarPage() {
+export function RouteCalendarPage({
+  locale: controlledLocale,
+  initialFares,
+  initialReturnFares,
+  initialLoading,
+  initialViewMode = "heatmap",
+  initialSelectedDate,
+}: RouteCalendarPageProps = {}) {
+  const activeLocale = useLocale(controlledLocale);
+  const dict = getDictionary(activeLocale);
+  const rc = dict.routeCalendar;
+
   const { routePair } = useParams();
   const navigate = useNavigate();
 
   const parsed = parseRoutePairSlug(routePair) ?? { origin: "HAN", destination: "SGN" };
   const preferredCurrency = getPreferredCurrency(getUserPreferences());
-  const [fares, setFares] = useState<Deal[]>([]);
-  const [returnFares, setReturnFares] = useState<Deal[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [fares, setFares] = useState<Deal[]>(initialFares ?? []);
+  const [returnFares, setReturnFares] = useState<Deal[]>(initialReturnFares ?? []);
+  const [loading, setLoading] = useState(
+    initialLoading ?? (initialFares === undefined && initialReturnFares === undefined),
+  );
   const [directOnly, setDirectOnly] = useState(false);
-  const [viewMode, setViewMode] = useState<"heatmap" | "matrix">("heatmap");
+  const [viewMode, setViewMode] = useState<"heatmap" | "matrix">(initialViewMode);
   const [selectedCell, setSelectedCell] = useState<RouteCalendarDayCell | null>(null);
   const [selectedCombo, setSelectedCombo] = useState<TripMatrixCombination | null>(null);
   const [watchOpen, setWatchOpen] = useState(false);
 
   useEffect(() => {
+    if (initialFares !== undefined || initialReturnFares !== undefined) {
+      return;
+    }
     let cancelled = false;
     async function load() {
       setLoading(true);
@@ -116,7 +181,7 @@ export function RouteCalendarPage() {
     return () => {
       cancelled = true;
     };
-  }, [parsed.origin, parsed.destination, directOnly]);
+  }, [parsed.origin, parsed.destination, directOnly, initialFares, initialReturnFares]);
 
   const calendar = useMemo(
     () =>
@@ -142,10 +207,20 @@ export function RouteCalendarPage() {
     [parsed.origin, parsed.destination, fares, returnFares, directOnly],
   );
 
-  const originVisual = getDestinationVisual(parsed.origin);
-  const destVisual = getDestinationVisual(parsed.destination);
+  const originCity = resolveAirportCity(parsed.origin, rc.airportLabels);
+  const destCity = resolveAirportCity(parsed.destination, rc.airportLabels);
 
-  const activeDeal = selectedCell?.bestDeal ?? null;
+  const effectiveSelectedCell = useMemo(() => {
+    if (selectedCell) return selectedCell;
+    if (!initialSelectedDate) return null;
+    for (const month of calendar.months) {
+      const match = month.days.find((d) => d.date === initialSelectedDate);
+      if (match) return match;
+    }
+    return null;
+  }, [selectedCell, initialSelectedDate, calendar.months]);
+
+  const activeDeal = effectiveSelectedCell?.bestDeal ?? null;
   const activeTrueCost20kg = useMemo(() => {
     if (!activeDeal) return null;
     const isInternational =
@@ -174,39 +249,39 @@ export function RouteCalendarPage() {
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#0068b8] text-xs font-semibold mb-2">
                 <Calendar className="w-3.5 h-3.5" />
-                <span>Lịch giá rẻ 90 ngày đã quan sát (tươi ≤ 48h)</span>
+                <span>{rc.heroBadge}</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                Lịch giá vé {originVisual.city} ({parsed.origin}) → {destVisual.city} ({parsed.destination})
+                {rc.titlePrefix} {originCity} ({parsed.origin}) → {destCity} ({parsed.destination})
               </h1>
               <p className="text-sm text-[var(--color-muted)] mt-1">
-                Mỗi ô hiển thị mức giá thấp nhất đã ghi nhận và tuổi dữ liệu. Chỉ hiển thị dữ liệu quét trong 48 giờ gần nhất.
+                {rc.subtitle}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
               <select
-                aria-label="Sân bay đi"
+                aria-label={rc.originAriaLabel}
                 value={parsed.origin}
                 onChange={(e) => handleRouteSwitch(e.target.value, parsed.destination)}
                 className="min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm font-semibold text-[var(--color-ink)]"
               >
-                {AIRPORTS.map((a) => (
-                  <option key={a.code} value={a.code} disabled={a.code === parsed.destination}>
-                    Từ: {a.label}
+                {AIRPORT_CODES.map((code) => (
+                  <option key={code} value={code} disabled={code === parsed.destination}>
+                    {rc.fromPrefix} {rc.airportLabels[code] ?? code}
                   </option>
                 ))}
               </select>
 
               <select
-                aria-label="Sân bay đến"
+                aria-label={rc.destinationAriaLabel}
                 value={parsed.destination}
                 onChange={(e) => handleRouteSwitch(parsed.origin, e.target.value)}
                 className="min-h-[44px] rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm font-semibold text-[var(--color-ink)]"
               >
-                {AIRPORTS.map((a) => (
-                  <option key={a.code} value={a.code} disabled={a.code === parsed.origin}>
-                    Đến: {a.label}
+                {AIRPORT_CODES.map((code) => (
+                  <option key={code} value={code} disabled={code === parsed.origin}>
+                    {rc.toPrefix} {rc.airportLabels[code] ?? code}
                   </option>
                 ))}
               </select>
@@ -218,7 +293,7 @@ export function RouteCalendarPage() {
                   onChange={(e) => setDirectOnly(e.target.checked)}
                   className="accent-[#0068b8]"
                 />
-                <span>Chỉ bay thẳng</span>
+                <span>{rc.directOnly}</span>
               </label>
 
               <button
@@ -227,7 +302,7 @@ export function RouteCalendarPage() {
                 className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold transition-colors cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
-                <span>Tạo cảnh báo tuyến này</span>
+                <span>{rc.createAlertCta}</span>
               </button>
             </div>
           </div>
@@ -235,7 +310,7 @@ export function RouteCalendarPage() {
           {/* View Mode Toggle + Popular Route Quick Pills */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-[var(--color-muted)] mr-1">Tuyến phổ biến:</span>
+              <span className="text-xs font-semibold text-[var(--color-muted)] mr-1">{rc.popularRoutesLabel}</span>
               {POPULAR_ROUTE_PAIRS.map((item) => {
                 const active = item.pair === `${parsed.origin}-${parsed.destination}`;
                 return (
@@ -256,7 +331,7 @@ export function RouteCalendarPage() {
 
             <div
               role="tablist"
-              aria-label="Chế độ xem lịch giá"
+              aria-label={rc.viewModeAriaLabel}
               className="inline-flex items-center rounded-xl border border-[var(--color-hairline)] bg-white p-1 shrink-0 self-start sm:self-auto"
             >
               <button
@@ -272,7 +347,7 @@ export function RouteCalendarPage() {
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5" />
-                <span>Lịch 90 ngày</span>
+                <span>{rc.viewHeatmap}</span>
               </button>
               <button
                 type="button"
@@ -287,7 +362,7 @@ export function RouteCalendarPage() {
                 }`}
               >
                 <Grid3X3 className="w-3.5 h-3.5" />
-                <span>Ma trận 3–7 ngày</span>
+                <span>{rc.viewMatrix}</span>
               </button>
             </div>
           </div>
@@ -309,9 +384,9 @@ export function RouteCalendarPage() {
                 return (
                   <>
                     <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
-                      <div className="text-xs text-[var(--color-muted)]">Giá thấp nhất 90 ngày tới</div>
+                      <div className="text-xs text-[var(--color-muted)]">{rc.lowestPrice90dLabel}</div>
                       <div className="text-xl font-bold text-emerald-800 tabular-nums mt-1">
-                        {lowestDisplay ? lowestDisplay.vndFormatted : "Đang chờ lượt quét mới"}
+                        {lowestDisplay ? lowestDisplay.vndFormatted : rc.awaitingScan}
                       </div>
                       {lowestDisplay?.referenceText && (
                         <div className="text-xs text-[var(--color-muted)] tabular-nums mt-0.5">
@@ -320,13 +395,13 @@ export function RouteCalendarPage() {
                       )}
                       {calendar.lowestDate && (
                         <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                          Khởi hành ngày {calendar.lowestDate}
+                          {rc.departDatePrefix} {calendar.lowestDate}
                         </div>
                       )}
                     </div>
 
                     <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
-                      <div className="text-xs text-[var(--color-muted)]">Trung vị các ngày đã quan sát</div>
+                      <div className="text-xs text-[var(--color-muted)]">{rc.medianObservedLabel}</div>
                       <div className="text-xl font-bold text-[var(--color-ink)] tabular-nums mt-1">
                         {medianDisplay ? medianDisplay.vndFormatted : "—"}
                       </div>
@@ -336,7 +411,7 @@ export function RouteCalendarPage() {
                         </div>
                       )}
                       <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                        {calendar.observedDayCount} / {calendar.horizonDays} ngày có dữ liệu tươi ≤ 48h
+                        {calendar.observedDayCount} / {calendar.horizonDays} {rc.observedDaysSuffix}
                       </div>
                     </div>
                   </>
@@ -356,9 +431,9 @@ export function RouteCalendarPage() {
                 return (
                   <>
                     <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
-                      <div className="text-xs text-[var(--color-muted)]">Tổ hợp khứ hồi rẻ nhất (3–7 ngày)</div>
+                      <div className="text-xs text-[var(--color-muted)]">{rc.cheapestComboLabel}</div>
                       <div className="text-xl font-bold text-emerald-800 tabular-nums mt-1">
-                        {cheapestDisplay ? cheapestDisplay.vndFormatted : "Đang chờ lượt quét mới"}
+                        {cheapestDisplay ? cheapestDisplay.vndFormatted : rc.awaitingScan}
                       </div>
                       {cheapestDisplay?.referenceText && (
                         <div className="text-xs text-[var(--color-muted)] tabular-nums mt-0.5">
@@ -368,7 +443,7 @@ export function RouteCalendarPage() {
                       {tripMatrix.cheapestCombination && (
                         <div className="text-xs text-[var(--color-muted)] mt-0.5 flex items-center gap-1.5 flex-wrap">
                           <span>
-                            Đi {tripMatrix.cheapestCombination.outboundDate} · Về {tripMatrix.cheapestCombination.returnDate} ({tripMatrix.cheapestCombination.durationDays} ngày)
+                            {rc.departShort} {tripMatrix.cheapestCombination.outboundDate} · {rc.returnShort} {tripMatrix.cheapestCombination.returnDate} ({tripMatrix.cheapestCombination.durationDays} {rc.daysUnit})
                           </span>
                           <span>·</span>
                           <span className="inline-flex items-center gap-1">
@@ -380,7 +455,7 @@ export function RouteCalendarPage() {
                     </div>
 
                     <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4">
-                      <div className="text-xs text-[var(--color-muted)]">Trung vị khứ hồi 3–7 ngày</div>
+                      <div className="text-xs text-[var(--color-muted)]">{rc.medianComboLabel}</div>
                       <div className="text-xl font-bold text-[var(--color-ink)] tabular-nums mt-1">
                         {medianMatrixDisplay ? medianMatrixDisplay.vndFormatted : "—"}
                       </div>
@@ -390,7 +465,7 @@ export function RouteCalendarPage() {
                         </div>
                       )}
                       <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                        {tripMatrix.observedCombinationCount} tổ hợp tươi ≤ 48h
+                        {tripMatrix.observedCombinationCount} {rc.freshCombosSuffix}
                       </div>
                     </div>
                   </>
@@ -400,33 +475,33 @@ export function RouteCalendarPage() {
           )}
 
           <div className="rounded-xl border border-[var(--color-hairline)] bg-white p-4 flex flex-col justify-between">
-            <div className="text-xs font-semibold text-[var(--color-ink)]">Thang màu heatmap</div>
+            <div className="text-xs font-semibold text-[var(--color-ink)]">{rc.heatmapScaleTitle}</div>
             <div className="flex flex-wrap items-center gap-2 text-[11px] mt-2">
-              <span className="px-2 py-0.5 rounded bg-emerald-700 text-white font-semibold">Thấp nhất</span>
-              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-950 border border-emerald-300 font-semibold">Giá tốt (≤P25)</span>
-              <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-950 border border-sky-200 font-semibold">Trung bình</span>
-              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-950 border border-amber-300 font-semibold">Cao (&gt;P75)</span>
+              <span className="px-2 py-0.5 rounded bg-emerald-700 text-white font-semibold">{rc.tierCheapest}</span>
+              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-950 border border-emerald-300 font-semibold">{rc.tierLow}</span>
+              <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-950 border border-sky-200 font-semibold">{rc.tierTypical}</span>
+              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-950 border border-amber-300 font-semibold">{rc.tierHigh}</span>
             </div>
           </div>
         </section>
 
         {/* Selected Day Inspector Drawer */}
-        {viewMode === "heatmap" && activeDeal && selectedCell && (
+        {viewMode === "heatmap" && activeDeal && effectiveSelectedCell && (
           <section
             data-testid="calendar-selected-day-card"
             className="rounded-2xl border-2 border-[#0068b8] bg-sky-50/40 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
           >
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#0068b8]">
-                <span>Ngày chọn: {selectedCell.date}</span>
+                <span>{rc.selectedDatePrefix} {effectiveSelectedCell.date}</span>
                 <span>·</span>
                 <span className="inline-flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
-                  Cập nhật {selectedCell.freshnessLabel}
+                  {rc.updatedPrefix} {effectiveSelectedCell.freshnessLabel}
                 </span>
-                {selectedCell.needsVerification && (
+                {effectiveSelectedCell.needsVerification && (
                   <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300">
-                    Cần kiểm chứng giá
+                    {rc.needsVerificationBadge}
                   </span>
                 )}
               </div>
@@ -434,7 +509,7 @@ export function RouteCalendarPage() {
                 <Plane className="w-4 h-4 text-[#0068b8]" />
                 <span>{activeDeal.airline}</span>
                 <span>·</span>
-                <span>{activeDeal.stops === 0 ? "Bay thẳng" : `${activeDeal.stops} điểm dừng`}</span>
+                <span>{activeDeal.stops === 0 ? rc.directFlight : `${activeDeal.stops} ${rc.stopsSuffix}`}</span>
                 <span>·</span>
                 <span className="tabular-nums text-emerald-800">
                   {formatCurrencyDisplay(activeDeal.price, preferredCurrency).vndFormatted}
@@ -447,7 +522,7 @@ export function RouteCalendarPage() {
               </div>
               {activeTrueCost20kg && (
                 <p className="text-xs text-[var(--color-muted)]">
-                  Tổng ước tính kèm 20kg ký gửi:{" "}
+                  {rc.estimatedTotalWith20kgLabel}{" "}
                   <strong className="text-[var(--color-ink)] tabular-nums">
                     {formatCurrencyDisplay(activeTrueCost20kg.candidateAllInWith20kgVnd, preferredCurrency).vndFormatted}
                   </strong>
@@ -456,7 +531,7 @@ export function RouteCalendarPage() {
                       ({formatCurrencyDisplay(activeTrueCost20kg.candidateAllInWith20kgVnd, preferredCurrency).referenceText})
                     </span>
                   )}{" "}
-                  ({activeDeal.returnDate ? `Khứ hồi về ${activeDeal.returnDate}` : "Một chiều"})
+                  ({activeDeal.returnDate ? `${rc.roundTripReturnPrefix} ${activeDeal.returnDate}` : rc.oneWayLabel})
                 </p>
               )}
             </div>
@@ -468,13 +543,13 @@ export function RouteCalendarPage() {
                 className="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--color-hairline)] bg-white hover:bg-stone-50 text-xs font-semibold text-[var(--color-ink)] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Bell className="w-3.5 h-3.5 text-[#0068b8]" />
-                <span>Báo khi rẻ hơn</span>
+                <span>{rc.alertWhenCheaper}</span>
               </button>
               <Link
                 to={`/deals/${activeDeal.id}`}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold inline-flex items-center gap-1.5"
               >
-                <span>Xem chi tiết & đặt vé</span>
+                <span>{rc.viewDetailsAndBook}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -490,22 +565,22 @@ export function RouteCalendarPage() {
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#0068b8]">
                 <span>
-                  Đi {selectedCombo.outboundDate} · Về {selectedCombo.returnDate} ({selectedCombo.durationDays} ngày)
+                  {rc.departShort} {selectedCombo.outboundDate} · {rc.returnShort} {selectedCombo.returnDate} ({selectedCombo.durationDays} {rc.daysUnit})
                 </span>
                 <span>·</span>
                 <span className="inline-flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
-                  Cập nhật {selectedCombo.freshnessLabel}
+                  {rc.updatedPrefix} {selectedCombo.freshnessLabel}
                 </span>
                 {selectedCombo.needsVerification && (
                   <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300">
-                    Cần kiểm chứng giá
+                    {rc.needsVerificationBadge}
                   </span>
                 )}
               </div>
               <div className="text-lg font-bold text-[var(--color-ink)] flex flex-wrap items-center gap-2">
                 <Plane className="w-4 h-4 text-[#0068b8]" />
-                <span>Tổng khứ hồi:</span>
+                <span>{rc.roundTripTotalLabel}</span>
                 <span className="tabular-nums text-emerald-800">
                   {formatCurrencyDisplay(selectedCombo.totalPrice, preferredCurrency).vndFormatted}
                 </span>
@@ -517,8 +592,8 @@ export function RouteCalendarPage() {
               </div>
               <div className="text-xs text-[var(--color-muted)] space-y-0.5">
                 <div>
-                  Chiều đi ({selectedCombo.outboundDate}): {selectedCombo.outboundDeal.airline} ·{" "}
-                  {selectedCombo.outboundDeal.stops === 0 ? "Bay thẳng" : `${selectedCombo.outboundDeal.stops} điểm dừng`} ·{" "}
+                  {rc.outboundLegPrefix} ({selectedCombo.outboundDate}): {selectedCombo.outboundDeal.airline} ·{" "}
+                  {selectedCombo.outboundDeal.stops === 0 ? rc.directFlight : `${selectedCombo.outboundDeal.stops} ${rc.stopsSuffix}`} ·{" "}
                   <strong className="text-[var(--color-ink)] tabular-nums">
                     {formatCurrencyDisplay(selectedCombo.outboundDeal.price, preferredCurrency).vndFormatted}
                   </strong>
@@ -529,8 +604,8 @@ export function RouteCalendarPage() {
                   )}
                 </div>
                 <div>
-                  Chiều về ({selectedCombo.returnDate}): {selectedCombo.returnDeal.airline} ·{" "}
-                  {selectedCombo.returnDeal.stops === 0 ? "Bay thẳng" : `${selectedCombo.returnDeal.stops} điểm dừng`} ·{" "}
+                  {rc.returnLegPrefix} ({selectedCombo.returnDate}): {selectedCombo.returnDeal.airline} ·{" "}
+                  {selectedCombo.returnDeal.stops === 0 ? rc.directFlight : `${selectedCombo.returnDeal.stops} ${rc.stopsSuffix}`} ·{" "}
                   <strong className="text-[var(--color-ink)] tabular-nums">
                     {formatCurrencyDisplay(selectedCombo.returnDeal.price, preferredCurrency).vndFormatted}
                   </strong>
@@ -550,20 +625,20 @@ export function RouteCalendarPage() {
                 className="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--color-hairline)] bg-white hover:bg-stone-50 text-xs font-semibold text-[var(--color-ink)] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Bell className="w-3.5 h-3.5 text-[#0068b8]" />
-                <span>Báo khi rẻ hơn</span>
+                <span>{rc.alertWhenCheaper}</span>
               </button>
               <Link
                 to={`/deals/${selectedCombo.outboundDeal.id}`}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold inline-flex items-center gap-1.5"
               >
-                <span>Chi tiết chiều đi</span>
+                <span>{rc.outboundDetailsCta}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
               <Link
                 to={`/deals/${selectedCombo.returnDeal.id}`}
                 className="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--color-hairline)] bg-white hover:bg-stone-50 text-xs font-semibold text-[var(--color-ink)] inline-flex items-center gap-1.5"
               >
-                <span>Chi tiết chiều về</span>
+                <span>{rc.returnDetailsCta}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -572,7 +647,11 @@ export function RouteCalendarPage() {
 
         {/* 90-Day Monthly Heatmap Grids or Flexible 3-7 Day Matrix */}
         {loading ? (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div
+            role="status"
+            aria-label={rc.loadingAriaLabel}
+            className="grid grid-cols-1 lg:grid-cols-2 gap-6"
+          >
             {[0, 1].map((idx) => (
               <div
                 key={idx}
@@ -592,15 +671,15 @@ export function RouteCalendarPage() {
               >
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-bold text-[var(--color-ink)]">
-                    {month.monthLabelVi}
+                    {formatMonthLabel(month.monthKey, month.monthLabelVi, activeLocale, rc.monthNames)}
                   </h2>
                   <span className="text-xs text-[var(--color-muted)]">
-                    {month.days.filter((d) => d.minPrice !== null).length} ngày có giá
+                    {month.days.filter((d) => d.minPrice !== null).length} {rc.daysWithFaresSuffix}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-[var(--color-muted)]">
-                  {WEEKDAY_HEADERS.map((w) => (
+                  {rc.weekdayHeaders.map((w) => (
                     <div key={w} className="py-1">
                       {w}
                     </div>
@@ -613,7 +692,7 @@ export function RouteCalendarPage() {
                   ))}
 
                   {month.days.map((cell) => {
-                    const isSelected = selectedCell?.date === cell.date;
+                    const isSelected = effectiveSelectedCell?.date === cell.date;
                     const hasPrice = cell.minPrice !== null;
                     const cellDisplay = hasPrice
                       ? formatCurrencyDisplay(cell.minPrice!, preferredCurrency)
@@ -627,8 +706,8 @@ export function RouteCalendarPage() {
                         onClick={() => hasPrice && setSelectedCell(cell)}
                         aria-label={
                           cellDisplay
-                            ? `Ngày ${cell.date}, giá thấp nhất ${cellDisplay.vndFormatted}${cellDisplay.referenceText ? ` (${cellDisplay.referenceText})` : ""}, cập nhật ${cell.freshnessLabel}`
-                            : `Ngày ${cell.date}, chưa có dữ liệu quét`
+                            ? `${rc.cellAriaDatePrefix} ${cell.date}, ${rc.cellAriaLowestFare} ${cellDisplay.vndFormatted}${cellDisplay.referenceText ? ` (${cellDisplay.referenceText})` : ""}, ${rc.cellAriaUpdated} ${cell.freshnessLabel}`
+                            : `${rc.cellAriaDatePrefix} ${cell.date}, ${rc.cellAriaNoData}`
                         }
                         className={`h-16 rounded-lg border p-1 flex flex-col justify-between text-left transition-all ${tierClasses(
                           cell.tier,
@@ -642,14 +721,14 @@ export function RouteCalendarPage() {
                           {cell.needsVerification && (
                             <span
                               className="w-1.5 h-1.5 rounded-full bg-amber-500"
-                              title="Cần kiểm chứng"
+                              title={rc.needsVerificationTitle}
                             />
                           )}
                         </div>
                         {cellDisplay ? (
                           <div className="min-w-0">
                             <div className="text-[11px] font-extrabold leading-tight tabular-nums truncate">
-                              {formatCompactPriceVi(cell.minPrice!)}
+                              {formatCompactPrice(cell.minPrice!, activeLocale)}
                             </div>
                             <div className="text-[9px] opacity-80 leading-tight truncate">
                               {cellDisplay.reference
@@ -675,14 +754,14 @@ export function RouteCalendarPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-[var(--color-ink)]">
-                  Ma trận ngày đi × thời lượng chuyến (3–7 ngày)
+                  {rc.matrixTitle}
                 </h2>
                 <p className="text-xs text-[var(--color-muted)]">
-                  Ghép giá chiều đi ({parsed.origin} → {parsed.destination}) và chiều về ({parsed.destination} → {parsed.origin}) tươi ≤ 48h. Độ tươi ô tính theo chặng cũ nhất.
+                  {rc.matrixSubtitlePrefix} ({parsed.origin} → {parsed.destination}) {rc.matrixSubtitleAnd} ({parsed.destination} → {parsed.origin}) {rc.matrixSubtitleSuffix}
                 </p>
               </div>
               <span className="text-xs font-semibold text-[var(--color-muted)]">
-                {tripMatrix.observedCombinationCount} tổ hợp hợp lệ
+                {tripMatrix.observedCombinationCount} {rc.validCombosSuffix}
               </span>
             </div>
 
@@ -691,10 +770,10 @@ export function RouteCalendarPage() {
                 <table className="w-full border-separate border-spacing-1.5 text-left">
                   <thead>
                     <tr className="text-[11px] font-semibold text-[var(--color-muted)]">
-                      <th className="py-1.5 px-2 min-w-[120px]">Ngày đi</th>
+                      <th className="py-1.5 px-2 min-w-[120px]">{rc.matrixDepartureCol}</th>
                       {tripMatrix.durations.map((dur) => (
                         <th key={dur} className="py-1.5 px-2 text-center min-w-[110px]">
-                          {dur} ngày
+                          {dur} {rc.matrixDurationSuffix}
                         </th>
                       ))}
                     </tr>
@@ -709,7 +788,7 @@ export function RouteCalendarPage() {
                             {row.outboundDate}
                           </div>
                           <div className="text-[10px] text-[var(--color-muted)] tabular-nums">
-                            Đi từ {formatCompactPriceVi(row.bestOutboundPrice)}
+                            {rc.matrixOutboundFromPrefix} {formatCompactPrice(row.bestOutboundPrice, activeLocale)}
                             {rowOutboundDisplay.reference ? ` (${rowOutboundDisplay.reference.formatted})` : ""} · {row.outboundFreshnessLabel}
                           </div>
                         </td>
@@ -731,8 +810,8 @@ export function RouteCalendarPage() {
                                 onClick={() => combo && setSelectedCombo(combo)}
                                 aria-label={
                                   combo && comboDisplay
-                                    ? `Đi ${combo.outboundDate}, về ${combo.returnDate} (${combo.durationDays} ngày), tổng ${comboDisplay.vndFormatted}${comboDisplay.referenceText ? ` (${comboDisplay.referenceText})` : ""}, cập nhật ${combo.freshnessLabel}`
-                                    : `Đi ${row.outboundDate}, ${dur} ngày, chưa có cặp giá tươi`
+                                    ? `${rc.matrixCellAriaDepart} ${combo.outboundDate}, ${rc.matrixCellAriaReturn} ${combo.returnDate} (${combo.durationDays} ${rc.daysUnit}), ${rc.matrixCellAriaTotal} ${comboDisplay.vndFormatted}${comboDisplay.referenceText ? ` (${comboDisplay.referenceText})` : ""}, ${rc.matrixCellAriaUpdated} ${combo.freshnessLabel}`
+                                    : `${rc.matrixCellAriaDepart} ${row.outboundDate}, ${dur} ${rc.daysUnit}, ${rc.matrixCellAriaNoPair}`
                                 }
                                 className={`w-full h-16 rounded-lg border p-1.5 flex flex-col justify-between text-left transition-all ${tierClasses(
                                   cell?.tier ?? "empty",
@@ -743,18 +822,18 @@ export function RouteCalendarPage() {
                                   <>
                                     <div className="flex items-center justify-between w-full gap-1">
                                       <span className="text-[10px] font-semibold opacity-85 truncate">
-                                        Về {combo.returnDate.slice(5)}
+                                        {rc.matrixReturnShortPrefix} {combo.returnDate.slice(5)}
                                       </span>
                                       {combo.needsVerification && (
                                         <span
                                           className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
-                                          title="Cần kiểm chứng"
+                                          title={rc.needsVerificationTitle}
                                         />
                                       )}
                                     </div>
                                     <div className="min-w-0">
                                       <div className="text-xs font-extrabold leading-tight tabular-nums truncate">
-                                        {formatCompactPriceVi(combo.totalPrice)}
+                                        {formatCompactPrice(combo.totalPrice, activeLocale)}
                                       </div>
                                       <div className="text-[9px] opacity-80 leading-tight truncate">
                                         {comboDisplay.reference
@@ -787,10 +866,10 @@ export function RouteCalendarPage() {
           <section className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-8 text-center space-y-3">
             <ShieldCheck className="w-8 h-8 text-[#0068b8] mx-auto" />
             <h2 className="text-lg font-bold text-[var(--color-ink)]">
-              Chưa có giá tươi ≤ 48h cho tuyến {parsed.origin} → {parsed.destination}
+              {rc.emptyTitlePrefix} {parsed.origin} → {parsed.destination}
             </h2>
             <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-lg mx-auto">
-              Farely ẩn các quan sát cũ hơn 48 giờ để không báo giá sai sự thật. Bạn có thể tạo cảnh báo &ldquo;Giá dưới X ₫&rdquo; để nhận thông báo ngay khi đợt quét tiếp theo ghi nhận mức giá tốt.
+              {rc.emptyBody}
             </p>
             <button
               type="button"
@@ -798,7 +877,7 @@ export function RouteCalendarPage() {
               className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
             >
               <Bell className="w-4 h-4" />
-              <span>Đặt cảnh báo giá cho {parsed.origin} → {parsed.destination}</span>
+              <span>{rc.emptyCtaPrefix} {parsed.origin} → {parsed.destination}</span>
             </button>
           </section>
         )}
