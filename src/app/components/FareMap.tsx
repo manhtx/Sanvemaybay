@@ -94,11 +94,18 @@ export function FareMap({ origin, destinations, planned = [], active, onHover }:
   const labels = pins.map((item) => `${small && zoom < 1.05 ? item.code : cityName(item.code, locale, item.fare.to)} ${formatPriceShort(item.fare.price, locale)}`);
   const sea = small ? { x: 790, y: 430 } : { x: 790, y: 395 };
   const island = (x: number, y: number) => ({ ...place({ x, y }), width: 130, height: 30 });
+  const plannedLabels = plannedPins.map((item) => cityName(item.code, locale, item.name));
   const boxes = placeLabels(
-    pins.map((item, index) => {
-      const { left, top } = place(item.at!);
-      return { x: left, y: top, width: labels[index].length * 6.7 + 22 };
-    }),
+    [
+      ...pins.map((item, index) => {
+        const { left, top } = place(item.at!);
+        return { x: left, y: top, width: labels[index].length * 6.7 + 22 };
+      }),
+      ...plannedPins.map((item, index) => {
+        const { left, top } = place(item.at);
+        return { x: left, y: top, width: plannedLabels[index].length * 6.2 + 20 };
+      }),
+    ],
     26,
     [...(start ? [{ left: place(start).left - 9, top: place(start).top - 9, width: 18, height: 18 }] : []), ...(small ? [] : [island(806, 321), island(811, 340)])],
     size,
@@ -194,6 +201,15 @@ export function FareMap({ origin, destinations, planned = [], active, onHover }:
           );
         })}
 
+        {plannedPins.map((item, index) => (
+          <span
+            key={`planned-label-${item.code}`}
+            className="pointer-events-none absolute z-10 flex items-center justify-center whitespace-nowrap rounded-full bg-white/85 px-2.5 text-xs text-muted shadow-sm"
+            style={boxes[pins.length + index]}
+          >
+            {plannedLabels[index]}
+          </span>
+        ))}
         <p className="pointer-events-none absolute bottom-3 left-3 z-30 rounded-full bg-white/85 px-3 py-1 text-xs text-muted">{locale === "vi" ? "Cuộn chuột để phóng to, kéo để di chuyển" : "Scroll to zoom, drag to move"}</p>
         <div className="absolute right-3 top-3 z-30 flex flex-col overflow-hidden rounded-full border border-line bg-white">
           <button type="button" className="flex h-11 w-11 items-center justify-center text-forest disabled:opacity-35" aria-label="+" disabled={zoom >= ZOOM_MAX} onClick={() => zoomAt(1.4, size.width / 2, size.height / 2)}>

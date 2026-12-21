@@ -164,6 +164,12 @@ export function ExplorePage() {
                     <DestinationCard fare={fare} active={active === code} onHover={setActive} eager={index < 2} />
                   </li>
                 ))}
+              {planned.map((item) => (
+                  <li key={`planned-${item.code}`} className="card flex items-center justify-between gap-3 p-4 text-muted">
+                    <span className="font-medium text-ink">{cityName(item.code, locale, item.name)}</span>
+                    <span className="text-sm">{locale === "vi" ? "Chưa có giá" : "No fare yet"}</span>
+                  </li>
+                ))}
               </ul>
             )}
           </div>
