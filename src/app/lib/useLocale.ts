@@ -1,16 +1,22 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { LOCALE_CHANGE_EVENT, normalizeLocale, readStoredLocale, type Locale } from "../domain/i18n";
 
-/** The visitor's language, kept in sync with the switch in the header. */
+// Remembered here too, so the switch works when the browser blocks storage.
+let chosen: Locale | null = null;
+
+function subscribe(notify: () => void): () => void {
+  const update = (event: Event) => {
+    chosen = normalizeLocale((event as CustomEvent<{ locale?: Locale }>).detail?.locale ?? readStoredLocale());
+    notify();
+  };
+  window.addEventListener(LOCALE_CHANGE_EVENT, update);
+  return () => window.removeEventListener(LOCALE_CHANGE_EVENT, update);
+}
+
+/**
+ * The visitor's language. React re-reads the value right after subscribing, so a
+ * switch made while a page is still mounting is never missed.
+ */
 export function useLocale(): Locale {
-  const [locale, setLocale] = useState<Locale>(() => readStoredLocale());
-  useEffect(() => {
-    const update = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      setLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
-    };
-    window.addEventListener(LOCALE_CHANGE_EVENT, update);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, update);
-  }, []);
-  return locale;
+  return useSyncExternalStore(subscribe, () => chosen ?? readStoredLocale(), () => readStoredLocale());
 }

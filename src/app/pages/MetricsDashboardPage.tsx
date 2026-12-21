@@ -8,9 +8,7 @@ import { REFERENCE_RATE_DISCLAIMER } from "../domain/currency";
 import { formatCurrencyDisplay } from "../domain/currencyDisplay";
 import {
   getDictionary,
-  LOCALE_CHANGE_EVENT,
   normalizeLocale,
-  readStoredLocale,
   type Locale,
 } from "../domain/i18n";
 import { computeFunnelMetrics } from "../domain/funnelMetrics";
@@ -25,6 +23,7 @@ import {
   formatB2BIntelligenceJson,
   NON_OTA_INDICATIVE_DISCLAIMER,
 } from "../domain/b2bIntelligenceExport";
+import { useLocale } from "../lib/useLocale";
 
 const WEB_VITAL_STATUS_CLASS: Record<WebVitalStatus, string> = {
   pass: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -61,20 +60,9 @@ export interface MetricsDashboardPageProps {
   locale?: Locale;
 }
 
-function useLocale(controlledLocale?: Locale): Locale {
-  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    const handleLocaleEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
-    };
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-  }, []);
-  return controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+function usePageLocale(controlledLocale?: Locale): Locale {
+  const locale = useLocale();
+  return controlledLocale ? normalizeLocale(controlledLocale) : locale;
 }
 
 function readCurrentObservedCache(): ObservedFaresCacheEntry | undefined {
@@ -86,7 +74,7 @@ function readCurrentObservedCache(): ObservedFaresCacheEntry | undefined {
 }
 
 export function MetricsDashboardPage({ locale: controlledLocale }: MetricsDashboardPageProps = {}) {
-  const activeLocale = useLocale(controlledLocale);
+  const activeLocale = usePageLocale(controlledLocale);
   const dict = getDictionary(activeLocale).metricsDashboard;
   const preferredCurrency = usePreferredCurrency();
   const [events, setEvents] = useState<ProductEvent[]>(() => readLocalProductEvents());

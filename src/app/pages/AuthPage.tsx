@@ -5,13 +5,12 @@ import { PASSWORD_MAX_LENGTH, safeAuthError, SIGN_UP_PASSWORD_MIN_LENGTH, valida
 import { MINIMUM_USER_AGE, PRIVACY_POLICY_PATH, TERMS_OF_SERVICE_PATH, validateExplicitConsent } from "../domain/consentPolicy";
 import {
   getDictionary,
-  LOCALE_CHANGE_EVENT,
   normalizeLocale,
-  readStoredLocale,
   type Locale,
 } from "../domain/i18n";
 import { DataRightsPanel } from "../components/DataRightsPanel";
 import { PreferencesPanel } from "../components/PreferencesPanel";
+import { useLocale } from "../lib/useLocale";
 
 export type AuthMode = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
 
@@ -24,7 +23,7 @@ export function AuthPage({
   locale: controlledLocale,
   initialMode = "sign-in",
 }: AuthPageProps = {}) {
-  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const internalLocale = useLocale();
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
   const copy = getDictionary(activeLocale).authAndLegal.auth;
 
@@ -38,15 +37,6 @@ export function AuthPage({
   const [signedIn, setSignedIn] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
-  useEffect(() => {
-    const handleLocaleEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      const next = normalizeLocale(detail?.locale ?? readStoredLocale());
-      setInternalLocale(next);
-    };
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-  }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;

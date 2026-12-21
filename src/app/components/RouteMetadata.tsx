@@ -1,12 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useLocation } from "react-router";
 import {
-  LOCALE_CHANGE_EVENT,
-  normalizeLocale,
-  readStoredLocale,
   type Locale,
 } from "../domain/i18n";
 import { getRouteMetadata } from "../lib/routeMetadata";
+import { useLocale } from "../lib/useLocale";
 
 function upsertMeta(selector: string, attributes: Record<string, string>, content: string) {
   let element = document.head.querySelector<HTMLMetaElement>(selector);
@@ -30,17 +28,8 @@ function upsertCanonical(href: string) {
 
 export function RouteMetadata() {
   const { pathname } = useLocation();
-  const [locale, setLocale] = useState<Locale>(() => readStoredLocale());
+  const locale = useLocale();
 
-  useEffect(() => {
-    const handleLocaleEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      setLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
-    };
-
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-  }, []);
 
   useEffect(() => {
     const metadata = getRouteMetadata(pathname, locale);

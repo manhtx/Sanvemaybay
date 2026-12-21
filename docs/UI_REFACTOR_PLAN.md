@@ -3,6 +3,8 @@
 Ngày 21/12/2026. Mới là kế hoạch, chưa sửa code sản phẩm nào.
 Nguồn: 8 ảnh concept, code `main` trên máy (`ea391d8`), web production, log GitHub Actions.
 
+> **Trạng thái 21/12/2026: bước 1–4 đã lên production.** Còn lại: token Travelpayouts, chạy migration và deploy functions (cần chủ dự án), email báo giá (cần tên miền), và bước 5 Ghép chặng. Phần dưới giữ nguyên làm hồ sơ quyết định; quy tắc thiết kế hiện hành ở `design.md`.
+
 ## 1. Kết luận
 
 1. **Lấy phong cách của concept, không lấy hết màn hình.** 8 ảnh có khoảng 13 màn, gộp lại còn **5 màn chính**.

@@ -1,31 +1,20 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
   getDictionary,
-  LOCALE_CHANGE_EVENT,
   normalizeLocale,
-  readStoredLocale,
   type Locale,
 } from "../domain/i18n";
+import { useLocale } from "../lib/useLocale";
 
 export interface TermsPageProps {
   locale?: Locale;
 }
 
 export function TermsPage({ locale: controlledLocale }: TermsPageProps = {}) {
-  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const internalLocale = useLocale();
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
   const copy = getDictionary(activeLocale).authAndLegal.terms;
 
-  useEffect(() => {
-    const handleLocaleEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      const next = normalizeLocale(detail?.locale ?? readStoredLocale());
-      setInternalLocale(next);
-    };
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-  }, []);
 
   return (
     <main className="mx-auto max-w-3xl px-4 pt-10 sm:px-8">

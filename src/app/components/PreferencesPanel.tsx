@@ -8,9 +8,7 @@ import {
 } from "../domain/currency";
 import {
   getDictionary,
-  LOCALE_CHANGE_EVENT,
   normalizeLocale,
-  readStoredLocale,
   type Locale,
 } from "../domain/i18n";
 import {
@@ -23,6 +21,7 @@ import {
   type UserPreferences,
 } from "../lib/preferences";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { useLocale } from "../lib/useLocale";
 
 export const PREFERRED_CURRENCY_OPTIONS = CURRENCY_OPTIONS;
 
@@ -103,16 +102,7 @@ type PreferencesStatusKey =
   | "statusSavedGuest";
 
 export function PreferencesPanel({ signedIn, locale: controlledLocale }: PreferencesPanelProps) {
-  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handleLocaleEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
-    };
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-  }, []);
+  const internalLocale = useLocale();
 
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
   const copy = getDictionary(activeLocale).preferencesPanel;

@@ -189,6 +189,20 @@ test("switching to English changes the journey", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
 
+test("a language switch made while the page is mounting is not lost", async ({ page }) => {
+  await serve(page);
+  await page.addInitScript(() => {
+    new MutationObserver((_records, observer) => {
+      const toggle = document.querySelector<HTMLElement>("[data-testid=locale-toggle]");
+      if (toggle) { observer.disconnect(); toggle.click(); }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/auth");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("link", { name: "Watchlist" }).first()).toBeAttached();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+});
+
 test("account, legal and alert links", async ({ page }) => {
   await serve(page);
   await page.goto("/auth");

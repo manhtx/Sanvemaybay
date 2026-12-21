@@ -1,32 +1,21 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
   getDictionary,
-  LOCALE_CHANGE_EVENT,
   normalizeLocale,
-  readStoredLocale,
   type Locale,
 } from "../domain/i18n";
 import { DataRightsPanel } from "../components/DataRightsPanel";
+import { useLocale } from "../lib/useLocale";
 
 export interface PrivacyPageProps {
   locale?: Locale;
 }
 
 export function PrivacyPage({ locale: controlledLocale }: PrivacyPageProps = {}) {
-  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
+  const internalLocale = useLocale();
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
   const copy = getDictionary(activeLocale).authAndLegal.privacy;
 
-  useEffect(() => {
-    const handleLocaleEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      const next = normalizeLocale(detail?.locale ?? readStoredLocale());
-      setInternalLocale(next);
-    };
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-  }, []);
 
   return (
     <main className="mx-auto max-w-3xl px-4 pt-10 sm:px-8">

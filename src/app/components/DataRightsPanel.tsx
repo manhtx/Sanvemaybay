@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   getDictionary,
-  LOCALE_CHANGE_EVENT,
   normalizeLocale,
-  readStoredLocale,
   type Locale,
 } from "../domain/i18n";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { useLocale } from "../lib/useLocale";
 
 export interface DataRightsPanelProps {
   signedIn?: boolean;
@@ -23,16 +22,7 @@ export function DataRightsPanel({
   signedIn: initialSignedIn = false,
   locale: controlledLocale,
 }: DataRightsPanelProps) {
-  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handleLocaleEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
-    };
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-  }, []);
+  const internalLocale = useLocale();
 
   const activeLocale = controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
   const copy = getDictionary(activeLocale).dataRightsPanel;

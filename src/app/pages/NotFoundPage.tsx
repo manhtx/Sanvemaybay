@@ -1,35 +1,22 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
   getDictionary,
-  LOCALE_CHANGE_EVENT,
   normalizeLocale,
-  readStoredLocale,
   type Locale,
 } from "../domain/i18n";
+import { useLocale } from "../lib/useLocale";
 
 export interface NotFoundPageProps {
   locale?: Locale;
 }
 
-function useLocale(controlledLocale?: Locale): Locale {
-  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    const handleLocaleEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
-    };
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-  }, []);
-  return controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
+function usePageLocale(controlledLocale?: Locale): Locale {
+  const locale = useLocale();
+  return controlledLocale ? normalizeLocale(controlledLocale) : locale;
 }
 
 export function NotFoundPage({ locale: controlledLocale }: NotFoundPageProps = {}) {
-  const activeLocale = useLocale(controlledLocale);
+  const activeLocale = usePageLocale(controlledLocale);
   const dict = getDictionary(activeLocale).notFound;
 
   return (
