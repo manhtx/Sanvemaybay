@@ -13,13 +13,18 @@ const out = process.env.BACKUP_DIR || "backup";
 const CHUNK = 2000;
 
 async function sql(query) {
-  const response = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ query }),
-  });
-  if (!response.ok) throw new Error(`query failed: HTTP ${response.status}`);
-  return response.json();
+  // The Management API returns transient 502/503/504 on large pages; retry with backoff.
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    });
+    if (response.ok) return response.json();
+    const transient = [502, 503, 504, 429].includes(response.status);
+    if (!transient || attempt >= 5) throw new Error(`query failed: HTTP ${response.status}`);
+    await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+  }
 }
 
 const tables = (await sql(
