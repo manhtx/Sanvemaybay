@@ -28,7 +28,7 @@ export function readFilters(params: URLSearchParams, homeAirport: string): Explo
     weekend: params.get("weekend") === "1",
     region: params.get("region") ?? "",
     q: params.get("q") ?? params.get("to") ?? params.get("destination") ?? "",
-    sort: SORTS.includes(sort) ? sort : "price",
+    sort: SORTS.includes(sort) ? sort : "saving",
   };
 }
 
@@ -53,7 +53,7 @@ export function ExplorePage() {
     const next = new URLSearchParams({ from: String(merged.from) });
     for (const key of ["month", "budget", "region", "q"] as const) if (merged[key]) next.set(key, String(merged[key]));
     for (const key of ["direct", "weekend"] as const) if (merged[key]) next.set(key, "1");
-    if (merged.sort !== "price") next.set("sort", String(merged.sort));
+    if (merged.sort !== "saving") next.set("sort", String(merged.sort));
     setParams(next, { replace: true });
   };
 

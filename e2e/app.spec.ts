@@ -42,11 +42,11 @@ async function serve(page: Page, options: { fares?: ReturnType<typeof fare>[]; s
 
 const steadyHistory = (price: number, days = 20) => Array.from({ length: days }, (_, index) => ({ observed_at: `${day(-index - 1)}T05:00:00Z`, price }));
 
-test("home shows the cheapest destinations and leads to a filtered map", async ({ page }) => {
+test("home shows the biggest savings first and leads to a filtered map", async ({ page }) => {
   await serve(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("giá thật nhẹ");
-  await expect(page.getByRole("article").first()).toContainText("Đà Nẵng");
+  await expect(page.getByRole("article").first()).toContainText("Bangkok");
   await page.getByLabel("Ngân sách").selectOption("5000000");
   await page.getByRole("button", { name: "Xem nơi có thể đi" }).click();
   await expect(page).toHaveURL(/\/explore\?from=HAN&budget=5000000/);

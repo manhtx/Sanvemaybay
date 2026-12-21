@@ -24,7 +24,7 @@ export function HomePage() {
   const [budget, setBudget] = useState<number | null>(null);
 
   const picks = useMemo(() => {
-    const found = findDestinations(fares, { from, month, budget, direct: false, weekend: false, region: "", q: "", sort: "price" });
+    const found = findDestinations(fares, { from, month, budget, direct: false, weekend: false, region: "", q: "", sort: "saving" });
     return [...found.filter((item) => hasPhoto(item.code)), ...found.filter((item) => !hasPhoto(item.code))].slice(0, 3);
   }, [fares, from, month, budget]);
 

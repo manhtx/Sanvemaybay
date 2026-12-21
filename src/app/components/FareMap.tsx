@@ -97,6 +97,10 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
       <div
         ref={frame}
         className={`relative h-[min(70dvh,560px)] w-full cursor-grab overflow-hidden active:cursor-grabbing lg:h-[min(calc(100dvh-12rem),760px)] ${zoom > 1 ? "touch-none" : "touch-pan-y"}`}
+        onWheel={(event) => {
+          if (event.deltaY === 0) return;
+          zoomTo(zoomIndex + (event.deltaY < 0 ? 1 : -1));
+        }}
         onPointerDown={(event) => {
           dragged.current = false;
           drag.current = { x: event.clientX, y: event.clientY };
