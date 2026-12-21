@@ -9,6 +9,8 @@ interface PriceLineChartProps {
   referenceLabel?: string;
   formatPrice: (value: number) => string;
   height?: number;
+  /** Dates on or after this (YYYY-MM-DD) are upcoming departures; drawn dashed in a second colour. */
+  futureFrom?: string;
 }
 
 const MARGIN = { top: 16, right: 12, bottom: 24, left: 56 };
@@ -17,7 +19,7 @@ const DAY_MS = 86_400_000;
 const dayLabel = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 /** Price over time on a true date axis, so days without a scan show as gaps in spacing. */
-export function PriceLineChart({ data, referencePrice, referenceLabel, formatPrice, height = 200 }: PriceLineChartProps) {
+export function PriceLineChart({ data, referencePrice, referenceLabel, formatPrice, height = 200, futureFrom }: PriceLineChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const locale = useLocale();
   const gradientId = useId();
@@ -52,6 +54,12 @@ export function PriceLineChart({ data, referencePrice, referenceLabel, formatPri
   const y = (price: number) => MARGIN.top + (1 - (price - minY) / (maxY - minY)) * innerHeight;
 
   const line = data.map((point, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(point.price).toFixed(1)}`).join("");
+  // Index of the first upcoming point; the future line starts one point earlier so the two segments meet.
+  const split = futureFrom ? data.findIndex((point) => point.date >= futureFrom) : -1;
+  const pathOf = (from: number, to: number) =>
+    data.slice(from, to + 1).map((point, offset) => `${offset ? "L" : "M"}${x(from + offset).toFixed(1)},${y(point.price).toFixed(1)}`).join("");
+  const pastLine = split > 0 ? pathOf(0, split) : split === 0 ? "" : line;
+  const futureLine = split >= 0 ? pathOf(Math.max(split - 1, 0), data.length - 1) : "";
   const area = `${line}L${x(data.length - 1).toFixed(1)},${height - MARGIN.bottom}L${x(0).toFixed(1)},${height - MARGIN.bottom}Z`;
   const yTicks = [0, 1, 2, 3].map((step) => minY + ((maxY - minY) * step) / 3);
   const labelled = [...new Set([0, Math.floor((data.length - 1) / 2), data.length - 1])];
@@ -112,7 +120,8 @@ export function PriceLineChart({ data, referencePrice, referenceLabel, formatPri
           <text x={width - MARGIN.right} y={y(referencePrice) - 6} textAnchor="end" fontSize={11} fill="#5f6d66">{referenceLabel}</text>
         )}
         <path d={area} fill={`url(#${gradientId})`} />
-        <path d={line} fill="none" stroke="#083c34" strokeWidth={2} strokeLinejoin="round" />
+        {pastLine && <path d={pastLine} fill="none" stroke="#083c34" strokeWidth={2} strokeLinejoin="round" />}
+        {futureLine && <path d={futureLine} fill="none" stroke="#5d8a00" strokeWidth={2} strokeDasharray="6 4" strokeLinejoin="round" data-testid="future-line" />}
         {data.length <= 31 && data.map((point, index) => (
           <circle key={point.date} cx={x(index)} cy={y(point.price)} r={3} fill="#083c34" />
         ))}

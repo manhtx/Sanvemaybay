@@ -41,7 +41,18 @@ export function provenSaving(fare: Deal): number | null {
 const plain = (text: string) =>
   text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
 
-/** The cheapest matching fare for each destination. */
+/** Which fare stands for its destination: the biggest proven saving when sorting by saving, otherwise the cheapest. */
+function representativeBeats(candidate: Deal, current: Deal, sort: ExploreSort): boolean {
+  if (sort === "saving") {
+    const a = provenSaving(candidate) ?? 0;
+    const b = provenSaving(current) ?? 0;
+    return a !== b ? a > b : candidate.price < current.price;
+  }
+  if (sort === "soonest") return candidate.departDate < current.departDate || (candidate.departDate === current.departDate && candidate.price < current.price);
+  return candidate.price < current.price;
+}
+
+/** The fare that stands for each destination, see representativeBeats. */
 export function findDestinations(fares: Deal[], filters: ExploreFilters, today = new Date().toISOString().slice(0, 10)): Destination[] {
   const query = plain(filters.q.trim());
   const byCode = new Map<string, Destination>();
@@ -57,7 +68,7 @@ export function findDestinations(fares: Deal[], filters: ExploreFilters, today =
     if (!known) byCode.set(fare.toCode, { code: fare.toCode, fare, options: 1 });
     else {
       known.options += 1;
-      if (fare.price < known.fare.price) known.fare = fare;
+      if (representativeBeats(fare, known.fare, filters.sort)) known.fare = fare;
     }
   }
   return [...byCode.values()].sort((a, b) => {

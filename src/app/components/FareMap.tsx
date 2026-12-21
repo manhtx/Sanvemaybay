@@ -17,7 +17,8 @@ interface FareMapProps {
   onHover: (code: string | null) => void;
 }
 
-const ZOOMS = [1, 1.5, 2.2, 3];
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 3.5;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
@@ -30,10 +31,9 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const dragged = useRef(false);
-  const [zoomIndex, setZoomIndex] = useState(0);
+  const [zoom, setZoom] = useState(ZOOM_MIN);
   const [center, setCenter] = useState({ x: 500, y: 300 });
   const [size, setSize] = useState({ width: 700, height: 640 });
-  const zoom = ZOOMS[zoomIndex];
 
   useEffect(() => {
     if (!frame.current || typeof ResizeObserver === "undefined") return;
@@ -74,7 +74,7 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
   };
 
   const small = size.width < 520;
-  const labels = pins.map((item) => `${small && zoom === 1 ? item.code : cityName(item.code, locale, item.fare.to)} ${formatPriceShort(item.fare.price, locale)}`);
+  const labels = pins.map((item) => `${small && zoom < 1.05 ? item.code : cityName(item.code, locale, item.fare.to)} ${formatPriceShort(item.fare.price, locale)}`);
   const sea = small ? { x: 790, y: 430 } : { x: 790, y: 395 };
   const island = (x: number, y: number) => ({ ...place({ x, y }), width: 130, height: 30 });
   const boxes = placeLabels(
@@ -87,19 +87,27 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
     size,
   );
 
-  const zoomTo = (index: number) => {
-    if (start && zoomIndex === 0) setCenter({ x: start.x + 40, y: start.y + 40 });
-    setZoomIndex(clamp(index, 0, ZOOMS.length - 1));
+  // Zoom by a factor around a point on the frame (in pixels), so the place under the pointer stays put.
+  const zoomAt = (factor: number, px: number, py: number) => {
+    const next = clamp(zoom * factor, ZOOM_MIN, ZOOM_MAX);
+    if (next === zoom) return;
+    const nextScale = Math.max(size.width / MAP_WIDTH, size.height / MAP_HEIGHT) * next;
+    const anchorX = cx + (px - size.width / 2) / scale;
+    const anchorY = cy + (py - size.height / 2) / scale;
+    setCenter({ x: anchorX - (px - size.width / 2) / nextScale, y: anchorY - (py - size.height / 2) / nextScale });
+    setZoom(next);
   };
 
   return (
     <section aria-label={copy.map} className="flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-[#d3e5e1]">
       <div
         ref={frame}
-        className={`relative h-[min(70dvh,560px)] w-full cursor-grab overflow-hidden active:cursor-grabbing lg:h-[min(calc(100dvh-12rem),760px)] ${zoom > 1 ? "touch-none" : "touch-pan-y"}`}
+        className={`relative h-[min(70dvh,560px)] w-full cursor-grab overflow-hidden active:cursor-grabbing lg:h-[min(calc(100dvh-12rem),760px)] ${zoom > 1.01 ? "touch-none" : "touch-pan-y"}`}
         onWheel={(event) => {
           if (event.deltaY === 0) return;
-          zoomTo(zoomIndex + (event.deltaY < 0 ? 1 : -1));
+          const rect = event.currentTarget.getBoundingClientRect();
+          // Proportional to the wheel step, so a trackpad and a mouse wheel both feel smooth.
+          zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX - rect.left, event.clientY - rect.top);
         }}
         onPointerDown={(event) => {
           dragged.current = false;
@@ -167,10 +175,10 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
         })}
 
         <div className="absolute right-3 top-3 z-30 flex flex-col overflow-hidden rounded-full border border-line bg-white">
-          <button type="button" className="flex h-11 w-11 items-center justify-center text-forest disabled:opacity-35" aria-label="+" disabled={zoomIndex === ZOOMS.length - 1} onClick={() => zoomTo(zoomIndex + 1)}>
+          <button type="button" className="flex h-11 w-11 items-center justify-center text-forest disabled:opacity-35" aria-label="+" disabled={zoom >= ZOOM_MAX} onClick={() => zoomAt(1.4, size.width / 2, size.height / 2)}>
             <Plus className="h-5 w-5" aria-hidden="true" />
           </button>
-          <button type="button" className="flex h-11 w-11 items-center justify-center text-forest disabled:opacity-35" aria-label="-" disabled={zoomIndex === 0} onClick={() => zoomTo(zoomIndex - 1)}>
+          <button type="button" className="flex h-11 w-11 items-center justify-center text-forest disabled:opacity-35" aria-label="-" disabled={zoom <= ZOOM_MIN} onClick={() => zoomAt(1 / 1.4, size.width / 2, size.height / 2)}>
             <Minus className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>

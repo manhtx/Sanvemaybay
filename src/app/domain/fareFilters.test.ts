@@ -21,6 +21,17 @@ describe("findDestinations", () => {
   it("keeps the cheapest upcoming fare per destination from the chosen airport", () => {
     expect(codes({})).toEqual(["DAD:2000000", "BKK:4000000"]);
   });
+  it("shows the biggest proven saving per destination when sorting by saving", () => {
+    const proven = { historicalDays: 20, confidence: 0.9, freshnessMinutes: 30, needsVerification: false };
+    const list = [
+      fare({ price: 4_000_000, discountPercent: 0 }),
+      fare({ price: 4_500_000, discountPercent: 25, ...proven }),
+    ];
+    const [best] = findDestinations(list, { ...filters, sort: "saving" }, "2026-12-21");
+    expect(best.fare.price).toBe(4_500_000);
+    const [cheapest] = findDestinations(list, { ...filters, sort: "price" }, "2026-12-21");
+    expect(cheapest.fare.price).toBe(4_000_000);
+  });
   it("filters", () => {
     expect(codes({ direct: true, region: "asia" })).toEqual(["BKK:5000000"]);
     expect(codes({ month: "2027-02" })).toEqual(["DAD:2000000"]);
