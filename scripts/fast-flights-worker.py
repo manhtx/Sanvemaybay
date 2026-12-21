@@ -822,7 +822,7 @@ def collect_travelpayouts_route(
             "currency": "vnd",
             "sorting": "price",
             "direct": "false",
-            "limit": "30",
+            "limit": "1000",
             "one_way": "false",
         })
         url = f"https://api.travelpayouts.com/aviasales/v3/prices_for_dates?{params}"
