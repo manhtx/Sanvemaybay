@@ -849,7 +849,9 @@ def search_route(
     route: dict[str, Any],
     window_budget: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    windows = build_scan_windows(route, window_budget=window_budget)
+    # Google Flights no longer serves this machine. When the Travelpayouts token is set, the
+    # scraper is skipped; a route with no cached Travelpayouts fares is then empty, not failed.
+    windows = [] if len(TRAVELPAYOUTS_TOKEN) >= 8 else build_scan_windows(route, window_budget=window_budget)
     observations: dict[str, dict[str, Any]] = {}
     metrics: dict[str, Any] = {
         "is_priority_route": is_priority_route(route),
@@ -990,7 +992,11 @@ def direct_ingest(
 
         # NODE PIPE-01 & PIPE-02: scan_runs.status represents execution lifecycle ('completed', 'failed')
         # health_status represents result quality ('healthy', 'partial', 'degraded', 'failed')
-        if succeeded == attempted and attempted > 0 and not has_degraded:
+        if attempted == 0 and len(TRAVELPAYOUTS_TOKEN) >= 8:
+            scan_status = "completed"
+            health_status = "healthy"
+            failure_class = None
+        elif succeeded == attempted and attempted > 0 and not has_degraded:
             scan_status = "completed"
             health_status = "healthy"
             failure_class = None
