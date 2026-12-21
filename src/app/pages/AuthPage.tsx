@@ -145,18 +145,17 @@ export function AuthPage({
   }
 
   return (
-    <main className="min-h-screen bg-white pt-28 pb-20 px-4 text-[#222222]">
-      <div className="mx-auto max-w-md rounded-[14px] border border-[#dddddd] bg-white p-6 sm:p-8 shadow-sm">
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#222222] mb-2 tracking-tight">{copy.title}</h1>
-        <p className="text-[#6a6a6a] text-xs sm:text-sm mb-6 leading-relaxed">
-          {copy.subtitle}
-        </p>
+    <main className="mx-auto max-w-[1100px] px-4 pt-8 sm:px-8 lg:pt-12">
+      <h1>{copy.title}</h1>
+      <p className="mt-2 text-lg text-body">{copy.subtitle}</p>
+      <div className="mt-8 grid items-start gap-6 lg:grid-cols-2">
+      <section className="card p-6 sm:p-8">
 
         {signedIn ? (
           <div className="space-y-5">
-            <div className="rounded-[14px] border border-emerald-200 bg-emerald-50/70 p-4">
-              <span className="text-xs text-[#6a6a6a] block mb-1">{copy.signedInEmailLabel}</span>
-              <p className="text-emerald-800 font-bold text-sm" role="status">
+            <div className="rounded-[var(--radius-card)] border border-lime bg-lime-soft p-4">
+              <span className="text-xs text-muted block mb-1">{copy.signedInEmailLabel}</span>
+              <p className="text-forest font-bold text-sm" role="status">
                 {userEmail || copy.fallbackUserLabel}
               </p>
             </div>
@@ -164,13 +163,13 @@ export function AuthPage({
             <div className="flex gap-2">
               <Link
                 to="/watch"
-                className="flex-1 text-center rounded-lg bg-[#f7f7f7] hover:bg-[#ebebeb] py-2.5 text-xs font-bold text-[#222222] transition border border-[#dddddd]"
+                className="btn btn-quiet flex-1 text-center"
               >
                 {copy.manageWatchLink}
               </Link>
               <Link
                 to="/saved"
-                className="flex-1 text-center rounded-lg bg-[#f7f7f7] hover:bg-[#ebebeb] py-2.5 text-xs font-bold text-[#222222] transition border border-[#dddddd]"
+                className="btn btn-quiet flex-1 text-center"
               >
                 {copy.savedDealsLink}
               </Link>
@@ -179,7 +178,7 @@ export function AuthPage({
             <button
               type="button"
               onClick={() => void signOut()}
-              className="w-full rounded-lg bg-[#f7f7f7] hover:bg-[#ebebeb] py-2.5 text-xs font-bold text-[#222222] transition border border-[#dddddd] cursor-pointer"
+              className="btn btn-quiet w-full"
             >
               {copy.signOutButton}
             </button>
@@ -191,7 +190,7 @@ export function AuthPage({
           <form onSubmit={(event) => void submit(event)} className="space-y-4">
             {mode === "reset-password" ? (
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5">
+                <label className="mb-1.5 block">
                   {copy.newPasswordLabel}
                 </label>
                 <input
@@ -204,12 +203,12 @@ export function AuthPage({
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder={`${copy.newPasswordPlaceholderPrefix} ${SIGN_UP_PASSWORD_MIN_LENGTH} ${copy.newPasswordPlaceholderSuffix}`}
-                  className="w-full bg-white border border-[#dddddd] rounded-lg px-3 py-2 text-sm text-[#222222] focus:outline-none focus:border-[#0084e6] focus:ring-1 focus:ring-[#0084e6]"
+                  className="field"
                 />
               </div>
             ) : mode === "forgot-password" ? (
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5">
+                <label className="mb-1.5 block">
                   {copy.accountEmailLabel}
                 </label>
                 <input
@@ -221,16 +220,16 @@ export function AuthPage({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="your-email@example.com"
-                  className="w-full bg-white border border-[#dddddd] rounded-lg px-3 py-2 text-sm text-[#222222] focus:outline-none focus:border-[#0084e6] focus:ring-1 focus:ring-[#0084e6]"
+                  className="field"
                 />
-                <p className="text-xs text-[#6a6a6a] mt-2">
+                <p className="text-xs text-muted mt-2">
                   {copy.forgotPasswordHint}
                 </p>
               </div>
             ) : (
               <>
                 <div>
-                  <label htmlFor="auth-email-input" className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5">
+                  <label htmlFor="auth-email-input" className="mb-1.5 block">
                     {copy.emailLabel}
                   </label>
                   <input
@@ -243,13 +242,13 @@ export function AuthPage({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="your-email@example.com"
-                    className="w-full bg-white border border-[#dddddd] rounded-lg px-3 py-2 text-sm text-[#222222] focus:outline-none focus:border-[#0084e6] focus:ring-1 focus:ring-[#0084e6]"
+                    className="field"
                   />
                 </div>
 
                 <div>
                   <div className="flex justify-between items-center mb-1.5">
-                    <label htmlFor="auth-password-input" className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a]">
+                    <label htmlFor="auth-password-input" className="block">
                       {copy.passwordLabel}
                     </label>
                     {mode === "sign-in" && (
@@ -260,7 +259,7 @@ export function AuthPage({
                           setError("");
                           setMessage("");
                         }}
-                        className="text-xs text-[#0084e6] hover:underline font-medium"
+                        className="min-h-11 text-sm font-medium text-forest underline-offset-4 hover:underline"
                       >
                         {copy.forgotPasswordLink}
                       </button>
@@ -276,33 +275,33 @@ export function AuthPage({
                     maxLength={PASSWORD_MAX_LENGTH}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full bg-white border border-[#dddddd] rounded-lg px-3 py-2 text-sm text-[#222222] focus:outline-none focus:border-[#0084e6] focus:ring-1 focus:ring-[#0084e6]"
+                    className="field"
                   />
                 </div>
 
                 {mode === "sign-up" && (
                   <>
-                    <p className="text-xs text-[#6a6a6a]">
+                    <p className="text-xs text-muted">
                       {copy.passwordMinLengthPrefix} {SIGN_UP_PASSWORD_MIN_LENGTH} {copy.passwordMinLengthSuffix}
                     </p>
-                    <div className="rounded-lg border border-[#dddddd] bg-[#f7f7f7] p-3">
-                      <label htmlFor="auth-signup-consent" className="flex items-start gap-2.5 cursor-pointer text-xs text-[#3f3f3f] leading-relaxed">
+                    <div className="rounded-lg border border-line bg-canvas p-3">
+                      <label htmlFor="auth-signup-consent" className="flex items-start gap-2.5 cursor-pointer text-xs text-body leading-relaxed">
                         <input
                           id="auth-signup-consent"
                           type="checkbox"
                           checked={consentAccepted}
                           onChange={(e) => setConsentAccepted(e.target.checked)}
-                          className="mt-0.5 h-4 w-4 rounded border-[#cccccc] text-[#0084e6] focus:ring-[#0084e6] shrink-0"
+                          className="mt-0.5 h-4 w-4 rounded border-line text-forest focus:ring-forest shrink-0"
                         />
                         <span>
                           {copy.consentPrefix}
                           {MINIMUM_USER_AGE}
                           {copy.consentAgeSuffix}
-                          <Link to={PRIVACY_POLICY_PATH} className="text-[#0084e6] hover:underline font-medium">
+                          <Link to={PRIVACY_POLICY_PATH} className="text-forest hover:underline font-medium">
                             {copy.privacyPolicyLink}
                           </Link>
                           {copy.consentAnd}
-                          <Link to={TERMS_OF_SERVICE_PATH} className="text-[#0084e6] hover:underline font-medium">
+                          <Link to={TERMS_OF_SERVICE_PATH} className="text-forest hover:underline font-medium">
                             {copy.termsOfServiceLink}
                           </Link>
                           {copy.consentPeriod}
@@ -320,14 +319,14 @@ export function AuthPage({
               </p>
             )}
             {message && (
-              <p role="status" className="text-emerald-800 bg-emerald-50 border border-emerald-200 p-2.5 rounded-lg text-xs font-medium">
+              <p role="status" className="text-forest bg-lime-soft border border-lime p-2.5 rounded-lg text-xs font-medium">
                 {message}
               </p>
             )}
 
             <button
               type="submit"
-              className="w-full rounded-lg bg-[#0084e6] hover:bg-[#006ec4] active:bg-[#005ba3] py-2.5 text-xs sm:text-sm font-bold text-white transition-colors cursor-pointer shadow-sm"
+              className="btn btn-primary w-full"
             >
               {mode === "sign-in"
                 ? copy.submitSignIn
@@ -348,7 +347,7 @@ export function AuthPage({
                     setError("");
                     setMessage("");
                   }}
-                  className="text-xs text-[#0084e6] hover:underline font-medium"
+                  className="min-h-11 text-sm font-medium text-forest underline-offset-4 hover:underline"
                 >
                   {copy.switchToSignUp}
                 </button>
@@ -363,7 +362,7 @@ export function AuthPage({
                     setError("");
                     setMessage("");
                   }}
-                  className="text-xs text-[#0084e6] hover:underline font-medium"
+                  className="min-h-11 text-sm font-medium text-forest underline-offset-4 hover:underline"
                 >
                   {copy.switchToSignIn}
                 </button>
@@ -378,7 +377,7 @@ export function AuthPage({
                     setError("");
                     setMessage("");
                   }}
-                  className="text-xs text-[#6a6a6a] hover:text-[#222222]"
+                  className="min-h-11 text-sm text-muted hover:text-ink"
                 >
                   {copy.backToSignIn}
                 </button>
@@ -387,11 +386,12 @@ export function AuthPage({
           </form>
         )}
 
-        <PreferencesPanel signedIn={signedIn} />
+      </section>
+      <PreferencesPanel signedIn={signedIn} />
 
         <Link
-          to="/deals"
-          className="block text-center text-[#6a6a6a] text-xs mt-6 hover:text-[#222222]"
+          to="/explore"
+          className="mt-8 inline-flex min-h-11 items-center font-semibold text-forest underline underline-offset-4"
         >
           {copy.continueWithoutAuth}
         </Link>

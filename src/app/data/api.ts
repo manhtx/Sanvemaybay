@@ -55,6 +55,8 @@ export interface ObservedFareQuery {
   id?: string;
   opportunityId?: string;
   observationId?: string;
+  /** Also return fares older than 48h. The caller must show their age. */
+  includeStale?: boolean;
 }
 
 export interface ObservedFarePage {
@@ -284,12 +286,15 @@ export function formatFreshnessAgeVi(freshnessMinutes: unknown, observedAt?: unk
 export function mapObservedFare(row: Record<string, any>): Deal {
   const score = Math.max(0, Math.min(100, Number(row.deal_score) || 0));
   const sampleSize = Math.max(0, Number(row.sample_size) || 0);
-  const historicalDays = Math.max(0, Number(row.historical_days ?? row.sample_size) || 0);
+  const historicalDays = Math.max(0, Number(row.historical_days ?? (/^observed-v[12]\b/.test(String(row.algorithm_version ?? "")) ? 0 : row.sample_size)) || 0);
   const confidencePercent = Math.max(
     0,
     Math.min(100, row.confidence_percent != null ? Number(row.confidence_percent) : Math.min(40, Math.round((historicalDays / 8) * 40))),
   );
-  const rawDiscount = row.discount_percent == null ? null : Math.max(0, Number(row.discount_percent));
+  // Algorithms before v3 compared a fare with other flights in the same scan, so the
+  // cheapest one always looked heavily discounted. Their percentages are not history.
+  const comparesWithHistory = !/^observed-v[12]\b/.test(String(row.algorithm_version ?? ""));
+  const rawDiscount = row.discount_percent == null || !comparesWithHistory ? null : Math.max(0, Number(row.discount_percent));
   // Guard: never display >60% discount if confidence < 50% (low)
   const effectiveDiscountPercent =
     rawDiscount != null && rawDiscount > 60 && confidencePercent < 50 ? null : rawDiscount;
@@ -447,6 +452,7 @@ export async function getObservedFares(pageOrQuery: number | ObservedFareQuery =
     if (queryObj.destination) body.destination = queryObj.destination;
     if (queryObj.region && queryObj.region !== "all") body.region = queryObj.region;
     if (queryObj.directOnly === true) body.direct_only = true;
+    if (queryObj.includeStale === true) body.include_stale = true;
     if (queryObj.sort) body.sort = queryObj.sort;
     if (queryObj.month && queryObj.month !== "all") body.month = queryObj.month;
     if (queryObj.budget != null) body.budget = queryObj.budget;

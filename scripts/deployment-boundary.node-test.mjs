@@ -100,5 +100,6 @@ test("a push never deploys runtime code ahead of pending migrations, and an outa
   }
   assert.match(workflow, /id: parity\n[\s\S]*?shell: bash/, "piping parity through tee needs pipefail");
   const pipeline = await readFile(new URL("../.github/workflows/fast-flights-pipeline.yml", import.meta.url), "utf8");
-  assert.equal(pipeline.split("if: steps.discover.outputs.has_observations == 'true'").length - 1, 4);
+  assert.equal(pipeline.split("if: steps.discover.outputs.has_observations == 'true'").length - 1, 5);
+  assert.match(pipeline, /functions\/v1\/alert-processor/, "every scan must evaluate price trackers");
 });

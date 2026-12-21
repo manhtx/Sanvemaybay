@@ -28,46 +28,46 @@ export function TermsPage({ locale: controlledLocale }: TermsPageProps = {}) {
   }, []);
 
   return (
-    <main className="min-h-screen px-4 pb-20 pt-24 text-[#222222] sm:px-6 bg-white">
-      <article className="mx-auto max-w-3xl rounded-[14px] border border-[#dddddd] bg-white p-6 sm:p-10 shadow-sm">
-        <p className="text-xs font-bold uppercase tracking-wider text-[#0084e6] font-mono">{copy.eyebrow}</p>
-        <h1 className="mt-2 text-2xl sm:text-3xl font-bold text-[#222222]">{copy.title}</h1>
-        <p className="mt-2 text-xs text-[#6a6a6a]">{copy.updatedAt}</p>
-        <div className="mt-8 space-y-6 text-sm leading-relaxed text-[#3f3f3f]">
+    <main className="mx-auto max-w-3xl px-4 pt-10 sm:px-8">
+      <article>
+        <p className="font-medium text-muted">{copy.eyebrow}</p>
+        <h1 className="mt-2">{copy.title}</h1>
+        <p className="mt-2 text-sm text-muted">{copy.updatedAt}</p>
+        <div className="mt-8 space-y-6 text-sm leading-relaxed text-body">
           <section>
-            <h2 className="text-base font-bold text-[#222222]">{copy.minAgeTitle}</h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.minAgeBody}</p>
+            <h2 className="!text-xl">{copy.minAgeTitle}</h2>
+            <p className="mt-1 text-body">{copy.minAgeBody}</p>
           </section>
           <section>
-            <h2 className="text-base font-bold text-[#222222]">{copy.scopeTitle}</h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.scopeBody}</p>
+            <h2 className="!text-xl">{copy.scopeTitle}</h2>
+            <p className="mt-1 text-body">{copy.scopeBody}</p>
           </section>
           <section>
-            <h2 className="text-base font-bold text-[#222222]">{copy.pricingTitle}</h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.pricingBody}</p>
+            <h2 className="!text-xl">{copy.pricingTitle}</h2>
+            <p className="mt-1 text-body">{copy.pricingBody}</p>
           </section>
           <section>
-            <h2 className="text-base font-bold text-[#222222]">{copy.alertsTitle}</h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.alertsBody}</p>
+            <h2 className="!text-xl">{copy.alertsTitle}</h2>
+            <p className="mt-1 text-body">{copy.alertsBody}</p>
           </section>
           <section>
-            <h2 className="text-base font-bold text-[#222222]">{copy.acceptableUseTitle}</h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.acceptableUseBody}</p>
+            <h2 className="!text-xl">{copy.acceptableUseTitle}</h2>
+            <p className="mt-1 text-body">{copy.acceptableUseBody}</p>
           </section>
           <section>
-            <h2 className="text-base font-bold text-[#222222]">{copy.thirdPartyLinksTitle}</h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.thirdPartyLinksBody}</p>
+            <h2 className="!text-xl">{copy.thirdPartyLinksTitle}</h2>
+            <p className="mt-1 text-body">{copy.thirdPartyLinksBody}</p>
           </section>
           <section>
-            <h2 className="text-base font-bold text-[#222222]">{copy.affiliateDisclosureTitle}</h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.affiliateDisclosureBody}</p>
+            <h2 className="!text-xl">{copy.affiliateDisclosureTitle}</h2>
+            <p className="mt-1 text-body">{copy.affiliateDisclosureBody}</p>
           </section>
           <section>
-            <h2 className="text-base font-bold text-[#222222]">{copy.supportTitle}</h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6a6a6a]">{copy.supportPrefix}<a href="mailto:support@farely.manhtx.com" className="text-[#0084e6] hover:underline font-medium">support@farely.manhtx.com</a>{copy.supportPeriod}</p>
+            <h2 className="!text-xl">{copy.supportTitle}</h2>
+            <p className="mt-1 text-body">{copy.supportPrefix}<a href="mailto:support@farely.manhtx.com" className="text-forest hover:underline font-medium">support@farely.manhtx.com</a>{copy.supportPeriod}</p>
           </section>
         </div>
-        <Link to="/privacy" className="mt-8 inline-flex min-h-10 items-center rounded-lg border border-[#dddddd] bg-[#f7f7f7] px-4 font-semibold text-xs text-[#222222] hover:bg-[#ebebeb] transition">{copy.privacyLink}</Link>
+        <Link to="/privacy" className="mt-8 inline-flex min-h-10 items-center rounded-lg border border-line bg-canvas px-4 font-semibold text-sm text-ink hover:bg-line transition">{copy.privacyLink}</Link>
       </article>
     </main>
   );

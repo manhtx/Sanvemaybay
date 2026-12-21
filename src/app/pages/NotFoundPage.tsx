@@ -33,17 +33,17 @@ export function NotFoundPage({ locale: controlledLocale }: NotFoundPageProps = {
   const dict = getDictionary(activeLocale).notFound;
 
   return (
-    <main className="min-h-[70vh] px-4 pt-32 text-center bg-white text-[#222222]">
-      <p className="text-sm font-bold uppercase tracking-widest text-[#0084e6] font-mono">{dict.code}</p>
-      <h1 className="mt-3 text-3xl font-extrabold text-[#222222]">
+    <main className="min-h-[70vh] px-4 pt-20 text-center ">
+      <p className="text-sm font-bold uppercase tracking-widest text-forest">{dict.code}</p>
+      <h1 className="mb-3 mt-3 !text-4xl">
         {dict.title}
       </h1>
-      <p className="mx-auto mt-3 max-w-md text-[#6a6a6a] text-sm leading-relaxed">
+      <p className="mx-auto mt-3 max-w-md text-muted leading-relaxed">
         {dict.description}
       </p>
       <Link
         to="/"
-        className="mt-8 inline-flex rounded-lg bg-[#0084e6] hover:bg-[#006ec4] active:bg-[#005ba3] px-5 py-2.5 font-bold text-xs text-white transition-colors shadow-sm cursor-pointer"
+        className="btn btn-primary mt-6"
       >
         {dict.backHomeCta}
       </Link>

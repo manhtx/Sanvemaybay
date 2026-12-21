@@ -59,23 +59,23 @@ export function AlertActionPage({ action, locale: controlledLocale }: AlertActio
   }, [action, dict, searchParams]);
 
   return (
-    <main className="min-h-[75vh] pt-32 px-4 flex justify-center bg-[var(--canvas-bg)] text-stone-900">
-      <section className="h-fit w-full max-w-lg rounded-xl border border-stone-200 bg-white p-6 text-center sm:p-8 shadow-sm">
-        {state === "loading" && <LoaderCircle className="mx-auto mb-5 h-10 w-10 animate-spin text-blue-600" />}
-        {state === "success" && <CheckCircle className="w-10 h-10 text-emerald-600 mx-auto mb-5" />}
+    <main className="min-h-[75vh] pt-20 px-4 flex justify-center text-ink">
+      <section className="h-fit w-full max-w-lg rounded-xl border border-line bg-white p-6 text-center sm:p-8 shadow-sm">
+        {state === "loading" && <LoaderCircle className="mx-auto mb-5 h-10 w-10 animate-spin text-forest" />}
+        {state === "success" && <CheckCircle className="w-10 h-10 text-forest mx-auto mb-5" />}
         {state === "error" && <XCircle className="w-10 h-10 text-red-600 mx-auto mb-5" />}
-        <h1 className="text-stone-900 text-2xl font-bold mb-2">
+        <h1 className="mb-3 mt-3 !text-4xl">
           {state === "loading"
             ? dict.loadingTitle
             : state === "success"
               ? dict.successTitle
               : dict.errorTitle}
         </h1>
-        <p className="text-stone-600 text-sm mb-6">{message || dict.loadingMessage}</p>
+        <p className="text-body mb-6">{message || dict.loadingMessage}</p>
         {state !== "loading" && (
           <Link
             to="/"
-            className="inline-flex rounded-lg bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white transition-colors shadow-sm"
+            className="btn btn-primary mt-6"
           >
             {dict.backHomeCta}
           </Link>

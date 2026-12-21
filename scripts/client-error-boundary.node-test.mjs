@@ -9,8 +9,10 @@ const browserBoundaryFiles = [
   "src/app/data/routeApi.ts",
   "src/app/lib/analytics.ts",
   "src/app/lib/supabase.ts",
-  "src/app/pages/AlertsPage.tsx",
-  "src/app/pages/DealDetailPage.tsx",
+  "src/app/data/watchApi.ts",
+  "src/app/components/WatchDialog.tsx",
+  "src/app/pages/RoutePage.tsx",
+  "src/app/pages/WatchPage.tsx",
 ];
 
 test("browser service boundaries never log caught provider or database errors", async () => {

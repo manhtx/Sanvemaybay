@@ -27,7 +27,7 @@ test("production smoke rejects SPA fallbacks and unreviewed production scripts",
   assert.match(workflow, /tpembars\.com/);
   assert.match(workflow, /content-type: text\/plain/);
   assert.match(workflow, /content-type: \(application\|text\)\/xml/);
-  assert.match(workflow, /<loc>\$origin\/deals<\/loc>/);
+  assert.match(workflow, /<loc>\$origin\/explore<\/loc>/);
   assert.match(workflow, /MIN_OBSERVED_FARES/);
   assert.match(workflow, /payload\.get\('status'\) != 'healthy'/);
   assert.match(workflow, /observed feed has no freshness age/);

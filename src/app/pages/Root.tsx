@@ -1,147 +1,158 @@
 import { useEffect, useState } from "react";
-import { Outlet, Link, useLocation } from "react-router";
-import { Navbar } from "../components/Navbar";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Bell, CalendarDays, CircleUser, Compass, House } from "lucide-react";
+import { Toaster } from "sonner";
 import { RouteMetadata } from "../components/RouteMetadata";
-import { Search, Compass, Bell, Bookmark } from "lucide-react";
-import {
-  LOCALE_CHANGE_EVENT,
-  getDictionary,
-  normalizeLocale,
-  persistLocale,
-  readStoredLocale,
-  syncDocumentLang,
-  type Locale,
-} from "../domain/i18n";
+import { COPY } from "../copy";
+import { getWatches } from "../data/watchApi";
+import { bestFareFor, isReached } from "../domain/watchNews";
+import { getNextLocale, persistLocale, syncDocumentLang } from "../domain/i18n";
+import { getUserPreferences } from "../lib/preferences";
+import { loadFares } from "../lib/useFares";
+import { useLocale } from "../lib/useLocale";
 
-function BottomNav({ locale }: { locale: Locale }) {
-  const location = useLocation();
-  const dict = getDictionary(locale);
-  const navItems = [
-    { label: dict.bottomNav.search, href: "/search", icon: Search },
-    { label: dict.bottomNav.deals, href: "/deals", icon: Compass },
-    { label: dict.bottomNav.watch, href: "/watch", icon: Bell },
-    { label: dict.bottomNav.saved, href: "/saved", icon: Bookmark },
-  ];
+const DEFAULT_ROUTE: Record<string, string> = { HAN: "/route/HAN-BKK", SGN: "/route/SGN-BKK" };
 
+function calendarPath(): string {
+  return DEFAULT_ROUTE[getUserPreferences().homeAirport] ?? DEFAULT_ROUTE.HAN;
+}
+
+function Logo() {
   return (
-    <nav
-      aria-label={dict.bottomNav.ariaLabel}
-      className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 border-t border-[#ebebeb] lg:hidden flex items-center justify-around py-2 shadow-xs backdrop-blur-md"
-    >
-      {navItems.map(({ label, href, icon: Icon }) => {
-        const active = location.pathname === href || (href === "/deals" && location.pathname.startsWith("/deals"));
-        return (
-          <Link
-            key={href}
-            to={href}
-            className={`flex flex-col items-center justify-center gap-1 min-h-[44px] py-1 px-3 text-[11px] font-medium transition-colors ${
-              active ? "text-[var(--color-primary)] font-semibold" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]"
-            }`}
-          >
-            <Icon className="h-5 w-5" />
-            <span>{label}</span>
-          </Link>
-        );
-      })}
-    </nav>
+    <span className="font-display text-[1.75rem] font-medium leading-none tracking-tight text-forest">
+      farely<span className="ml-0.5 inline-block h-2 w-2 rounded-full bg-lime ring-1 ring-forest/20" aria-hidden="true" />
+    </span>
   );
 }
 
-function Footer({ locale }: { locale: Locale }) {
-  const dict = getDictionary(locale);
-  return (
-    <footer className="bg-[#f7f7f7] border-t border-[#ebebeb] mt-20 mb-14 lg:mb-0">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12 py-12">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-8 border-b border-[#dddddd]">
-          <div>
-            <span className="text-base font-bold text-[#222222] tracking-tight">Farely</span>
-            <p className="text-[#6a6a6a] text-xs mt-1 max-w-lg leading-relaxed">
-              {dict.footer.tagline}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-6 text-xs text-[var(--color-ink)]">
-            <Link to="/deals" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.deals}</Link>
-            <Link to="/route/HAN-SGN" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.calendar90d}</Link>
-            <Link to="/explore" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.exploreCheap}</Link>
-            <Link to="/calendar" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.travelCalendar}</Link>
-            <Link to="/tet-2027" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.tet2027}</Link>
-            <Link to="/search" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.search}</Link>
-            <Link to="/advisor" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.advisor}</Link>
-            <Link to="/watch" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.watch}</Link>
-            <Link to="/saved" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.saved}</Link>
-            <Link to="/metrics" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.metrics}</Link>
-            <Link to="/privacy" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.privacy}</Link>
-            <Link to="/terms" className="hover:text-[var(--color-primary)] transition-colors">{dict.footer.links.terms}</Link>
-            <a href="mailto:support@farely.manhtx.com" className="text-[var(--color-primary)] hover:underline transition-colors font-semibold">
-              {dict.footer.links.support}
-            </a>
-          </div>
-        </div>
-
-        <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#6a6a6a]">
-          <p>{dict.footer.copyright}</p>
-          <div className="max-w-xl space-y-1.5 text-[11px] leading-relaxed">
-            <p data-testid="footer-freshness-disclosure">
-              {dict.footer.freshnessDisclosure}
-            </p>
-            <p data-testid="footer-affiliate-disclosure">
-              {dict.footer.affiliateDisclosure}
-            </p>
-            <p data-testid="footer-currency-disclosure">
-              {dict.footer.currencyDisclosure}
-            </p>
-          </div>
-        </div>
-      </div>
-    </footer>
-  );
+/** True when a tracked route has reached its target. Loads fares only for people who track something. */
+function useWatchNews(pathname: string): boolean {
+  const [news, setNews] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void getWatches()
+      .then(async (watches) => {
+        if (watches.length === 0) return false;
+        const { fares } = await loadFares();
+        return watches.some((watch) => isReached(watch, bestFareFor(watch, fares)));
+      })
+      .catch(() => false)
+      .then((found) => active && setNews(found));
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+  return news;
 }
 
-export interface RootProps {
-  initialLocale?: Locale;
-}
-
-export function Root({ initialLocale }: RootProps) {
-  const [locale, setLocale] = useState<Locale>(() =>
-    normalizeLocale(initialLocale ?? readStoredLocale()),
-  );
-  const dict = getDictionary(locale);
+export function Root() {
+  const locale = useLocale();
+  const copy = COPY[locale];
+  const { pathname } = useLocation();
+  const news = useWatchNews(pathname);
 
   useEffect(() => {
     syncDocumentLang(locale);
   }, [locale]);
 
   useEffect(() => {
-    const handleLocaleEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      const next = normalizeLocale(detail?.locale ?? readStoredLocale());
-      setLocale(next);
-    };
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-  }, []);
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
-  const handleLocaleChange = (next: Locale) => {
-    const normalized = persistLocale(next);
-    setLocale(normalized);
-  };
+  const links = [
+    { to: "/explore", label: copy.nav.explore, icon: Compass, active: pathname === "/explore", news: false },
+    { to: calendarPath(), label: copy.nav.calendar, icon: CalendarDays, active: pathname.startsWith("/route") || pathname.startsWith("/deals"), news: false },
+    { to: "/watch", label: copy.nav.watch, icon: Bell, active: pathname === "/watch", news },
+  ];
 
   return (
-    <div className="min-h-screen bg-[#ffffff] text-[#222222] flex flex-col font-sans antialiased">
+    <div className="flex min-h-screen flex-col bg-canvas text-ink antialiased">
       <RouteMetadata />
-      <a
-        href="#main-content"
-        className="fixed left-4 top-3 z-[100] -translate-y-20 rounded-lg bg-[#222222] px-4 py-2 text-xs font-semibold text-white shadow-xl transition-transform focus:translate-y-0"
-      >
-        {dict.nav.skipToContent}
+      <a href="#main-content" className="fixed left-4 top-3 z-[100] -translate-y-20 rounded-xl bg-forest px-4 py-3 text-sm font-semibold text-white focus:translate-y-0">
+        {copy.nav.skip}
       </a>
-      <Navbar locale={locale} onLocaleChange={handleLocaleChange} />
-      <div id="main-content" tabIndex={-1} className="pt-20 flex-1">
+
+      <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-[72px] max-w-[1320px] items-center gap-10 px-4 sm:px-8">
+          <Link to="/" aria-label={`Farely, ${copy.nav.home}`} className="flex min-h-11 items-center">
+            <Logo />
+          </Link>
+          <nav aria-label={copy.nav.main} className="hidden h-full items-stretch gap-8 md:flex">
+            {links.map(({ to, label, active, news: dot }) => (
+              <Link
+                key={label}
+                to={to}
+                aria-current={active ? "page" : undefined}
+                className={`relative flex items-center text-[0.9375rem] font-medium ${
+                  active ? "text-forest after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:rounded-t after:bg-lime" : "text-body hover:text-forest"
+                }`}
+              >
+                {label}
+                {dot && <span className="ml-1.5 h-2.5 w-2.5 rounded-full bg-lime ring-1 ring-forest"><span className="sr-only">, {copy.nav.watchNews}</span></span>}
+              </Link>
+            ))}
+            <Link to="/tet-2027" className={`flex items-center text-[0.9375rem] font-medium ${pathname === "/tet-2027" ? "text-forest" : "text-body hover:text-forest"}`}>
+              {copy.nav.tet}
+            </Link>
+          </nav>
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              data-testid="locale-toggle"
+              data-locale={locale}
+              onClick={() => persistLocale(getNextLocale(locale))}
+              aria-label={copy.nav.language}
+              className="flex h-11 min-w-11 items-center justify-center rounded-full px-3 text-sm font-semibold text-forest hover:bg-white"
+            >
+              {locale === "vi" ? "EN" : "VI"}
+            </button>
+            <NavLink to="/auth" aria-label={copy.nav.account} className="flex h-11 w-11 items-center justify-center rounded-full text-forest hover:bg-white">
+              <CircleUser className="h-6 w-6" strokeWidth={1.6} aria-hidden="true" />
+            </NavLink>
+          </div>
+        </div>
+      </header>
+
+      <div id="main-content" tabIndex={-1} className="flex-1 outline-none">
         <Outlet />
-        <Footer locale={locale} />
       </div>
-      <BottomNav locale={locale} />
+
+      <footer className="mt-20 border-t border-line pb-24 md:pb-0">
+        <div className="mx-auto grid max-w-[1320px] gap-8 px-4 py-10 sm:px-8 md:grid-cols-[1.1fr_1.5fr]">
+          <div className="space-y-4">
+            <Logo />
+            <p className="max-w-sm text-sm text-body">{copy.footer.tagline}</p>
+          </div>
+          <div className="space-y-2 text-sm text-muted">
+            <p data-testid="footer-freshness-disclosure">{copy.footer.data}</p>
+            <p data-testid="footer-affiliate-disclosure">{copy.footer.affiliate}</p>
+            <p data-testid="footer-currency-disclosure">{copy.footer.currency}</p>
+            <p className="flex flex-wrap gap-x-6 pt-2 font-medium text-forest">
+              <Link to="/privacy" className="py-2 hover:underline">{copy.footer.privacy}</Link>
+              <Link to="/terms" className="py-2 hover:underline">{copy.footer.terms}</Link>
+              <Link to="/photos" className="py-2 hover:underline">{copy.footer.photos}</Link>
+            </p>
+          </div>
+        </div>
+      </footer>
+
+      <nav aria-label={copy.nav.mobile} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+        {[{ to: "/", label: copy.nav.home, icon: House, active: pathname === "/", news: false }, ...links].map(({ to, label, icon: Icon, active, news: dot }) => (
+          <Link
+            key={label}
+            to={to}
+            aria-current={active ? "page" : undefined}
+            className={`flex min-h-[60px] flex-col items-center justify-center gap-1 text-xs font-medium ${active ? "text-forest" : "text-muted"}`}
+          >
+            <span className={`relative rounded-full px-4 py-0.5 ${active ? "bg-lime" : ""}`}>
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              {dot && <span className="absolute right-3 top-0 h-2.5 w-2.5 rounded-full bg-lime ring-1 ring-forest"><span className="sr-only">{copy.nav.watchNews}</span></span>}
+            </span>
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <Toaster position="top-center" />
     </div>
   );
 }

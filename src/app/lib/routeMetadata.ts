@@ -1,4 +1,5 @@
-import { DEFAULT_LOCALE, normalizeLocale, type Locale } from "../domain/i18n";
+import { AIRPORTS, cityName } from "../data/airports";
+import type { Locale } from "../domain/i18n";
 
 export interface RouteMetadata {
   title: string;
@@ -6,245 +7,75 @@ export interface RouteMetadata {
   indexable: boolean;
 }
 
-const DEFAULT_METADATA: Record<Locale, RouteMetadata> = {
-  vi: Object.freeze({
-    title: "Farely — Nền tảng săn cơ hội vé máy bay",
-    description: "Theo dõi giá vé máy bay, so sánh với lịch sử thị trường và nhận thông báo khi có mức giá tốt bất thường.",
-    indexable: true,
-  }),
-  en: Object.freeze({
-    title: "Farely — Flight Deal Intelligence Platform",
-    description: "Track airfares, compare against historical market baselines, and get alerted when unusually good fares appear.",
-    indexable: true,
-  }),
-};
+type Entry = { vi: [title: string, description: string]; en: [title: string, description: string]; indexable: boolean };
 
-const DEAL_DETAIL_METADATA: Record<Locale, RouteMetadata> = {
-  vi: Object.freeze({
-    title: "Chi tiết deal vé máy bay | Farely",
-    description: "Chi tiết giá, mức tham chiếu, độ tin cậy và lịch sử quan sát của deal vé máy bay.",
+const PAGES: Record<string, Entry> = {
+  "/": {
+    vi: ["Farely: biết lúc nào nên mua vé máy bay", "Farely theo dõi giá vé mỗi ngày và cho biết mức giá hôm nay rẻ hay đắt so với 90 ngày qua."],
+    en: ["Farely: know when to buy flights", "Farely tracks airfares daily and tells you whether today's price is cheap or expensive against the past 90 days."],
     indexable: true,
-  }),
-  en: Object.freeze({
-    title: "Flight Deal Details | Farely",
-    description: "Fare breakdown, historical baseline, confidence level, and observation history for this flight deal.",
-    indexable: true,
-  }),
-};
-
-const ROUTE_CALENDAR_METADATA: Record<Locale, RouteMetadata> = {
-  vi: Object.freeze({
-    title: "Lịch giá vé rẻ 90 ngày theo tuyến | Farely",
-    description: "Heatmap lịch giá vé máy bay thấp nhất đã quan sát trong 90 ngày tới kèm độ tươi dữ liệu.",
-    indexable: true,
-  }),
-  en: Object.freeze({
-    title: "90-Day Route Fare Calendar | Farely",
-    description: "Heatmap of the lowest observed airfares over the next 90 days with data freshness indicators.",
-    indexable: true,
-  }),
-};
-
-const AUTH_ALERT_METADATA: Record<Locale, RouteMetadata> = {
-  vi: Object.freeze({
-    title: "Tài khoản và cảnh báo | Farely",
-    description: DEFAULT_METADATA.vi.description,
-    indexable: false,
-  }),
-  en: Object.freeze({
-    title: "Account & Alerts | Farely",
-    description: DEFAULT_METADATA.en.description,
-    indexable: false,
-  }),
-};
-
-const NOT_FOUND_METADATA: Record<Locale, RouteMetadata> = {
-  vi: Object.freeze({
-    title: "Không tìm thấy trang | Farely",
-    description: DEFAULT_METADATA.vi.description,
-    indexable: false,
-  }),
-  en: Object.freeze({
-    title: "Page Not Found | Farely",
-    description: DEFAULT_METADATA.en.description,
-    indexable: false,
-  }),
-};
-
-const ROUTE_METADATA: Record<Locale, Record<string, RouteMetadata>> = {
-  vi: {
-    "/": DEFAULT_METADATA.vi,
-    "/deals": Object.freeze({
-      title: "Cơ hội vé máy bay giá tốt | Farely",
-      description: "Xem các mức giá vé máy bay đang giảm mạnh, xếp hạng theo mức tiết kiệm và độ tin cậy dữ liệu.",
-      indexable: true,
-    }),
-    "/historical-deals": Object.freeze({
-      title: "Lịch sử biến động giá | Farely",
-      description: "Tra cứu các quan sát giá trong quá khứ và trạng thái xác minh của từng tuyến bay.",
-      indexable: true,
-    }),
-    "/explore": Object.freeze({
-      title: "Khám phá điểm đến | Farely",
-      description: "Khám phá điểm đến và các tuyến bay đang được Farely theo dõi.",
-      indexable: true,
-    }),
-    "/calendar": Object.freeze({
-      title: "Lịch săn vé theo tháng & dịp lễ Việt Nam | Farely",
-      description: "Tổng hợp lịch giá vé máy bay theo tháng, điểm đến và các kỳ nghỉ lễ lớn tại Việt Nam kèm độ tươi dữ liệu.",
-      indexable: true,
-    }),
-    "/search": Object.freeze({
-      title: "Tìm vé máy bay thông minh | Farely",
-      description: "Tìm mức giá được quan sát trên các tuyến bay hiện được hệ thống hỗ trợ.",
-      indexable: true,
-    }),
-    "/alerts": Object.freeze({
-      title: "Cài báo giá tự động | Farely",
-      description: "Đăng ký nhận cảnh báo khi tuyến bay bạn quan tâm xuất hiện mức giá đáng chú ý.",
-      indexable: true,
-    }),
-    "/saved": Object.freeze({
-      title: "Deal đã lưu | Farely",
-      description: "Xem lại các deal vé máy bay bạn đã lưu trên thiết bị này.",
-      indexable: false,
-    }),
-    "/advisor": Object.freeze({
-      title: "Cố vấn hành trình | Farely",
-      description: "Đánh giá phương án chuyến bay dựa trên giá, thời lượng, số điểm dừng và chi phí phát sinh.",
-      indexable: true,
-    }),
-    "/privacy": Object.freeze({
-      title: "Chính sách quyền riêng tư | Farely",
-      description: "Thông tin về dữ liệu Farely thu thập, mục đích sử dụng và quyền của người dùng.",
-      indexable: true,
-    }),
-    "/terms": Object.freeze({
-      title: "Điều khoản sử dụng | Farely",
-      description: "Điều khoản sử dụng và giới hạn trách nhiệm của Farely.",
-      indexable: true,
-    }),
-    "/tet-2027": Object.freeze({
-      title: "Vé máy bay Tết 2027 — Lịch giá chiều về quê & ra lại | Farely",
-      description: "Theo dõi giá vé máy bay Tết Đinh Mùi 2027 các tuyến nội địa kèm tổng chi phí hành lý 20kg.",
-      indexable: true,
-    }),
-    "/watch": Object.freeze({
-      title: "Cảnh báo giá vé máy bay | Farely",
-      description: "Theo dõi và nhận thông báo qua Email hoặc Telegram khi giá vé giảm dưới ngưỡng bạn đặt.",
-      indexable: false,
-    }),
-    "/metrics": Object.freeze({
-      title: "Bảng đo lường chuyển đổi sản phẩm | Farely",
-      description: "Số đo funnel tìm kiếm, xem chi tiết, bấm đặt vé và tạo cảnh báo giá.",
-      indexable: false,
-    }),
   },
-  en: {
-    "/": DEFAULT_METADATA.en,
-    "/deals": Object.freeze({
-      title: "Flight Deals & Fare Drops | Farely",
-      description: "Browse notable airfare drops ranked by savings and data confidence.",
-      indexable: true,
-    }),
-    "/historical-deals": Object.freeze({
-      title: "Historical Fare Observations | Farely",
-      description: "Look up past fare observations and verification status by route.",
-      indexable: true,
-    }),
-    "/explore": Object.freeze({
-      title: "Explore Destinations | Farely",
-      description: "Explore destinations and flight routes currently tracked by Farely.",
-      indexable: true,
-    }),
-    "/calendar": Object.freeze({
-      title: "Monthly & Vietnam Holiday Fare Calendar | Farely",
-      description: "Explore observed airfares by month, destination, and major Vietnam holiday windows with data freshness indicators.",
-      indexable: true,
-    }),
-    "/search": Object.freeze({
-      title: "Smart Flight Search | Farely",
-      description: "Search observed airfares across currently supported flight routes.",
-      indexable: true,
-    }),
-    "/alerts": Object.freeze({
-      title: "Automated Fare Alerts | Farely",
-      description: "Set up alerts when your target routes drop to notable fare levels.",
-      indexable: true,
-    }),
-    "/saved": Object.freeze({
-      title: "Saved Deals | Farely",
-      description: "Review flight deals you have saved on this device.",
-      indexable: false,
-    }),
-    "/advisor": Object.freeze({
-      title: "Itinerary Advisor | Farely",
-      description: "Evaluate flight options by fare, duration, stops, and hidden costs.",
-      indexable: true,
-    }),
-    "/privacy": Object.freeze({
-      title: "Privacy Policy | Farely",
-      description: "Details on what data Farely collects, how it is used, and your rights.",
-      indexable: true,
-    }),
-    "/terms": Object.freeze({
-      title: "Terms of Service | Farely",
-      description: "Terms of use and limitations of liability for Farely.",
-      indexable: true,
-    }),
-    "/tet-2027": Object.freeze({
-      title: "Tet 2027 Flights — Homebound & Return Fare Calendar | Farely",
-      description: "Track Tet 2027 domestic airfares in Vietnam including 20kg checked baggage totals.",
-      indexable: true,
-    }),
-    "/watch": Object.freeze({
-      title: "Flight Price Watch | Farely",
-      description: "Track routes and receive Email or Telegram notifications when fares drop below your target.",
-      indexable: false,
-    }),
-    "/metrics": Object.freeze({
-      title: "Product Conversion Metrics | Farely",
-      description: "Funnel metrics for search, deal views, booking clicks, and price alerts.",
-      indexable: false,
-    }),
+  "/explore": {
+    vi: ["Khám phá điểm đến theo ngân sách | Farely", "Xem các điểm đến rẻ nhất từ sân bay của bạn trên bản đồ, lọc theo tháng, ngân sách và chuyến cuối tuần."],
+    en: ["Explore destinations by budget | Farely", "See the cheapest destinations from your airport on a map, filtered by month, budget and weekend trips."],
+    indexable: true,
+  },
+  "/tet-2027": {
+    vi: ["Vé máy bay Tết 2027: so sánh giá theo ngày | Farely", "Giá vé Tết Đinh Mùi 2027 trước, trong và sau cao điểm trên các tuyến nội địa, đã gồm hành lý 20kg."],
+    en: ["Tet 2027 flights: compare fares by date | Farely", "Lunar New Year 2027 fares in Vietnam before, during and after the peak, including a 20kg bag."],
+    indexable: true,
+  },
+  "/privacy": {
+    vi: ["Quyền riêng tư | Farely", "Farely thu thập dữ liệu gì, dùng vào việc gì và bạn có quyền gì."],
+    en: ["Privacy policy | Farely", "What data Farely collects, how it is used, and your rights."],
+    indexable: true,
+  },
+  "/terms": {
+    vi: ["Điều khoản sử dụng | Farely", "Điều khoản sử dụng và giới hạn trách nhiệm của Farely."],
+    en: ["Terms of service | Farely", "Terms of use and limits of liability for Farely."],
+    indexable: true,
+  },
+  "/photos": {
+    vi: ["Nguồn ảnh | Farely", "Tác giả và giấy phép của các ảnh điểm đến."],
+    en: ["Photo credits | Farely", "Authors and licences of the destination photos."],
+    indexable: false,
+  },
+  "/watch": {
+    vi: ["Theo dõi giá vé | Farely", "Đặt mức giá bạn muốn và xem tin khi giá vé chạm mức đó."],
+    en: ["Watchlist | Farely", "Set the price you want and see when a fare reaches it."],
+    indexable: false,
+  },
+  "/auth": {
+    vi: ["Tài khoản | Farely", "Đăng nhập và chỉnh sở thích bay."],
+    en: ["Account | Farely", "Sign in and edit travel preferences."],
+    indexable: false,
+  },
+  "/metrics": {
+    vi: ["Số liệu sản phẩm | Farely", "Trang nội bộ."],
+    en: ["Product metrics | Farely", "Internal page."],
+    indexable: false,
   },
 };
 
-const DEAL_PATH_REGEX = /^\/deals?\/[^/]+$/;
-const ROUTE_CALENDAR_PATH_REGEX = /^\/route\/[A-Za-z]{3}-[A-Za-z]{3}$/;
-const ROUTE_CACHE: Record<Locale, Map<string, RouteMetadata>> = {
-  vi: new Map<string, RouteMetadata>(),
-  en: new Map<string, RouteMetadata>(),
-};
+const ALERT: Entry = { vi: ["Cảnh báo giá | Farely", "Xác nhận hoặc huỷ cảnh báo giá."], en: ["Fare alert | Farely", "Confirm or cancel a fare alert."], indexable: false };
+const NOT_FOUND: Entry = { vi: ["Không tìm thấy trang | Farely", "Trang này không tồn tại."], en: ["Page not found | Farely", "This page does not exist."], indexable: false };
 
-function resolveLocale(locale?: Locale): Locale {
-  if (locale === undefined || locale === "vi") return "vi";
-  if (locale === "en") return "en";
-  return normalizeLocale(locale, DEFAULT_LOCALE);
-}
-
-/**
- * Return route metadata for a pathname in the requested locale (defaulting to Vietnamese).
- */
-export function getRouteMetadata(pathname: string, locale?: Locale): RouteMetadata {
-  const resolvedLocale = resolveLocale(locale);
-  const cache = ROUTE_CACHE[resolvedLocale];
-  const cached = cache.get(pathname);
-  if (cached !== undefined) return cached;
-
-  let meta: RouteMetadata;
-  if (DEAL_PATH_REGEX.test(pathname)) {
-    meta = DEAL_DETAIL_METADATA[resolvedLocale];
-  } else if (ROUTE_CALENDAR_PATH_REGEX.test(pathname) || pathname === "/route") {
-    meta = ROUTE_CALENDAR_METADATA[resolvedLocale];
-  } else if (pathname === "/auth" || pathname.startsWith("/alerts/")) {
-    meta = AUTH_ALERT_METADATA[resolvedLocale];
-  } else {
-    meta = ROUTE_METADATA[resolvedLocale][pathname] ?? NOT_FOUND_METADATA[resolvedLocale];
+export function getRouteMetadata(pathname: string, locale: Locale = "vi"): RouteMetadata {
+  const pair = pathname.match(/^\/route\/([A-Za-z]{3})-([A-Za-z]{3})$/);
+  if (pair) {
+    const [from, to] = [pair[1].toUpperCase(), pair[2].toUpperCase()];
+    const cities = [cityName(from, locale), cityName(to, locale)];
+    return {
+      title: locale === "vi" ? `Vé máy bay ${cities[0]} – ${cities[1]}: lịch giá và lúc nên mua | Farely` : `${cities[0]} to ${cities[1]} flights: fare calendar and when to buy | Farely`,
+      description:
+        locale === "vi"
+          ? `Giá vé khứ hồi thấp nhất từ ${cities[0]} đi ${cities[1]} theo ngày, lịch sử giá 90 ngày và nhận định nên mua hay chờ.`
+          : `Lowest return fares from ${cities[0]} to ${cities[1]} by day, 90 days of price history and whether to buy or wait.`,
+      // Made-up airport codes must not become search results.
+      indexable: from in AIRPORTS && to in AIRPORTS && from !== to,
+    };
   }
-
-  if (cache.size < 500) {
-    cache.set(pathname, meta);
-  }
-  return meta;
+  const entry = Object.hasOwn(PAGES, pathname) ? PAGES[pathname] : pathname.startsWith("/alerts/") ? ALERT : NOT_FOUND;
+  const [title, description] = entry[locale === "en" ? "en" : "vi"];
+  return { title, description, indexable: entry.indexable };
 }

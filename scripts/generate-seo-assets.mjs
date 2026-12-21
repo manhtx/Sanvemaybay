@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-export const INDEXABLE_ROUTES = Object.freeze(["/", "/deals", "/tet-2027", "/explore", "/calendar", "/search", "/advisor", "/privacy", "/terms"]);
+export const INDEXABLE_ROUTES = Object.freeze(["/", "/explore", "/tet-2027", "/route/HAN-SGN", "/route/SGN-HAN", "/route/HAN-DAD", "/route/SGN-DAD", "/route/HAN-PQC", "/route/SGN-PQC", "/route/HAN-BKK", "/route/SGN-BKK", "/route/HAN-SIN", "/route/SGN-SIN", "/route/HAN-ICN", "/route/SGN-ICN", "/route/HAN-NRT", "/route/SGN-NRT", "/route/HAN-TPE", "/route/SGN-TPE", "/privacy", "/terms"]);
 
 export function productionOrigin(value) {
   try {
@@ -22,7 +22,7 @@ export function sitemapXml(origin) {
 
 export function robotsText(origin) {
   const sitemap = origin ? `\nSitemap: ${origin}/sitemap.xml\n` : "\n";
-  return `User-agent: *\nAllow: /\nDisallow: /auth\nDisallow: /saved\nDisallow: /alerts/confirm\nDisallow: /alerts/unsubscribe\n${sitemap}`;
+  return `User-agent: *\nAllow: /\nDisallow: /auth\nDisallow: /watch\nDisallow: /metrics\nDisallow: /alerts/confirm\nDisallow: /alerts/unsubscribe\n${sitemap}`;
 }
 
 export function generateSeoAssets(outputDirectory, configuredUrl) {

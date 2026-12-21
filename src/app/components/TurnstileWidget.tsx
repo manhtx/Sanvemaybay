@@ -32,7 +32,7 @@ export function TurnstileWidget({ siteKey, onToken, resetSignal }: TurnstileWidg
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: siteKey,
         action: "setup_alert",
-        theme: "dark",
+        theme: "light",
         size: "flexible",
         callback: (token: string) => onToken(token),
         "expired-callback": () => onToken(""),
@@ -70,9 +70,9 @@ export function TurnstileWidget({ siteKey, onToken, resetSignal }: TurnstileWidg
 
   return (
     <div aria-labelledby={`${reactId}-label`}>
-      <p id={`${reactId}-label`} className="mb-2 text-xs font-semibold text-slate-400">Xác minh chống spam</p>
+      <p id={`${reactId}-label`} className="mb-2 text-sm font-medium text-ink">Xác minh chống spam</p>
       <div ref={containerRef} className="min-h-[65px]" />
-      {loadFailed && <p role="alert" className="mt-2 text-xs text-red-300">Không tải được bước xác minh. Kiểm tra kết nối và thử lại.</p>}
+      {loadFailed && <p role="alert" className="mt-2 text-sm text-danger">Không tải được bước xác minh. Kiểm tra kết nối và thử lại.</p>}
     </div>
   );
 }

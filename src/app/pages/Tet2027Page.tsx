@@ -1,369 +1,97 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { AlertCircle, Bell, Calendar, Clock, Luggage, Plane, RefreshCw, Sparkles } from "lucide-react";
-import { getObservedFares } from "../data/api";
-import { Deal } from "../data/deals";
-import { formatCurrencyDisplay } from "../domain/currencyDisplay";
-import {
-  getDictionary,
-  LOCALE_CHANGE_EVENT,
-  normalizeLocale,
-  readStoredLocale,
-  type Locale,
-} from "../domain/i18n";
-import { usePreferredCurrency } from "../lib/preferences";
-import {
-  buildTet2027RouteBoards,
-  TET_2027_WINDOW,
-  TetRouteBoardRow,
-  TetRouteDefinition,
-} from "../domain/tet2027";
-import { WatchModal } from "../components/WatchModal";
-import { trackProductEvent } from "../lib/analytics";
+import { Bell } from "lucide-react";
+import { DestinationPhoto } from "../components/DestinationPhoto";
+import { LoadFailed, StaleNotice } from "../components/FeedNotice";
+import { WatchDialog, type WatchRequest } from "../components/WatchDialog";
+import { COPY } from "../copy";
+import { cityName } from "../data/airports";
+import type { TetDirection } from "../domain/tet2027";
+import { buildTetRows, TET_PERIODS, type TetPeriod } from "../domain/tetFares";
+import { formatPrice, formatTrip } from "../lib/format";
+import { routePath } from "../lib/routes";
+import { useFares } from "../lib/useFares";
+import { useLocale } from "../lib/useLocale";
 
-export interface Tet2027PageProps {
-  initialFares?: Deal[];
-  initialLoading?: boolean;
-  initialLoadError?: boolean;
-  locale?: Locale;
-}
+const PERIODS: TetPeriod[] = ["before", "peak", "after"];
 
-function useLocale(controlledLocale?: Locale): Locale {
-  const [internalLocale, setInternalLocale] = useState<Locale>(() => readStoredLocale());
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    const handleLocaleEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ locale?: Locale }>).detail;
-      setInternalLocale(normalizeLocale(detail?.locale ?? readStoredLocale()));
-    };
-    window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, handleLocaleEvent);
-  }, []);
-  return controlledLocale ? normalizeLocale(controlledLocale) : internalLocale;
-}
-
-export interface LoadTet2027FaresParams {
-  setFares: (fares: Deal[]) => void;
-  setLoading: (loading: boolean) => void;
-  setLoadError: (hasError: boolean) => void;
-  isCancelled?: () => boolean;
-}
-
-export async function loadTet2027Fares({
-  setFares,
-  setLoading,
-  setLoadError,
-  isCancelled = () => false,
-}: LoadTet2027FaresParams): Promise<void> {
-  setLoading(true);
-  setLoadError(false);
-  void trackProductEvent({
-    eventType: "page_view",
-    metadata: { page: "/tet-2027" },
-  });
-
-  try {
-    const res = await getObservedFares({
-      departDateFrom: TET_2027_WINDOW.fullStart,
-      departDateTo: TET_2027_WINDOW.fullEnd,
-      sort: "price_asc",
-      pageSize: 100,
-    });
-    if (!isCancelled()) {
-      setFares(res?.fares ?? []);
-      setLoadError(false);
-    }
-  } catch {
-    if (!isCancelled()) {
-      setFares([]);
-      setLoadError(true);
-    }
-  } finally {
-    if (!isCancelled()) {
-      setLoading(false);
-    }
-  }
-}
-
-export function Tet2027Page({
-  initialFares = [],
-  initialLoading = true,
-  initialLoadError = false,
-  locale: controlledLocale,
-}: Tet2027PageProps = {}) {
-  const activeLocale = useLocale(controlledLocale);
-  const dict = getDictionary(activeLocale).tet2027;
-  const preferredCurrency = usePreferredCurrency();
-  const [fares, setFares] = useState<Deal[]>(initialFares);
-  const [loading, setLoading] = useState(initialLoading);
-  const [loadError, setLoadError] = useState(initialLoadError);
-  const [reloadCount, setReloadCount] = useState(0);
-  const [activeTab, setActiveTab] = useState<"outbound_home" | "return_work">("outbound_home");
-  const [watchTarget, setWatchTarget] = useState<TetRouteDefinition | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void loadTet2027Fares({
-      setFares,
-      setLoading,
-      setLoadError,
-      isCancelled: () => cancelled,
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadCount]);
-
-  const boards = useMemo(() => buildTet2027RouteBoards({ fares }), [fares]);
-  const rows: TetRouteBoardRow[] =
-    activeTab === "outbound_home" ? boards.outboundHome : boards.returnWork;
+export function Tet2027Page() {
+  const locale = useLocale();
+  const { tet: copy } = COPY[locale];
+  const { fares, ageMinutes, failed, loading, reload } = useFares({ region: "domestic" });
+  const [direction, setDirection] = useState<TetDirection>("outbound_home");
+  const [watch, setWatch] = useState<WatchRequest | null>(null);
+  const rows = useMemo(() => buildTetRows(fares, direction), [fares, direction]);
 
   return (
-    <main className="min-h-screen bg-[var(--canvas-bg)] text-[var(--color-ink)] pt-24 pb-20 px-4 sm:px-8 lg:px-12">
-      <div className="max-w-[1280px] mx-auto space-y-8">
-        {/* Tet 2027 Banner */}
-        <section className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 via-white to-rose-50/50 p-6 sm:p-8 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-700 text-white text-xs font-bold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{dict.heroBadge}</span>
-          </div>
-          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-[var(--color-ink)]">
-            {dict.title}
+    <main className="mx-auto max-w-[1320px] px-4 pt-4 sm:px-8 sm:pt-6">
+      <section className="relative isolate overflow-hidden rounded-[var(--radius-card)] bg-forest">
+        <DestinationPhoto code="HAN" eager sizes="(min-width: 1320px) 1256px, 100vw" className="absolute inset-0 -z-20 h-full w-full" />
+        <div className="absolute inset-0 -z-10 bg-linear-to-r from-black/80 via-black/55 to-black/15" />
+        <div className="max-w-2xl px-5 py-12 sm:px-9 sm:py-16">
+          <p className="font-semibold text-lime">{copy.eyebrow}</p>
+          <h1 className="mt-2 text-white">
+            {copy.title} <em>{copy.titleMark}</em>
           </h1>
-          <p className="text-sm text-[var(--color-body)] max-w-3xl leading-relaxed">
-            {dict.subtitlePrefix}
-            <strong>{dict.subtitleStrong}</strong>
-            {dict.subtitleSuffix}
-          </p>
+          <p className="mt-4 text-lg text-white/90">{copy.lead}</p>
+        </div>
+      </section>
 
-          <div className="flex flex-wrap gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab("outbound_home")}
-              className={`min-h-[44px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
-                activeTab === "outbound_home"
-                  ? "bg-rose-700 text-white"
-                  : "bg-white border border-[var(--color-hairline)] text-[var(--color-ink)] hover:bg-stone-50"
-              }`}
-            >
-              {dict.tabOutboundHome}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("return_work")}
-              className={`min-h-[44px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
-                activeTab === "return_work"
-                  ? "bg-rose-700 text-white"
-                  : "bg-white border border-[var(--color-hairline)] text-[var(--color-ink)] hover:bg-stone-50"
-              }`}
-            >
-              {dict.tabReturnWork}
-            </button>
-          </div>
-        </section>
-
-        {/* Route Board Cards */}
-        {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-44 rounded-2xl border border-[var(--color-hairline)] bg-stone-50 animate-pulse"
-              />
-            ))}
-          </div>
-        ) : loadError ? (
-          <section
-            data-testid="tet-2027-load-error"
-            className="rounded-2xl border border-rose-200 bg-rose-50/70 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-          >
-            <div className="flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <h2 className="text-sm sm:text-base font-bold text-[var(--color-ink)]">
-                  {dict.loadErrorTitle}
-                </h2>
-                <p className="text-xs sm:text-sm text-[var(--color-body)]">
-                  {dict.loadErrorBody}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setReloadCount((c) => c + 1)}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 cursor-pointer"
-            >
-              <RefreshCw className="w-4 h-4" />
-              <span>{dict.retryCta}</span>
-            </button>
-          </section>
-        ) : (
-          <section
-            data-testid="tet-2027-route-board"
-            className="grid grid-cols-1 md:grid-cols-2 gap-5"
-          >
-            {rows.map((row) => {
-              const def = row.definition;
-              const baseFareDisplay =
-                row.lowestBaseFare !== null
-                  ? formatCurrencyDisplay(row.lowestBaseFare, preferredCurrency)
-                  : null;
-              const tetLuggageDisplay =
-                row.lowestWith20kgTetLuggage !== null
-                  ? formatCurrencyDisplay(row.lowestWith20kgTetLuggage, preferredCurrency)
-                  : null;
-              const alertTargetDisplay = formatCurrencyDisplay(
-                def.suggestedAlertPriceVnd,
-                preferredCurrency,
-              );
-              return (
-                <article
-                  key={def.pair}
-                  data-testid={`tet-route-${def.pair}`}
-                  className="rounded-2xl border border-[var(--color-hairline)] bg-white p-5 flex flex-col justify-between gap-4 hover:shadow-md transition-shadow"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="text-lg font-bold text-[var(--color-ink)]">
-                        {def.originName} ({def.origin}) → {def.destinationName} ({def.destination})
-                      </div>
-                      <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                        {dict.peakWindowLabel}{" "}
-                        {def.direction === "outbound_home"
-                          ? "25/01/2027 – 06/02/2027"
-                          : "08/02/2027 – 20/02/2027"}
-                      </div>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-950 text-[11px] font-semibold shrink-0">
-                      {dict.priorityScanBadge}
-                    </span>
-                  </div>
-
-                  {row.bestDeal && baseFareDisplay && tetLuggageDisplay ? (
-                    <div className="rounded-xl bg-[var(--color-surface-soft)] border border-[var(--color-hairline-soft)] p-3.5 grid grid-cols-2 gap-3">
-                      <div>
-                        <div className="text-[11px] text-[var(--color-muted)]">{dict.lowestBaseFareLabel}</div>
-                        <div className="text-base font-bold text-[var(--color-ink)] tabular-nums">
-                          {baseFareDisplay.vndFormatted}
-                        </div>
-                        {baseFareDisplay.referenceText && (
-                          <div className="text-[11px] text-[var(--color-muted)] tabular-nums">
-                            ({baseFareDisplay.referenceText})
-                          </div>
-                        )}
-                        <div className="text-[11px] text-[var(--color-muted)] flex items-center gap-1 mt-0.5">
-                          <Plane className="w-3 h-3 text-[#0068b8]" />
-                          <span>
-                            {row.bestDeal.airline} · {row.bestDeal.departDate}
-                          </span>
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-[var(--color-muted)] flex items-center gap-1">
-                          <Luggage className="w-3 h-3 text-[#0068b8]" />
-                          <span>{dict.totalWith20kgLabel}</span>
-                        </div>
-                        <div className="text-base font-bold text-emerald-800 tabular-nums">
-                          {tetLuggageDisplay.vndFormatted}
-                        </div>
-                        {tetLuggageDisplay.referenceText && (
-                          <div className="text-[11px] text-[var(--color-muted)] tabular-nums">
-                            ({tetLuggageDisplay.referenceText})
-                          </div>
-                        )}
-                        {row.freshnessHours !== null && (
-                          <div className="text-[11px] text-[var(--color-muted)] flex items-center gap-1 mt-0.5">
-                            <Clock className="w-3 h-3" />
-                            <span>
-                              {dict.updatedPrefix}
-                              {Math.round(row.freshnessHours)}
-                              {dict.updatedSuffix}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl bg-stone-50 border border-dashed border-stone-300 p-3.5 text-xs text-[var(--color-muted)]">
-                      {dict.emptyFallbackPrefix}
-                      <strong className="text-[var(--color-ink)]">
-                        {alertTargetDisplay.vndFormatted}
-                        {alertTargetDisplay.referenceText
-                          ? ` (${alertTargetDisplay.referenceText})`
-                          : ""}
-                      </strong>
-                      {dict.emptyFallbackSuffix}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <Link
-                      to={`/route/${def.pair}`}
-                      className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[var(--color-hairline)] bg-white hover:bg-stone-50 text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <Calendar className="w-3.5 h-3.5 text-[#0068b8]" />
-                      <span>{dict.viewCalendarCta}</span>
-                    </Link>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setWatchTarget(def)}
-                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Bell className="w-3.5 h-3.5" />
-                        <span>
-                          {dict.alertButtonPrefix}
-                          {alertTargetDisplay.vndFormatted}
-                        </span>
-                      </button>
-                      {row.bestDeal && (
-                        <Link
-                          to={`/deals/${row.bestDeal.id}`}
-                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold inline-flex items-center"
-                        >
-                          {dict.detailsCta}
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </section>
-        )}
+      <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {(["outbound_home", "return_work"] as const).map((key) => (
+          <button key={key} type="button" className="chip" aria-pressed={direction === key} onClick={() => setDirection(key)}>
+            {key === "outbound_home" ? copy.home : copy.back}
+          </button>
+        ))}
+        <p className="text-sm text-muted">{direction === "outbound_home" ? copy.homeHint : copy.backHint}. {copy.luggage}.</p>
       </div>
+      <StaleNotice ageMinutes={ageMinutes} className="mt-5" />
 
-      <WatchModal
-        isOpen={Boolean(watchTarget)}
-        onClose={() => setWatchTarget(null)}
-        initialOrigin={watchTarget?.origin ?? "SGN"}
-        initialDestination={watchTarget?.destination ?? "HAN"}
-        currentPrice={watchTarget?.suggestedAlertPriceVnd ?? 3_200_000}
-        targetPrice={watchTarget?.suggestedAlertPriceVnd ?? 3_200_000}
-        opportunity={
-          watchTarget
-            ? {
-                originCode: watchTarget.origin,
-                originName: watchTarget.originName,
-                destinationCode: watchTarget.destination,
-                destinationName: watchTarget.destinationName,
-                price: watchTarget.suggestedAlertPriceVnd,
-                departDate:
-                  watchTarget.direction === "outbound_home"
-                    ? TET_2027_WINDOW.outboundHomeStart
-                    : TET_2027_WINDOW.returnWorkStart,
-                returnDate:
-                  watchTarget.direction === "outbound_home"
-                    ? TET_2027_WINDOW.outboundHomeEnd
-                    : TET_2027_WINDOW.returnWorkEnd,
-              }
-            : null
-        }
-        sourceContext="tet_2027"
-      />
+      {failed && fares.length === 0 ? (
+        <div className="mt-6"><LoadFailed onRetry={reload} /></div>
+      ) : (
+        <ul className="mt-6 grid gap-3" aria-busy={loading}>
+          {rows.map(({ route, fares: periods }) => {
+            const totals = PERIODS.flatMap((period) => (periods[period] ? [periods[period].total] : []));
+            const lowest = totals.length > 1 ? Math.min(...totals) : null;
+            const name = `${cityName(route.origin, locale)} – ${cityName(route.destination, locale)}`;
+            return (
+              <li key={route.pair} className="card grid gap-4 p-4 lg:grid-cols-[1.1fr_2.2fr_auto] lg:items-center lg:p-5">
+                <div>
+                  <h2 className="!text-xl">{name}</h2>
+                  <Link to={routePath(route.origin, route.destination)} className="inline-flex min-h-11 items-center text-sm font-medium text-forest underline underline-offset-4">{copy.seeRoute}</Link>
+                </div>
+                <dl className="grid grid-cols-3 gap-2">
+                  {PERIODS.map((period) => {
+                    const cell = periods[period];
+                    const [from, to] = TET_PERIODS[direction][period];
+                    return (
+                      <div key={period} className={`rounded-xl px-2 py-3 text-center sm:px-3 ${cell && cell.total === lowest ? "bg-lime text-forest" : "bg-canvas"}`}>
+                        <dt className="text-xs">
+                          <span className="block font-semibold">{copy.periods[period]}</span>
+                          {formatTrip(from, to, locale)}
+                        </dt>
+                        <dd className="mt-1 text-sm font-bold tabular-nums sm:text-base">
+                          {loading ? "…" : cell ? (
+                            <Link to={`${routePath(route.origin, route.destination)}?day=${cell.fare.departDate.slice(0, 10)}`} className="hover:underline">{formatPrice(cell.total)}</Link>
+                          ) : (
+                            <span className="font-normal text-muted">{copy.none}</span>
+                          )}
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+                <button type="button" className="btn btn-quiet" aria-label={`${copy.track}: ${name}`} onClick={() => setWatch({ from: route.origin, to: route.destination, day: TET_PERIODS[direction].peak[0] })}>
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                  {copy.track}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {watch && <WatchDialog request={watch} onClose={() => setWatch(null)} />}
     </main>
   );
 }

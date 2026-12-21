@@ -66,7 +66,7 @@ async function sendEmail(alert: any, deal: any, eventType = "ENTERED"): Promise<
         <p>${escapeHtml(deal.from)} → ${escapeHtml(deal.to)}</p>
         <p><strong>${Number(deal.price).toLocaleString("vi-VN")} VND</strong></p>
         <p>Ghi nhận lúc ${escapeHtml(deal.observed_at ?? new Date().toISOString())}.</p>
-        <p><a href="${publicSiteUrl}/deals">Kiểm tra giá hiện tại trên Farely</a></p>
+        <p><a href="${publicSiteUrl}/route/${encodeURIComponent(deal.from_code)}-${encodeURIComponent(deal.to_code)}?day=${encodeURIComponent(deal.depart_date ?? "")}">Kiểm tra giá hiện tại trên Farely</a></p>
         <hr/>
         <p><small><a href="${unsubscribeUrl}">Hủy theo dõi chặng bay này</a></small></p>`,
     }),
@@ -85,7 +85,7 @@ async function sendTelegram(alert: any, deal: any): Promise<string> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       chat_id: alert.telegram_id,
-      text: `🔥 [Farely] ${deal.from_code} → ${deal.to_code}\n${Number(deal.price).toLocaleString("vi-VN")} VND\nKiểm tra giá hiện tại tại farely.manhtx.com`,
+      text: `🔥 [Farely] ${deal.from_code} → ${deal.to_code}\n${Number(deal.price).toLocaleString("vi-VN")} VND\nKiểm tra giá hiện tại: ${(Deno.env.get("PUBLIC_SITE_URL") ?? "").replace(/\/$/, "")}/route/${deal.from_code}-${deal.to_code}`,
     }),
   });
   const payload = await response.json();
@@ -97,6 +97,12 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const unauthorized = requireInternalSecret(request);
   if (unauthorized) return unauthorized;
+
+  // Without a mail provider nothing can be delivered. Stop before opening episodes, so the
+  // first configured run reports current prices instead of a backlog of old ones.
+  if (!Deno.env.get("RESEND_API_KEY") || !Deno.env.get("PUBLIC_SITE_URL") || !Deno.env.get("UNSUBSCRIBE_SECRET")) {
+    return json({ success: true, skipped: "email_not_configured" });
+  }
 
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL") ?? "",
@@ -208,7 +214,7 @@ Deno.serve(async (request) => {
     // STEP 1: Watch Evaluation & Transactional Condition Updates (REQ-WATCH-013..018, REQ-NOTIF-001)
     for (const alert of alerts ?? []) {
       // Check date expiration (REQ-WATCH-012, Section 50)
-      if (alert.depart_date_to && alert.depart_date_to < todayDate) {
+      if (alert.date_to && alert.date_to < todayDate) {
         await supabase.from("user_alerts").update({ status: "EXPIRED" }).eq("id", alert.id);
         continue;
       }

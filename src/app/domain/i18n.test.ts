@@ -4,7 +4,6 @@ import {
   LOCALE_DICTIONARIES,
   LOCALE_STORAGE_KEY,
   SUPPORTED_LOCALES,
-  formatFreshnessLabel,
   getDictionary,
   getNextLocale,
   isSupportedLocale,
@@ -132,15 +131,5 @@ describe("i18n domain module", () => {
     expect(fakeDoc.documentElement.lang).toBe("vi");
 
     expect(syncDocumentLang("en", undefined)).toBe("en");
-  });
-
-  it("formats freshness labels in both vi and en", () => {
-    expect(formatFreshnessLabel(Number.NaN, "vi")).toBe("Cập nhật gần đây");
-    expect(formatFreshnessLabel(25, "vi")).toBe("Cập nhật dưới 1 giờ trước");
-    expect(formatFreshnessLabel(180, "vi")).toBe("Cập nhật 3 giờ trước");
-
-    expect(formatFreshnessLabel(Number.NaN, "en")).toBe("Updated recently");
-    expect(formatFreshnessLabel(25, "en")).toBe("Updated under 1 hour ago");
-    expect(formatFreshnessLabel(180, "en")).toBe("Updated 3 hours ago");
   });
 });

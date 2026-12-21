@@ -122,9 +122,10 @@ test('A15: RouteBest tri-state eligibility handles unknown constraints truthfull
   assert.ok(routeBestCode.includes('UNKNOWN_DURATION'), 'Must flag UNKNOWN_DURATION when flight duration is undefined');
 });
 
-test('A16: Cheaper alternative evaluates global minimum with sort price_asc (S07 / C-11)', () => {
-  const dealDetailPage = fs.readFileSync('src/app/pages/DealDetailPage.tsx', 'utf8');
-  assert.ok(dealDetailPage.includes('sort: "price_asc"'), 'DealDetailPage must sort price_asc across full candidate universe');
+test('A16: The lowest fare is taken from the whole feed, not the first page (S07 / C-11)', () => {
+  const loader = fs.readFileSync('src/app/lib/useFares.ts', 'utf8');
+  assert.ok(loader.includes('sort: "price_asc"'), 'fares must be requested cheapest first');
+  assert.ok(loader.includes('first.total / PAGE_SIZE'), 'every page must be loaded before picking a minimum');
 });
 
 test('A17: Same-day repeat quote inflation capped at MODERATE confidence (S13 / C-14)', async () => {

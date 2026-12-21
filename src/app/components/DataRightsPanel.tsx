@@ -91,44 +91,44 @@ export function DataRightsPanel({
   const status = statusKey ? copy[statusKey] : "";
 
   return (
-    <section className="mt-8 rounded-[14px] border border-[#dddddd] bg-[#f7f7f7] p-5" aria-labelledby="data-rights-heading">
-      <h2 id="data-rights-heading" className="text-base font-bold text-[#222222]">{copy.title}</h2>
+    <section className="mt-8 rounded-[var(--radius-card)] border border-line bg-canvas p-5" aria-labelledby="data-rights-heading">
+      <h2 id="data-rights-heading" className="!text-xl">{copy.title}</h2>
       {!signedIn ? (
-        <p className="mt-2 text-sm text-[#6a6a6a]">{copy.signInPrompt}</p>
+        <p className="mt-2 text-sm text-muted">{copy.signInPrompt}</p>
       ) : (
         <div className="mt-4 space-y-5">
           <button
             type="button"
             disabled={busy}
             onClick={() => void exportData()}
-            className="min-h-11 rounded-lg border border-[#0084e6] bg-[#0084e6]/10 px-4 font-semibold text-xs text-[#0084e6] hover:bg-[#0084e6]/20 disabled:opacity-50 transition cursor-pointer"
+            className="min-h-11 rounded-lg border border-forest bg-forest/10 px-4 font-semibold text-sm text-forest hover:bg-forest/20 disabled:opacity-50 transition cursor-pointer"
           >
             {copy.exportButton}
           </button>
-          <div className="border-t border-[#dddddd] pt-5">
-            <p className="text-xs text-[#6a6a6a]">
+          <div className="border-t border-line pt-5">
+            <p className="text-sm text-muted">
               {copy.deleteWarningPrefix}{" "}
-              <code className="text-red-700 font-mono font-bold">DELETE_MY_ACCOUNT</code>{" "}
+              <code className="text-red-700 font-bold">DELETE_MY_ACCOUNT</code>{" "}
               {copy.deleteWarningSuffix}
             </p>
             <input
               aria-label={copy.deleteConfirmationAriaLabel}
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
-              className="mt-3 w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-xs text-[#222222] focus:border-red-600 focus:outline-none"
+              className="mt-3 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink focus:border-red-600 focus:outline-none"
             />
             <button
               type="button"
               disabled={busy || confirmation !== "DELETE_MY_ACCOUNT"}
               onClick={() => void deleteAccount()}
-              className="mt-3 min-h-11 rounded-lg border border-red-300 bg-red-50 px-4 font-semibold text-xs text-red-700 hover:bg-red-100 disabled:opacity-40 transition cursor-pointer"
+              className="mt-3 min-h-11 rounded-lg border border-red-300 bg-red-50 px-4 font-semibold text-sm text-red-700 hover:bg-red-100 disabled:opacity-40 transition cursor-pointer"
             >
               {copy.deleteButton}
             </button>
           </div>
         </div>
       )}
-      {status && <p role="status" className="mt-4 text-xs text-[#222222]">{status}</p>}
+      {status && <p role="status" className="mt-4 text-sm text-ink">{status}</p>}
     </section>
   );
 }

@@ -144,8 +144,8 @@ jobs:
             elif ! curl --fail-with-body --connect-timeout 10 --max-time 30 \
               -D /tmp/sitemap-headers.txt "$origin/sitemap.xml" > /tmp/sitemap.xml 2>/tmp/sitemap.err; then
               fail_reason="sitemap.xml unreachable"
-            elif ! grep -Eqi '^content-type: (application|text)/xml' /tmp/sitemap-headers.txt || ! grep -Fq "<loc>$origin/deals</loc>" /tmp/sitemap.xml; then
-              fail_reason="sitemap.xml content-type or /deals entry contract failed"
+            elif ! grep -Eqi '^content-type: (application|text)/xml' /tmp/sitemap-headers.txt || ! grep -Fq "<loc>$origin/explore</loc>" /tmp/sitemap.xml; then
+              fail_reason="sitemap.xml content-type or /explore entry contract failed"
             fi
           fi
           python3 - "$fail_reason" <<'PY'

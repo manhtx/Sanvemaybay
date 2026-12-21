@@ -55,7 +55,7 @@ test('performance budgets: entry chunks meet strict individual size budgets (mai
   }
 });
 
-test('performance budgets: total JavaScript bundle footprint budget (< 1.25 MB uncompressed)', () => {
+test('performance budgets: total JavaScript bundle footprint budget (< 900 KB uncompressed)', () => {
   const distAssetsDir = ensureBuildOutput();
   const jsFiles = readdirSync(distAssetsDir).filter((f) => f.endsWith('.js'));
 
@@ -64,10 +64,8 @@ test('performance budgets: total JavaScript bundle footprint budget (< 1.25 MB u
     totalJsBytes += statSync(join(distAssetsDir, file)).size;
   }
 
-  // Sum of every lazy route, not what one visit downloads (the entry budget above covers that).
-  // Raised from 1200 KB on 2026-12-21 for the routes added since; bring it back down when the
-  // UI refactor merges the duplicate pages (docs/UI_REFACTOR_PLAN.md, section 4.6).
-  const maxTotalJsBudget = 1250 * 1024;
+  // Sum of every lazy route. The 2026-12 redesign brought it from 1665 KB to about 760 KB.
+  const maxTotalJsBudget = 900 * 1024;
   assert.ok(
     totalJsBytes < maxTotalJsBudget,
     `Total JavaScript assets exceed budget: ${totalJsBytes} bytes >= ${maxTotalJsBudget} bytes`
@@ -95,12 +93,12 @@ test('performance budgets: code-splitting hygiene isolates heavy libraries and r
   const jsFiles = readdirSync(distAssetsDir).filter((f) => f.endsWith('.js'));
 
   // Ensure heavy dependencies are code-split out of the initial index bundle
-  const hasPriceChartSplit = jsFiles.some((f) => f.startsWith('PriceHistoryChart-'));
+  const hasPriceChartSplit = jsFiles.some((f) => f.startsWith('RoutePage-'));
   const hasSupabaseSplit = jsFiles.some((f) => f.startsWith('supabase-'));
   const hasApiSplit = jsFiles.some((f) => f.startsWith('api-'));
   const hasPageSplits = jsFiles.some((f) => f.includes('Page-'));
 
-  assert.ok(hasPriceChartSplit, 'PriceHistoryChart must be split into its own chunk');
+  assert.ok(hasPriceChartSplit, 'The route page (chart, calendar) must be split into its own chunk');
   assert.ok(hasSupabaseSplit, 'Supabase client must be split into its own chunk');
   assert.ok(hasApiSplit, 'API client layer must be split into its own chunk');
   assert.ok(hasPageSplits, 'Route pages must be code-split into distinct chunks');

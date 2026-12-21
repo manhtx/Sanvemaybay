@@ -202,14 +202,14 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
 
   return (
     <section
-      className="mt-6 rounded-[14px] border border-[#dddddd] bg-[#f7f7f7] p-5"
+      className="card p-6 sm:p-8"
       aria-labelledby="preferences-heading"
     >
       <div className="mb-4">
-        <h2 id="preferences-heading" className="text-base font-bold text-[#222222]">
+        <h2 id="preferences-heading" className="">
           {copy.title}
         </h2>
-        <p className="mt-1 text-xs text-[#6a6a6a]">
+        <p className="mt-1 text-sm text-muted">
           {sessionAuthenticated ? copy.subtitleSignedIn : copy.subtitleGuest}
         </p>
       </div>
@@ -218,7 +218,7 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
         <div>
           <label
             htmlFor="pref-home-airport"
-            className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
+            className="mb-1.5 block"
           >
             {copy.homeAirportLabel}
           </label>
@@ -227,7 +227,7 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
             aria-label={copy.homeAirportLabel}
             value={homeAirport}
             onChange={(event) => setHomeAirport(event.target.value)}
-            className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
+            className="field"
           >
             {airportOptions.map((option) => (
               <option key={option.code} value={option.code}>
@@ -240,7 +240,7 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
         <div>
           <label
             htmlFor="pref-budget"
-            className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
+            className="mb-1.5 block"
           >
             {copy.budgetLabel}
           </label>
@@ -252,10 +252,10 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
             step={500000}
             value={budgetInput}
             onChange={(event) => setBudgetInput(event.target.value)}
-            className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
+            className="field"
           />
           {Number.isFinite(Number(budgetInput)) && Number(budgetInput) > 0 && (
-            <p className="mt-1 text-xs text-[#6a6a6a]">
+            <p className="mt-1 text-sm text-muted">
               {copy.budgetCapPrefix}{" "}
               {Number(budgetInput).toLocaleString(activeLocale === "en" ? "en-US" : "vi-VN")} đ
               {preferredCurrency !== "VND" && (
@@ -272,7 +272,7 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
         <div>
           <label
             htmlFor="pref-currency"
-            className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
+            className="mb-1.5 block"
           >
             {copy.currencyLabel}
           </label>
@@ -281,7 +281,7 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
             aria-label={copy.currencyLabel}
             value={preferredCurrency}
             onChange={(event) => setPreferredCurrency(normalizeCurrency(event.target.value))}
-            className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
+            className="field"
           >
             {PREFERRED_CURRENCY_OPTIONS.map((option) => (
               <option key={option.code} value={option.code}>
@@ -289,7 +289,7 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-[#6a6a6a]">
+          <p className="mt-1 text-sm text-muted">
             {copy.currencyNotePrefix} ({REFERENCE_RATE_AS_OF.slice(0, 10)}).
           </p>
         </div>
@@ -297,7 +297,7 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
         <div>
           <label
             htmlFor="pref-max-stops"
-            className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-1.5"
+            className="mb-1.5 block"
           >
             {copy.maxStopsLabel}
           </label>
@@ -306,7 +306,7 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
             aria-label={copy.maxStopsLabel}
             value={maxStops}
             onChange={(event) => setMaxStops(Number(event.target.value))}
-            className="w-full rounded-lg border border-[#dddddd] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#0084e6] focus:outline-none focus:ring-1 focus:ring-[#0084e6]"
+            className="field"
           >
             {MAX_STOPS_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -318,7 +318,7 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
         </div>
 
         <fieldset>
-          <legend className="block text-xs font-bold uppercase tracking-wider text-[#6a6a6a] mb-2">
+          <legend className="mb-2 text-sm font-medium">
             {copy.favoriteRegionsLabel}
           </legend>
           <div className="flex flex-wrap gap-2">
@@ -327,17 +327,17 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
               return (
                 <label
                   key={region.id}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition ${
+                  className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-medium ${
                     checked
-                      ? "border-[#0084e6] bg-[#0084e6]/10 text-[#0084e6]"
-                      : "border-[#dddddd] bg-white text-[#222222] hover:bg-[#ebebeb]"
+                      ? "border-lime bg-lime text-forest"
+                      : "border-line bg-white text-ink hover:bg-line"
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => setFavoriteRegions((prev) => toggleFavoriteRegion(prev, region.id))}
-                    className="accent-[#0084e6]"
+                    className="accent-forest"
                   />
                   <span>{copy.regions[region.id as keyof typeof copy.regions] ?? region.label}</span>
                 </label>
@@ -346,20 +346,20 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
           </div>
         </fieldset>
 
-        <div className="rounded-lg border border-[#dddddd] bg-white p-3">
+        <div className="rounded-lg border border-line bg-white p-3">
           <label className="flex items-start gap-2.5 cursor-pointer">
             <input
               id="pref-allow-self-transfer"
               type="checkbox"
               checked={allowSelfTransfer}
               onChange={(event) => setAllowSelfTransfer(event.target.checked)}
-              className="mt-0.5 accent-[#0084e6]"
+              className="mt-0.5 accent-forest"
             />
             <span>
-              <span className="block text-xs font-bold text-[#222222]">
+              <span className="block text-sm font-bold text-ink">
                 {copy.allowSelfTransferTitle}
               </span>
-              <span className="block text-xs text-[#6a6a6a] mt-0.5">
+              <span className="block text-sm text-muted mt-0.5">
                 {copy.allowSelfTransferDescription}
               </span>
             </span>
@@ -369,13 +369,13 @@ export function PreferencesPanel({ signedIn, locale: controlledLocale }: Prefere
         <button
           type="submit"
           disabled={saving}
-          className="w-full rounded-lg bg-[#0084e6] hover:bg-[#006ec4] active:bg-[#005ba3] disabled:opacity-50 py-2.5 text-xs sm:text-sm font-bold text-white transition-colors cursor-pointer shadow-sm"
+          className="btn btn-primary w-full"
         >
           {saving ? copy.savingButton : copy.saveButton}
         </button>
 
         {status && (
-          <p role="status" className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 p-2.5 rounded-lg">
+          <p role="status" className="text-sm font-medium text-forest bg-lime-soft p-2.5 rounded-lg">
             {status}
           </p>
         )}

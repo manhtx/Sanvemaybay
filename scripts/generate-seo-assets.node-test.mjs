@@ -37,8 +37,8 @@ test("sitemapXml generates valid XML with urlset namespace, YYYY-MM-DD lastmod, 
   assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/, "sitemapXml must begin with XML declaration");
   assert.match(xml, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/, "sitemapXml must declare sitemaps schema");
 
-  // Verify all 9 approved indexable routes are included
-  assert.equal(INDEXABLE_ROUTES.length, 9, "INDEXABLE_ROUTES must contain 9 routes");
+  // Verify all approved indexable routes are included
+  assert.ok(INDEXABLE_ROUTES.includes("/explore") && INDEXABLE_ROUTES.includes("/route/HAN-BKK"));
   for (const route of INDEXABLE_ROUTES) {
     const loc = route === "/" ? "https://flycheap.example/" : `https://flycheap.example${route}`;
     assert.match(xml, new RegExp(`<loc>${loc}</loc>`), `sitemap must include route: ${loc}`);
@@ -57,7 +57,7 @@ test("robotsText enforces disallows on private user paths and conditionally incl
   assert.match(withOrigin, /User-agent: \*/, "robots.txt must declare User-agent: *");
   assert.match(withOrigin, /Allow: \//, "robots.txt must allow root");
   assert.match(withOrigin, /Disallow: \/auth/, "robots.txt must disallow /auth");
-  assert.match(withOrigin, /Disallow: \/saved/, "robots.txt must disallow /saved");
+  assert.match(withOrigin, /Disallow: \/watch/, "robots.txt must disallow /watch");
   assert.match(withOrigin, /Disallow: \/alerts\/confirm/, "robots.txt must disallow /alerts/confirm");
   assert.match(withOrigin, /Disallow: \/alerts\/unsubscribe/, "robots.txt must disallow /alerts/unsubscribe");
   assert.match(withOrigin, /Sitemap: https:\/\/flycheap\.example\/sitemap\.xml/, "robots.txt must include Sitemap directive");

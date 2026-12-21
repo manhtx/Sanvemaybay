@@ -1,0 +1,192 @@
+import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Link } from "react-router";
+import { Minus, Plus } from "lucide-react";
+import { COPY } from "../copy";
+import { AIRPORTS, cityName } from "../data/airports";
+import { MAP_HEIGHT, MAP_WIDTH, project } from "../domain/asiaMap";
+import { provenSaving, type Destination } from "../domain/fareFilters";
+import { placeLabels } from "../domain/mapLabels";
+import { formatPrice, formatPriceShort } from "../lib/format";
+import { farePath } from "../lib/routes";
+import { useLocale } from "../lib/useLocale";
+
+interface FareMapProps {
+  origin: string;
+  destinations: Destination[];
+  active: string | null;
+  onHover: (code: string | null) => void;
+}
+
+const ZOOMS = [1, 1.5, 2.2, 3];
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/**
+ * Our own map, drawn from public-domain outlines, so names and islands are under
+ * our control: Biển Đông, Hoàng Sa and Trường Sa are always labelled.
+ */
+export function FareMap({ origin, destinations, active, onHover }: FareMapProps) {
+  const locale = useLocale();
+  const copy = COPY[locale].explore;
+  const frame = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false);
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const [center, setCenter] = useState({ x: 540, y: 590 });
+  const [size, setSize] = useState({ width: 700, height: 640 });
+  const zoom = ZOOMS[zoomIndex];
+
+  useEffect(() => {
+    if (!frame.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setSize({ width, height });
+    });
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const { pins, far } = useMemo(() => {
+    const placed = destinations.map((item) => {
+      const airport = AIRPORTS[item.code];
+      return { ...item, at: airport ? project(airport.lon, airport.lat) : null };
+    });
+    return { pins: placed.filter((item) => item.at), far: placed.filter((item) => !item.at) };
+  }, [destinations]);
+
+  const start = AIRPORTS[origin] ? project(AIRPORTS[origin].lon, AIRPORTS[origin].lat) : null;
+  // The map always covers the frame; zoom multiplies that.
+  const scale = Math.max(size.width / MAP_WIDTH, size.height / MAP_HEIGHT) * zoom;
+  const cx = clamp(center.x, size.width / scale / 2, MAP_WIDTH - size.width / scale / 2);
+  const cy = clamp(center.y, size.height / scale / 2, MAP_HEIGHT - size.height / scale / 2);
+  const place = (point: { x: number; y: number }) => ({
+    left: (point.x - cx) * scale + size.width / 2,
+    top: (point.y - cy) * scale + size.height / 2,
+  });
+
+  const move = (event: ReactPointerEvent) => {
+    if (!drag.current) return;
+    const dx = event.clientX - drag.current.x;
+    const dy = event.clientY - drag.current.y;
+    if (!dragged.current && Math.hypot(dx, dy) < 5) return;
+    dragged.current = true;
+    drag.current = { x: event.clientX, y: event.clientY };
+    setCenter({ x: cx - dx / scale, y: cy - dy / scale });
+  };
+
+  const small = size.width < 520;
+  const labels = pins.map((item) => `${small && zoom === 1 ? item.code : cityName(item.code, locale, item.fare.to)} ${formatPriceShort(item.fare.price, locale)}`);
+  const sea = small ? { x: 440, y: 826 } : { x: 480, y: 693 };
+  const island = (x: number, y: number) => ({ ...place({ x, y }), width: 130, height: 30 });
+  const boxes = placeLabels(
+    pins.map((item, index) => {
+      const { left, top } = place(item.at!);
+      return { x: left, y: top, width: labels[index].length * 6.7 + 22 };
+    }),
+    26,
+    [...(start ? [{ left: place(start).left - 9, top: place(start).top - 9, width: 18, height: 18 }] : []), ...(small ? [] : [island(400, 635), island(433, 747)])],
+    size,
+  );
+
+  const zoomTo = (index: number) => {
+    if (start && zoomIndex === 0) setCenter({ x: start.x + 40, y: start.y + 40 });
+    setZoomIndex(clamp(index, 0, ZOOMS.length - 1));
+  };
+
+  return (
+    <section aria-label={copy.map} className="flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-[#d3e5e1]">
+      <div
+        ref={frame}
+        className={`relative h-[min(70dvh,560px)] w-full cursor-grab overflow-hidden active:cursor-grabbing lg:h-[min(calc(100dvh-12rem),760px)] ${zoom > 1 ? "touch-none" : "touch-pan-y"}`}
+        onPointerDown={(event) => {
+          dragged.current = false;
+          drag.current = { x: event.clientX, y: event.clientY };
+        }}
+        onPointerMove={move}
+        onPointerUp={() => (drag.current = null)}
+        onPointerLeave={() => (drag.current = null)}
+      >
+        <img
+          src="/map-asia.svg"
+          alt=""
+          draggable={false}
+          className="absolute max-w-none select-none"
+          style={{ width: MAP_WIDTH * scale, height: MAP_HEIGHT * scale, ...place({ x: 0, y: 0 }) }}
+        />
+        <p className="pointer-events-none absolute -translate-x-1/2 text-center text-xs font-semibold tracking-[0.2em] text-[#3d6b66]" style={place(sea)}>
+          {copy.eastSea}
+        </p>
+        {[
+          { label: copy.hoangSa, x: 400, y: 635 },
+          { label: copy.truongSa, x: 433, y: 747 },
+        ].map(({ label, x, y }) => (
+          <p key={label} className="pointer-events-none absolute flex w-32 items-start gap-1 text-[0.6875rem] leading-tight text-[#2f5a55]" style={place({ x, y })}>
+            <svg width="10" height="10" viewBox="0 0 10 10" className="mt-0.5 shrink-0 -translate-x-1/2" aria-hidden="true">
+              <circle cx="2" cy="3" r="1.3" fill="#7a9a5e" />
+              <circle cx="6" cy="2" r="1.1" fill="#7a9a5e" />
+              <circle cx="7" cy="6" r="1.4" fill="#7a9a5e" />
+              <circle cx="3" cy="7.5" r="1" fill="#7a9a5e" />
+            </svg>
+            {label}
+          </p>
+        ))}
+
+        {start && (
+          <div className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2" style={place(start)}>
+            <span className="block h-4 w-4 rounded-full border-4 border-forest bg-lime" />
+          </div>
+        )}
+        {pins.map((item, index) => {
+          const on = active === item.code;
+          const dot = place(item.at!);
+          const box = boxes[index];
+          return (
+            <Fragment key={item.code}>
+              <span aria-hidden="true" className={`pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white ${on ? "z-30 bg-forest" : "z-20 bg-ink"}`} style={dot} />
+              <Link
+                to={farePath(item.fare)}
+                draggable={false}
+                onClick={(event) => dragged.current && event.preventDefault()}
+                onPointerEnter={() => onHover(item.code)}
+                onPointerLeave={() => onHover(null)}
+                onFocus={() => onHover(item.code)}
+                onBlur={() => onHover(null)}
+                aria-label={`${cityName(item.code, locale, item.fare.to)}, ${formatPrice(item.fare.price)}`}
+                className={`absolute flex items-center justify-center whitespace-nowrap rounded-full text-xs font-bold tabular-nums shadow-sm ${
+                  on ? "z-30 bg-forest text-white" : provenSaving(item.fare) ? "z-20 bg-lime text-forest" : "z-20 bg-white text-ink"
+                }`}
+                style={box}
+              >
+                {labels[index]}
+              </Link>
+            </Fragment>
+          );
+        })}
+
+        <div className="absolute right-3 top-3 z-30 flex flex-col overflow-hidden rounded-full border border-line bg-white">
+          <button type="button" className="flex h-11 w-11 items-center justify-center text-forest disabled:opacity-35" aria-label="+" disabled={zoomIndex === ZOOMS.length - 1} onClick={() => zoomTo(zoomIndex + 1)}>
+            <Plus className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <button type="button" className="flex h-11 w-11 items-center justify-center text-forest disabled:opacity-35" aria-label="-" disabled={zoomIndex === 0} onClick={() => zoomTo(zoomIndex - 1)}>
+            <Minus className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      {far.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 bg-white p-3">
+          <span className="mr-1 text-sm font-medium text-muted">{copy.far}</span>
+          {far.map((item) => (
+            <Link
+              key={item.code}
+              to={farePath(item.fare)}
+              onPointerEnter={() => onHover(item.code)}
+              onPointerLeave={() => onHover(null)}
+              className={`rounded-full border px-3 py-2 text-xs font-semibold tabular-nums ${active === item.code ? "border-forest bg-forest text-white" : "border-line hover:border-forest"}`}
+            >
+              {cityName(item.code, locale, item.fare.to)} {formatPriceShort(item.fare.price, locale)}
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

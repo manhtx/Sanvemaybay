@@ -16,9 +16,7 @@ import {
 } from "../domain/planTiers";
 import { AuthPage } from "../pages/AuthPage";
 import { PrivacyPage } from "../pages/PrivacyPage";
-import { WatchPage } from "../pages/WatchPage";
 import { DataRightsPanel } from "./DataRightsPanel";
-import { PlanTiersSummary } from "./PlanTiersSummary";
 import { PreferencesPanel } from "./PreferencesPanel";
 
 function unescapeHtml(html: string): string {
@@ -67,9 +65,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("PreferencesPanel, DataRightsPanel, and PlanTiersSummary bilingual vi/en localization", () => {
+describe("PreferencesPanel and DataRightsPanel bilingual vi/en localization", () => {
   it("defines symmetric non-empty vi and en dictionary keys for all three panels", () => {
-    const sections = ["preferencesPanel", "dataRightsPanel", "planTiersSummary"] as const;
+    const sections = ["preferencesPanel", "dataRightsPanel"] as const;
     for (const section of sections) {
       const viDict = LOCALE_DICTIONARIES.vi[section] as Record<string, unknown>;
       const enDict = LOCALE_DICTIONARIES.en[section] as Record<string, unknown>;
@@ -164,45 +162,7 @@ describe("PreferencesPanel, DataRightsPanel, and PlanTiersSummary bilingual vi/e
     expect(enSignedInHtml).not.toContain(viDict.deleteButton);
   });
 
-  it("localizes PlanTiersSummary in vi and en while preserving 0% commission-bias invariant", () => {
-    const viDict = LOCALE_DICTIONARIES.vi.planTiersSummary;
-    const enDict = LOCALE_DICTIONARIES.en.planTiersSummary;
-
-    const viHtml = renderStatic(createElement(PlanTiersSummary, { activeWatchCount: 2 }));
-    expect(viHtml).toContain(viDict.title);
-    expect(viHtml).toContain(viDict.tierDescriptions.free);
-    expect(viHtml).toContain(viDict.tierDescriptions.premium);
-    expect(viHtml).toContain(`${DEAL_SCORE_COMMISSION_BIAS_PERCENT}%`);
-    expect(viHtml).toContain(viDict.commissionBiasSuffix);
-    expect(viHtml).toContain(`(${viDict.activeWatchCountPrefix} 2/5)`);
-    expect(viHtml).not.toContain(enDict.title);
-
-    stubLocaleStorage("en");
-
-    const enHtml = renderStatic(createElement(PlanTiersSummary, { activeWatchCount: 2 }));
-    expect(enHtml).toContain(enDict.title);
-    expect(enHtml).toContain(enDict.tierDescriptions.free);
-    expect(enHtml).toContain(enDict.tierDescriptions.premium);
-    expect(enHtml).toContain(`${DEAL_SCORE_COMMISSION_BIAS_PERCENT}%`);
-    expect(enHtml).toContain(enDict.commissionBiasPrefix);
-    expect(enHtml).toContain(enDict.commissionBiasSuffix);
-    expect(enHtml).toContain(`(${enDict.activeWatchCountPrefix} 2/5)`);
-    expect(enHtml).toContain(enDict.unlimitedWatchAlerts);
-    expect(enHtml).toContain(enDict.capabilityColumn);
-    expect(enHtml).not.toContain(viDict.title);
-
-    for (const capability of Object.keys(PLAN_TIER_MATRIX.free.capabilities) as PlanCapability[]) {
-      expect(enHtml).toContain(enDict.capabilities[capability]);
-    }
-
-    const lowerEn = enHtml.toLowerCase();
-    expect(lowerEn).not.toContain("checkout");
-    expect(lowerEn).not.toContain("billing");
-    expect(lowerEn).not.toContain("subscribe");
-    expect(lowerEn).not.toContain("upgrade");
-  });
-
-  it("propagates stored EN locale to panels rendered inside AuthPage, PrivacyPage, and WatchPage", () => {
+  it("propagates stored EN locale to panels rendered inside AuthPage and PrivacyPage", () => {
     stubLocaleStorage("en");
 
     const authHtml = renderStatic(
@@ -216,11 +176,5 @@ describe("PreferencesPanel, DataRightsPanel, and PlanTiersSummary bilingual vi/e
     );
     expect(privacyHtml).toContain(LOCALE_DICTIONARIES.en.dataRightsPanel.title);
     expect(privacyHtml).toContain(LOCALE_DICTIONARIES.en.dataRightsPanel.signInPrompt);
-
-    const watchHtml = renderStatic(
-      createElement(MemoryRouter, { initialEntries: ["/watch"] }, createElement(WatchPage)),
-    );
-    expect(watchHtml).toContain(LOCALE_DICTIONARIES.en.planTiersSummary.title);
-    expect(watchHtml).toContain(LOCALE_DICTIONARIES.en.planTiersSummary.commissionBiasSuffix);
   });
 });

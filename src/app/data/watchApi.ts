@@ -19,6 +19,8 @@ export interface CreateWatchInput {
   telegramId?: string;
   frequency?: "instant" | "daily";
   turnstileToken?: string;
+  /** Visitor without an account: keep the tracker on this device only. */
+  onDevice?: boolean;
 }
 
 function getLocalWatches(): WatchIntent[] {
@@ -136,7 +138,7 @@ export async function createWatch(
     updatedAt: now,
   };
 
-  if (isSupabaseConfigured) {
+  if (isSupabaseConfigured && !input.onDevice) {
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const user = sessionData?.session?.user;
@@ -229,53 +231,40 @@ export async function createWatch(
   return { success: true, watchId: newWatch.id };
 }
 
-export async function pauseWatch(id: string): Promise<void> {
-  const locals = getLocalWatches();
-  const updated = locals.map((w) =>
-    w.id === id ? { ...w, status: "paused" as WatchStatus, updatedAt: new Date().toISOString() } : w,
-  );
-  saveLocalWatches(updated);
-
-  if (isSupabaseConfigured) {
-    try {
-      await supabase
-        .from("user_alerts")
-        .update({ status: "paused", updated_at: new Date().toISOString() })
-        .eq("id", id);
-    } catch {
-      // Ignore
-    }
-  }
+async function hasSession(): Promise<boolean> {
+  const { data } = await supabase.auth.getSession();
+  return Boolean(data.session);
 }
 
-export async function resumeWatch(id: string): Promise<void> {
-  const locals = getLocalWatches();
-  const updated = locals.map((w) =>
-    w.id === id ? { ...w, status: "monitoring" as WatchStatus, updatedAt: new Date().toISOString() } : w,
-  );
-  saveLocalWatches(updated);
-
-  if (isSupabaseConfigured) {
-    try {
-      await supabase
-        .from("user_alerts")
-        .update({ status: "active", updated_at: new Date().toISOString() })
-        .eq("id", id);
-    } catch {
-      // Ignore
+/** Changes the server first; the local copy only follows when that worked. */
+async function changeStatus(id: string, remote: "paused" | "active", local: WatchStatus): Promise<boolean> {
+  const now = new Date().toISOString();
+  try {
+    if (isSupabaseConfigured && (await hasSession())) {
+      const { error } = await supabase.from("user_alerts").update({ status: remote, updated_at: now }).eq("id", id);
+      if (error) throw error;
     }
+  } catch {
+    reportClientIssue("watch_status_change_failed");
+    return false;
   }
+  saveLocalWatches(getLocalWatches().map((watch) => (watch.id === id ? { ...watch, status: local, updatedAt: now } : watch)));
+  return true;
 }
 
-export async function deleteWatch(id: string): Promise<void> {
-  const locals = getLocalWatches();
-  saveLocalWatches(locals.filter((w) => w.id !== id));
+export const pauseWatch = (id: string): Promise<boolean> => changeStatus(id, "paused", "paused");
+export const resumeWatch = (id: string): Promise<boolean> => changeStatus(id, "active", "monitoring");
 
-  if (isSupabaseConfigured) {
-    try {
-      await supabase.from("user_alerts").delete().eq("id", id);
-    } catch {
-      // Ignore
+export async function deleteWatch(id: string): Promise<boolean> {
+  try {
+    if (isSupabaseConfigured && (await hasSession())) {
+      const { error } = await supabase.from("user_alerts").delete().eq("id", id);
+      if (error) throw error;
     }
+  } catch {
+    reportClientIssue("watch_delete_failed");
+    return false;
   }
+  saveLocalWatches(getLocalWatches().filter((watch) => watch.id !== id));
+  return true;
 }

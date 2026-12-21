@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /auth
-Disallow: /saved
+Disallow: /watch
+Disallow: /metrics
 Disallow: /alerts/confirm
 Disallow: /alerts/unsubscribe
