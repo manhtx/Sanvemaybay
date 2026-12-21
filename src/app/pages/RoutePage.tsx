@@ -115,6 +115,15 @@ function RouteView({ from, to }: { from: string; to: string }) {
   // The chart shows every day with a scan, including today. The verdict compares with
   // earlier days only, so today's fare is never judged against itself.
   const chart = useMemo(() => mergeDailyLowest(history ?? [], upcoming), [history, upcoming]);
+  // Lowest current fare for each upcoming departure date, so the chart shows the future too.
+  const forward = useMemo(() => {
+    const lowest = new Map<string, number>();
+    for (const fare of upcoming) {
+      if (!fare.departDate || !(fare.price > 0)) continue;
+      lowest.set(fare.departDate, Math.min(fare.price, lowest.get(fare.departDate) ?? Number.POSITIVE_INFINITY));
+    }
+    return [...lowest].map(([date, price]) => ({ date, price })).sort((x, y) => x.date.localeCompare(y.date));
+  }, [upcoming]);
   const earlier = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
     return chart.filter((point) => point.date < today);
@@ -208,6 +217,13 @@ function RouteView({ from, to }: { from: string; to: string }) {
                     <PriceLineChart data={chart.slice(-90)} referencePrice={verdict.typical ?? 0} referenceLabel={copy.typicalLabel} formatPrice={(value) => formatPriceShort(value, locale)} height={210} />
                   ) : (
                     history && <p className="text-body">{copy.noHistory}</p>
+                  )}
+                  {forward.length > 1 && (
+                    <>
+                      <h2 className="mb-1 mt-8">{copy.forwardTitle}</h2>
+                      <p className="mb-4 text-sm text-muted">{copy.forwardHint}</p>
+                      <PriceLineChart data={forward} referencePrice={0} formatPrice={(value) => formatPriceShort(value, locale)} height={210} />
+                    </>
                   )}
                 </>
               ) : (
