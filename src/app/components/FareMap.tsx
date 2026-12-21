@@ -13,11 +13,14 @@ import { useLocale } from "../lib/useLocale";
 interface FareMapProps {
   origin: string;
   destinations: Destination[];
+  /** Destinations on the tracked list that have no fare right now; shown as plain dots. */
+  planned?: { code: string; name: string }[];
   active: string | null;
   onHover: (code: string | null) => void;
 }
 
 const ZOOM_MIN = 1;
+const ZOOM_DEFAULT = 1.6;
 const ZOOM_MAX = 3.5;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -25,14 +28,23 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
  * Our own map, drawn from public-domain outlines, so names and islands are under
  * our control: Biển Đông, Hoàng Sa and Trường Sa are always labelled.
  */
-export function FareMap({ origin, destinations, active, onHover }: FareMapProps) {
+export function FareMap({ origin, destinations, planned = [], active, onHover }: FareMapProps) {
   const locale = useLocale();
   const copy = COPY[locale].explore;
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const dragged = useRef(false);
-  const [zoom, setZoom] = useState(ZOOM_MIN);
+  const [zoom, setZoom] = useState(ZOOM_DEFAULT);
   const [center, setCenter] = useState({ x: 500, y: 300 });
+
+  // Open on the departure airport, zoomed in, so the nearby pins sit inside the frame.
+  useEffect(() => {
+    const airport = AIRPORTS[origin];
+    if (!airport) return;
+    const point = project(airport.lon, airport.lat);
+    if (point) setCenter(point);
+    setZoom(ZOOM_DEFAULT);
+  }, [origin]);
   const [size, setSize] = useState({ width: 700, height: 640 });
 
   useEffect(() => {
@@ -54,6 +66,11 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
   }, [destinations]);
 
   const start = AIRPORTS[origin] ? project(AIRPORTS[origin].lon, AIRPORTS[origin].lat) : null;
+  const plannedPins = planned.flatMap((item) => {
+    const airport = AIRPORTS[item.code];
+    const at = airport && !destinations.some((d) => d.code === item.code) ? project(airport.lon, airport.lat) : null;
+    return at ? [{ ...item, at }] : [];
+  });
   // The map always covers the frame; zoom multiplies that.
   const scale = Math.max(size.width / MAP_WIDTH, size.height / MAP_HEIGHT) * zoom;
   const cx = clamp(center.x, size.width / scale / 2, MAP_WIDTH - size.width / scale / 2);
@@ -147,6 +164,9 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
             <span className="block h-4 w-4 rounded-full border-4 border-forest bg-lime" />
           </div>
         )}
+        {plannedPins.map((item) => (
+          <span key={`planned-${item.code}`} title={`${item.name}: chưa có giá`} aria-hidden="true" className="pointer-events-none absolute z-10 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted/60 ring-1 ring-white" style={place(item.at)} />
+        ))}
         {pins.map((item, index) => {
           const on = active === item.code;
           const dot = place(item.at!);

@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { List, Map as MapIcon, Search } from "lucide-react";
 import { DestinationCard } from "../components/DestinationCard";
 import { FareMap } from "../components/FareMap";
+import { getTrackedRoutes, type TrackedRoute } from "../data/routeApi";
 import { LoadFailed, StaleNotice } from "../components/FeedNotice";
 import { BudgetField, MonthField, OriginField } from "../components/Filters";
 import { COPY, fill } from "../copy";
@@ -46,6 +47,21 @@ export function ExplorePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- filters are derived from params
     [fares, params],
   );
+  const [routes, setRoutes] = useState<TrackedRoute[]>([]);
+  useEffect(() => {
+    let active = true;
+    void getTrackedRoutes().then((rows) => active && setRoutes(rows));
+    return () => {
+      active = false;
+    };
+  }, []);
+  // Tracked destinations from the origin that have no fare right now: still shown on the map.
+  const planned = useMemo(() => {
+    const priced = new Set(found.map((item) => item.code));
+    return routes
+      .filter((route) => route.originCode === filters.from && !priced.has(route.destinationCode))
+      .map((route) => ({ code: route.destinationCode, name: route.destinationName }));
+  }, [routes, found, filters.from]);
   const regions = useMemo(() => new Set(fares.filter((fare) => fare.fromCode === filters.from).map((fare) => fare.region)), [fares, filters.from]);
 
   const update = (patch: Partial<Record<keyof ExploreFilters, string | number | boolean | null>>) => {
@@ -153,7 +169,7 @@ export function ExplorePage() {
           </div>
         </section>
         <div className={`lg:sticky lg:top-24 lg:block ${showMap ? "" : "hidden"}`}>
-          <FareMap origin={filters.from} destinations={found} active={active} onHover={setActive} />
+          <FareMap origin={filters.from} destinations={found} planned={planned} active={active} onHover={setActive} />
         </div>
       </div>
     </main>
