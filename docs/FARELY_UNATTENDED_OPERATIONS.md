@@ -6,6 +6,11 @@ even if discovery fails. To republish after an interrupted scan, use the
 `publish_only` workflow input. Retention requires successful discovery and a
 positive stored observation count.
 
+Analysis resumes from the last completed run's timestamp with a 15-minute
+overlap. The non-secret timestamp is stored in the Actions cache and advances
+only after the analyzer exhausts the source. If the cache is missing, the
+analyzer starts with the previous 24 hours and fails visibly on its batch limit.
+
 The SerpApi schedule gives the nine uncovered Hanoi routes a round-trip sample
 on even days through day 30. It rotates up to 45 other routes on day one each
 month. Each run checks remaining account credits before making searches and

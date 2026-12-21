@@ -11,7 +11,10 @@ if (!baseUrl || !anonKey || !secret) {
 }
 
 const endpoint = `${baseUrl}/functions/v1/analyze-price`;
-const maxBatches = 50;
+const configuredMaxBatches = Number(env.ANALYZER_MAX_BATCHES ?? 50);
+const maxBatches = Number.isInteger(configuredMaxBatches)
+  ? Math.max(1, Math.min(200, configuredMaxBatches))
+  : 50;
 const defaultSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 const sinceTimestamp = env.ANALYZER_SINCE_TIMESTAMP === "all" ? "" : (env.ANALYZER_SINCE_TIMESTAMP || defaultSince);
 
@@ -36,6 +39,7 @@ while (hasMore && batch <= maxBatches) {
 
   const res = await fetch(endpoint, {
     method: "POST",
+    signal: AbortSignal.timeout(60_000),
     headers: {
       "Content-Type": "application/json",
       "apikey": anonKey,
