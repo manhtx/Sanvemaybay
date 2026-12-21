@@ -17,10 +17,10 @@ function calendarPath(): string {
   return DEFAULT_ROUTE[getUserPreferences().homeAirport] ?? DEFAULT_ROUTE.HAN;
 }
 
-function Logo() {
+function Logo({ onDark = false }: { onDark?: boolean }) {
   return (
-    <span className="font-display text-[1.75rem] font-medium leading-none tracking-tight text-forest">
-      farely<span className="ml-0.5 inline-block h-2 w-2 rounded-full bg-lime ring-1 ring-forest/20" aria-hidden="true" />
+    <span className={`font-display text-[1.75rem] font-medium leading-none tracking-tight ${onDark ? "text-white" : "text-forest"}`}>
+      farely<span className={`ml-0.5 inline-block h-2 w-2 rounded-full bg-lime ${onDark ? "" : "ring-1 ring-forest/20"}`} aria-hidden="true" />
     </span>
   );
 }
@@ -72,10 +72,10 @@ export function Root() {
         {copy.nav.skip}
       </a>
 
-      <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-40 bg-forest text-white">
         <div className="mx-auto flex h-[72px] max-w-[1320px] items-center gap-10 px-4 sm:px-8">
           <Link to="/" aria-label={`Farely, ${copy.nav.home}`} className="flex min-h-11 items-center">
-            <Logo />
+            <Logo onDark />
           </Link>
           <nav aria-label={copy.nav.main} className="hidden h-full items-stretch gap-8 md:flex">
             {links.map(({ to, label, active, news: dot }) => (
@@ -84,14 +84,14 @@ export function Root() {
                 to={to}
                 aria-current={active ? "page" : undefined}
                 className={`relative flex items-center text-[0.9375rem] font-medium ${
-                  active ? "text-forest after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:rounded-t after:bg-lime" : "text-body hover:text-forest"
+                  active ? "text-white after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:rounded-t after:bg-lime" : "text-white/80 hover:text-white"
                 }`}
               >
                 {label}
                 {dot && <span className="ml-1.5 h-2.5 w-2.5 rounded-full bg-lime ring-1 ring-forest"><span className="sr-only">, {copy.nav.watchNews}</span></span>}
               </Link>
             ))}
-            <Link to="/tet-2027" className={`flex items-center text-[0.9375rem] font-medium ${pathname === "/tet-2027" ? "text-forest" : "text-body hover:text-forest"}`}>
+            <Link to="/tet-2027" className={`relative flex items-center text-[0.9375rem] font-medium ${pathname === "/tet-2027" ? "text-white after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:rounded-t after:bg-lime" : "text-white/80 hover:text-white"}`}>
               {copy.nav.tet}
             </Link>
           </nav>
@@ -102,11 +102,11 @@ export function Root() {
               data-locale={locale}
               onClick={() => persistLocale(getNextLocale(locale))}
               aria-label={copy.nav.language}
-              className="flex h-11 min-w-11 items-center justify-center rounded-full px-3 text-sm font-semibold text-forest hover:bg-white"
+              className="flex h-11 min-w-11 items-center justify-center rounded-full px-3 text-sm font-semibold text-white hover:bg-white/10"
             >
               {locale === "vi" ? "EN" : "VI"}
             </button>
-            <NavLink to="/auth" aria-label={copy.nav.account} className="flex h-11 w-11 items-center justify-center rounded-full text-forest hover:bg-white">
+            <NavLink to="/auth" aria-label={copy.nav.account} className="flex h-11 w-11 items-center justify-center rounded-full text-white hover:bg-white/10">
               <CircleUser className="h-6 w-6" strokeWidth={1.6} aria-hidden="true" />
             </NavLink>
           </div>
