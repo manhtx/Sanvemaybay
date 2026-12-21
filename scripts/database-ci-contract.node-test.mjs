@@ -17,7 +17,7 @@ test("CI replays and lints the full migration chain in an isolated database", as
 
 test("CI check job enforces PostgreSQL 16 container health and port binding", async () => {
   const workflow = await readFile(ciWorkflowUrl, "utf8");
-  assert.match(workflow, /image: postgres:16/, "ci.yml check job must use postgres:16 image");
+  assert.match(workflow, /image: postgres:17/, "ci.yml check job must use postgres:17 image");
   assert.match(workflow, /- 5432:5432/, "ci.yml check job must bind port 5432");
   assert.match(workflow, /--health-cmd pg_isready/, "ci.yml check job must specify pg_isready health command");
   assert.match(workflow, /--health-interval 10s/, "ci.yml check job must check health at 10s interval");
