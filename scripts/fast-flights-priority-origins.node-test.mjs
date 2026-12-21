@@ -9,6 +9,7 @@ from datetime import date
 
 spec = importlib.util.spec_from_file_location("worker", "scripts/fast-flights-worker.py")
 worker = importlib.util.module_from_spec(spec)
+__import__('sys').modules[spec.name] = worker  # dataclasses need this on Python 3.12
 spec.loader.exec_module(worker)
 
 expected_dad = {

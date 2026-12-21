@@ -9,6 +9,7 @@ from datetime import date
 
 spec = importlib.util.spec_from_file_location("worker", "scripts/fast-flights-worker.py")
 worker = importlib.util.module_from_spec(spec)
+__import__('sys').modules[spec.name] = worker  # dataclasses need this on Python 3.12
 spec.loader.exec_module(worker)
 
 # 1. Verify all 8 domestic + 12 regional priority routes exist
@@ -99,6 +100,7 @@ test("fast-flights-worker: a provider that withholds fares is an outage, never a
 import importlib.util, json, os, tempfile
 spec = importlib.util.spec_from_file_location("worker", "scripts/fast-flights-worker.py")
 w = importlib.util.module_from_spec(spec)
+__import__('sys').modules[spec.name] = w  # dataclasses need this on Python 3.12
 spec.loader.exec_module(w)
 
 class Box:
