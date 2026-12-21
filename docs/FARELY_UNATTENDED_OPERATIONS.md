@@ -11,13 +11,14 @@ overlap. The non-secret timestamp is stored in the Actions cache and advances
 only after the analyzer exhausts the source. If the cache is missing, the
 analyzer starts with the previous 24 hours and fails visibly on its batch limit.
 
-The SerpApi schedule gives the nine uncovered Hanoi routes a round-trip sample
-on even days through day 30. It rotates up to 45 other routes on day one each
+The SerpApi schedule gives the nine uncovered Hanoi routes and VDO–NRT
+round-trip samples on even days through day 30. VDO–NRT rotates its sampled
+dates and can check up to three date pairs when the first has no results.
+The schedule rotates up to 45 other routes on day one each
 month. Each run checks remaining account credits before making searches and
-stops on access denial or rate limiting. With all nine routes enabled, the
-scheduled runs request at most 180 searches per calendar month. Manual runs and
-other consumers share the same account balance. Each sample covers a single
-outbound and return date pair.
+stops on access denial or rate limiting. Scheduled runs request at most 225
+searches per calendar month. Manual runs and other consumers share the same
+account balance. Each sample covers a single outbound and return date pair.
 
 The database workflow exports public tables into an encrypted artifact for
 seven days. It checks that the destination project matches the expected

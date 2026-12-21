@@ -38,7 +38,7 @@ export function ExplorePage() {
   const copy = COPY[locale];
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params, getUserPreferences().homeAirport);
-  // Only this origin's fares: the all-origin feed is capped at 1,440 cheapest rows, which drops pricier routes.
+  // Scope to the chosen airport so cheaper routes from other origins cannot hide its fares.
   const { fares, ageMinutes, failed, loading, reload } = useFares({ origin: filters.from });
   const [active, setActive] = useState<string | null>(null);
   const [showMap, setShowMap] = useState(false);
@@ -58,11 +58,12 @@ export function ExplorePage() {
   }, []);
   // Tracked destinations from the origin that have no fare right now: still shown on the map.
   const planned = useMemo(() => {
+    if (failed) return [];
     const priced = new Set(found.map((item) => item.code));
     return routes
       .filter((route) => route.originCode === filters.from && !priced.has(route.destinationCode))
       .map((route) => ({ code: route.destinationCode, name: route.destinationName }));
-  }, [routes, found, filters.from]);
+  }, [routes, found, filters.from, failed]);
   const regions = useMemo(() => new Set(fares.filter((fare) => fare.fromCode === filters.from).map((fare) => fare.region)), [fares, filters.from]);
 
   const update = (patch: Partial<Record<keyof ExploreFilters, string | number | boolean | null>>) => {
@@ -142,6 +143,7 @@ export function ExplorePage() {
             </div>
           </div>
           <div className={showMap ? "hidden lg:block" : ""}>
+            {failed && found.length > 0 && <LoadFailed onRetry={reload} />}
             {failed && found.length === 0 ? (
               <LoadFailed onRetry={reload} />
             ) : loading ? (

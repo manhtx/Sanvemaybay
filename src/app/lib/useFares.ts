@@ -3,7 +3,9 @@ import { getObservedFares, type ObservedFareQuery } from "../data/api";
 import type { Deal } from "../data/deals";
 
 const PAGE_SIZE = 120;
-const MAX_PAGES = 12;
+const GLOBAL_MAX_PAGES = 12;
+const ORIGIN_MAX_PAGES = 48;
+const CONCURRENT_PAGES = 6;
 const CACHE_MS = 60_000;
 
 export interface FareFeed {
@@ -19,13 +21,19 @@ async function fetchAll(query: ObservedFareQuery): Promise<FareFeed> {
   const page = (number: number) =>
     getObservedFares({ ...query, includeStale: true, sort: "price_asc", page: number, pageSize: PAGE_SIZE });
   const first = await page(1);
-  const pages = Math.min(MAX_PAGES, Math.ceil(first.total / PAGE_SIZE));
-  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, index) => page(index + 2)));
+  const availablePages = Math.ceil(first.total / PAGE_SIZE);
+  const pages = Math.min(query.origin ? ORIGIN_MAX_PAGES : GLOBAL_MAX_PAGES, availablePages);
+  const rest = [];
+  for (let start = 2; start <= pages; start += CONCURRENT_PAGES) {
+    const size = Math.min(CONCURRENT_PAGES, pages - start + 1);
+    rest.push(...await Promise.all(Array.from({ length: size }, (_, index) => page(start + index))));
+  }
   const byId = new Map([first, ...rest].flatMap((result) => result.fares).map((fare) => [fare.id, fare]));
   return {
     fares: [...byId.values()],
     ageMinutes: first.feedAgeMinutes ?? null,
-    failed: [first, ...rest].some((result) => result.status === "provider_unavailable"),
+    failed: (Boolean(query.origin) && availablePages > pages) ||
+      [first, ...rest].some((result) => result.status === "provider_unavailable"),
   };
 }
 

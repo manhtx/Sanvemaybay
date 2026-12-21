@@ -12,7 +12,7 @@ on:
         required: false
         default: "2"
       serpapi_force:
-        description: "Check the nine international coverage gaps now (uses remaining SerpApi quota)"
+        description: "Check international coverage gaps now (uses remaining SerpApi quota)"
         required: false
         default: "false"
       publish_only:

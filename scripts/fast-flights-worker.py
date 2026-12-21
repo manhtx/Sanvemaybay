@@ -953,6 +953,8 @@ SERPAPI_COVERAGE_ROUTES = {
     ("HAN", destination)
     for destination in ("AMS", "BNE", "FCO", "LHR", "MUC", "SFO", "VIE", "YVR", "ZRH")
 }
+SERPAPI_SPARSE_ROUTE = ("VDO", "NRT")
+SERPAPI_COVERAGE_ROUTES.add(SERPAPI_SPARSE_ROUTE)
 
 
 def serpapi_sweep_due(now: datetime) -> bool:
@@ -979,7 +981,7 @@ def select_serpapi_routes(
         return (route["origin_code"], route["destination_code"]) in SERPAPI_COVERAGE_ROUTES
 
     if SERPAPI_MODE == "coverage" or SERPAPI_FORCE:
-        return [route for route in routes if is_coverage_route(route)][:min(9, credits)]
+        return [route for route in routes if is_coverage_route(route)][:min(len(SERPAPI_COVERAGE_ROUTES), credits)]
 
     pool = sorted(
         (route for route in routes if not is_coverage_route(route)),
@@ -1076,9 +1078,21 @@ def run_serpapi_monthly(routes: list[dict[str, Any]], observed_at: str) -> tuple
     credits = account.get("plan_searches_left") if isinstance(account, dict) else None
     if type(credits) is not int or credits < 1:
         raise RuntimeError("SerpApi account quota unavailable or exhausted")
-    for route in select_serpapi_routes(routes, now, min(credits, SERPAPI_MONTHLY_CAP)):
+    remaining = min(credits, SERPAPI_MONTHLY_CAP)
+    selected = select_serpapi_routes(routes, now, remaining)
+    for route_index, route in enumerate(selected):
+        sparse = (route["origin_code"], route["destination_code"]) == SERPAPI_SPARSE_ROUTE
+        # Leave one request for every other selected route before sampling extra dates.
+        extra = min(2, remaining - (len(selected) - route_index)) if sparse else 0
+        shift = today.day % 7 if sparse else 0
         try:
-            found = collect_serpapi_route(route, observed_at, depart, return_day)
+            found = []
+            for offset in range(shift, shift + 1 + extra):
+                remaining -= 1
+                delta = timedelta(days=offset)
+                found = collect_serpapi_route(route, observed_at, depart + delta, return_day + delta)
+                if found:
+                    break
         except Exception as err:
             print(json.dumps({"event": "serpapi_route_failed", "route": f"{route.get('origin_code')}-{route.get('destination_code')}", "reason": type(err).__name__}))
             if isinstance(err, urllib.error.HTTPError) and err.code in {401, 403, 429}:
