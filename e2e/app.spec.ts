@@ -219,3 +219,21 @@ test("account, legal and alert links", async ({ page }) => {
   await page.goto("/nope");
   await expect(page.getByRole("link", { name: /Trang chủ|trang chủ/ }).last()).toBeVisible();
 });
+
+test("wheel over the map zooms the map and never scrolls the page behind it", async ({ page }) => {
+  await serve(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/explore?from=HAN");
+  const map = page.locator("section[aria-label]").filter({ has: page.locator("img[src='/map-world.svg']") }).first();
+  await map.scrollIntoViewIfNeeded();
+  const box = await map.boundingBox();
+  if (!box) throw new Error("map not visible");
+  const mapImg = page.locator("img[src='/map-world.svg']").first();
+  const width = () => mapImg.evaluate((element) => parseFloat((element as HTMLElement).style.width));
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  const widthBefore = await width();
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -120);
+  await expect.poll(width).toBeGreaterThan(widthBefore);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+});

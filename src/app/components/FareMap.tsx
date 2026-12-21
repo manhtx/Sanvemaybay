@@ -90,6 +90,23 @@ export function FareMap({ origin, destinations, planned = [], active, onHover }:
     setCenter({ x: cx - dx / scale, y: cy - dy / scale });
   };
 
+  // A native listener is needed: React's onWheel is passive, so it cannot stop the page from scrolling.
+  // Scrolling over the map zooms it and never scrolls the page behind it.
+  const wheelHandler = useRef<(event: WheelEvent) => void>(() => {});
+  wheelHandler.current = (event: WheelEvent) => {
+    event.preventDefault();
+    if (event.deltaY === 0 || !frame.current) return;
+    const rect = frame.current.getBoundingClientRect();
+    zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX - rect.left, event.clientY - rect.top);
+  };
+  useEffect(() => {
+    const element = frame.current;
+    if (!element) return;
+    const listener = (event: WheelEvent) => wheelHandler.current(event);
+    element.addEventListener("wheel", listener, { passive: false });
+    return () => element.removeEventListener("wheel", listener);
+  }, []);
+
   const small = size.width < 520;
   const labels = pins.map((item) => `${small && zoom < 1.05 ? item.code : cityName(item.code, locale, item.fare.to)} ${formatPriceShort(item.fare.price, locale)}`);
   const sea = small ? { x: 790, y: 430 } : { x: 790, y: 395 };
@@ -127,12 +144,6 @@ export function FareMap({ origin, destinations, planned = [], active, onHover }:
       <div
         ref={frame}
         className={`relative h-[min(70dvh,560px)] w-full cursor-grab overflow-hidden active:cursor-grabbing lg:h-[min(calc(100dvh-12rem),760px)] ${zoom > 1.01 ? "touch-none" : "touch-pan-y"}`}
-        onWheel={(event) => {
-          // Scrolling over the map zooms it around the pointer; scrolling outside the map scrolls the page.
-          if (event.deltaY === 0) return;
-          const rect = event.currentTarget.getBoundingClientRect();
-          zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX - rect.left, event.clientY - rect.top);
-        }}
         onPointerDown={(event) => {
           dragged.current = false;
           drag.current = { x: event.clientX, y: event.clientY };
