@@ -43,6 +43,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
   TPE: { file: "tpe", author: "CEphoto, Uwe Aranas", source: "https://commons.wikimedia.org/wiki/File:Taipei_Taiwan_Taipei-101-Tower-01.jpg", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0" },
   VCA: { file: "vca", author: "Vyacheslav Argenberg", source: "https://commons.wikimedia.org/wiki/File:Can_Tho,_Vietnam,_Floating_Market,_Sale.jpg", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0" },
   VDO: { file: "vdo", author: "Jakub Hałun", source: "https://commons.wikimedia.org/wiki/File:View_of_sea_from_Titov_Island,_Ha_Long_Bay,_Vietnam,_20240128_1337_3732.jpg", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0" },
+  BOM: { file: "bom", author: "Cididity Hat", source: "https://commons.wikimedia.org/wiki/File:Mumbai_Skyline_at_Night.jpg", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0" },
+  CAI: { file: "cai", author: "Vyacheslav Argenberg", source: "https://commons.wikimedia.org/wiki/File:Cairo_skyline,_Panoramic_view,_Egypt.jpg", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0" },
+  CAN: { file: "can", author: "中少", source: "https://commons.wikimedia.org/wiki/File:Guangzhou_Skyline_20190731.jpg", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0" },
+  CGK: { file: "cgk", author: "Gunawan Kartapranata", source: "https://commons.wikimedia.org/wiki/File:Jakarta_Panorama.jpg", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0" },
+  MAD: { file: "mad", author: "Luis García (Zaqarbal)", source: "https://commons.wikimedia.org/wiki/File:Edificios_Skyline_Madrid_03.jpg", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0" },
+  MEX: { file: "mex", author: "Francisco Anzola", source: "https://commons.wikimedia.org/wiki/File:Mexico_City_Skyline_(5604867225).jpg", license: "CC BY 2.0", licenseUrl: "https://creativecommons.org/licenses/by/2.0" },
+  NBO: { file: "nbo", author: "Timothy A. Gonsalves.  Feel free to use my photos, but p", source: "https://commons.wikimedia.org/wiki/File:Buffalo_Nairobi_Skyline_Savannah_Kenya_May19_R1600769.jpg", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0" },
+  VIE: { file: "vie", author: "Sohom Datta", source: "https://commons.wikimedia.org/wiki/File:Vienna_skyline_across_the_Danube_river.jpg", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0" },
 };
 
 /** Airports that serve a city whose photo we already have. */
