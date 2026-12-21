@@ -164,7 +164,7 @@ print(json.dumps({"ok": True}))
   assert.equal(JSON.parse(stdout.trim().split("\n").at(-1)).ok, true);
 });
 
-test("SerpApi focuses on the nine missing HAN routes and budgets the monthly sweep", () => {
+test("SerpApi focuses on uncovered international routes and budgets the monthly sweep", () => {
   execFileSync("python3", ["-c", `
 import importlib.util, sys
 from datetime import datetime, timezone
@@ -179,7 +179,14 @@ w.SERPAPI_FORCE = False
 w.SERPAPI_MODE = "coverage"
 assert w.serpapi_sweep_due(now)
 assert w.select_serpapi_routes(routes, now, 3) == routes[:3]
-assert w.select_serpapi_routes(routes, now, 250) == routes[:9]
+assert w.select_serpapi_routes(routes, now, 250) == routes[:10]
+assert ("VDO", "NRT") in w.SERPAPI_COVERAGE_ROUTES
+attempts = []
+w.serpapi_json = lambda *_: {"plan_searches_left": 11}
+w.collect_serpapi_route = lambda route, _, depart, returned: attempts.append((route["origin_code"], depart, returned)) or []
+w.run_serpapi_monthly(routes, now.isoformat())
+assert len(attempts) == 11 and sum(origin == "VDO" for origin, _, _ in attempts) == 2
+assert attempts[-1][1] != attempts[-2][1]
 w.SERPAPI_MODE = "monthly"
 monthly = w.select_serpapi_routes(routes, now, 250)
 assert len(monthly) == 45 and all(r["origin_code"] == "SGN" for r in monthly)
