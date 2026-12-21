@@ -25,7 +25,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 try:
-    from fast_flights import FlightQuery, Passengers, create_query, get_flights
+    from fast_flights import FlightQuery, Passengers, create_query
     from fast_flights.fetcher import fetch_flights_html
     from fast_flights.parser import (
         Airport,
@@ -40,7 +40,6 @@ except ImportError:  # Allows offline unit testing without scraper wheels instal
     FlightQuery = None  # type: ignore[assignment]
     Passengers = None  # type: ignore[assignment]
     create_query = None  # type: ignore[assignment]
-    get_flights = None  # type: ignore[assignment]
     fetch_flights_html = None  # type: ignore[assignment]
     Airport = None  # type: ignore[assignment]
     CarbonEmission = None  # type: ignore[assignment]
@@ -466,102 +465,137 @@ def normalize_carrier_identity(
     return airline_display, code_display, flight_numbers, flight_number_str
 
 
+class SourceUnavailable(Exception):
+    """The provider answered, but without usable fare data (generic page or no prices).
+
+    This is never "zero flights": it must not be stored or shown as an empty market.
+    """
+
+
+# Stop asking a provider that keeps refusing us. Retrying cannot help and only adds load.
+SOURCE_CIRCUIT_THRESHOLD = 6
+SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"
+SOURCE_CIRCUIT: dict[str, int] = {"consecutive_unavailable": 0}
+
+
+def source_circuit_open() -> bool:
+    return SOURCE_CIRCUIT["consecutive_unavailable"] >= SOURCE_CIRCUIT_THRESHOLD
+
+
+def extract_price(price_data: Any) -> float | None:
+    """Google sends `[[], token]` for itineraries it lists without a price."""
+    if not isinstance(price_data, list) or not price_data:
+        return None
+    first = price_data[0]
+    if not isinstance(first, list) or len(first) < 2:
+        return None
+    price = first[1]
+    if isinstance(price, bool) or not isinstance(price, (int, float)) or price <= 0:
+        return None
+    return price
+
+
+def parse_itinerary(entry: list[Any], price: float) -> Any | None:
+    flight_data = entry[0]
+    typ = flight_data[0] if len(flight_data) > 0 else ""
+    airlines = flight_data[1] if len(flight_data) > 1 and isinstance(flight_data[1], list) else []
+    segments_raw = flight_data[2] if len(flight_data) > 2 and isinstance(flight_data[2], list) else []
+    segments: list[Any] = []
+    for sf in segments_raw:
+        # Dropping one leg would turn a connection into a false direct flight.
+        if not isinstance(sf, list) or len(sf) < 22:
+            return None
+        base_seg = SingleFlight(
+            from_airport=Airport(code=sf[3], name=sf[4]),
+            to_airport=Airport(code=sf[6], name=sf[5]),
+            departure=SimpleDatetime(date=tuple(sf[20]), time=_parse_time(sf[8])),
+            arrival=SimpleDatetime(date=tuple(sf[21]), time=_parse_time(sf[10])),
+            duration=sf[11],
+            plane_type=sf[17],
+        )
+        carrier_code = None
+        flight_num = None
+        carrier_name = None
+        if len(sf) > 22 and isinstance(sf[22], list) and len(sf[22]) >= 2:
+            c_code = str(sf[22][0] or "").strip().upper()
+            f_num = str(sf[22][1] or "").strip()
+            carrier_code = c_code or None
+            if c_code and f_num:
+                flight_num = f"{c_code} {f_num}"
+            if len(sf[22]) >= 4 and sf[22][3]:
+                carrier_name = str(sf[22][3]).strip()
+        segments.append(
+            ParsedSegmentWrapper(
+                segment=base_seg,
+                flight_number=flight_num,
+                carrier_code=carrier_code,
+                carrier_name=carrier_name,
+            )
+        )
+    if not segments:
+        return None
+    return Flights(
+        type=typ,
+        price=price,
+        airlines=airlines,
+        flights=segments,
+        carbon=CarbonEmission(typical_on_route=0, emission=0),
+    )
+
+
+def parse_flights_payload(payload: Any) -> tuple[list[Any], str]:
+    """Parse the Best and Other sections. One malformed itinerary never discards the rest."""
+    listed = priced = 0
+    flights: list[Any] = []
+    last_error: Exception | None = None
+    for index in (3, 2):
+        section = payload[index] if isinstance(payload, list) and len(payload) > index else None
+        rows = section[0] if isinstance(section, list) and section and isinstance(section[0], list) else []
+        for entry in rows:
+            if not isinstance(entry, list) or len(entry) < 2 or not isinstance(entry[0], list):
+                continue
+            listed += 1
+            price = extract_price(entry[1])
+            if price is None:
+                continue
+            priced += 1
+            try:
+                flight = parse_itinerary(entry, price)
+            except (IndexError, KeyError, TypeError, ValueError) as error:
+                last_error = error
+                continue
+            if flight is not None:
+                flights.append(flight)
+    if flights:
+        return flights, "CUSTOM_FULL"
+    if priced:
+        # Prices are there but nothing parses: a real format change that needs a code fix.
+        raise ValueError(f"{priced} priced itineraries, none parseable: {last_error!r}")
+    if listed:
+        raise SourceUnavailable(f"{listed} itineraries listed without any price")
+    return [], "VALID_EMPTY"
+
+
 def fetch_all_flights(query: Any) -> tuple[list[Any], str]:
-    """Fetch flight results across all Google Flights sections (Best flights and Other flights)."""
-    if fetch_flights_html is None or LexborHTMLParser is None or get_flights is None:
+    """Fetch every itinerary Google lists for a query, with exactly one request."""
+    if fetch_flights_html is None or LexborHTMLParser is None:
         raise RuntimeError("fast-flights dependencies are not installed")
 
-    try:
-        html = fetch_flights_html(query)
-        parser = LexborHTMLParser(html)
-        script = parser.css_first(r"script.ds\:1")
-        if not script:
-            return (list(get_flights(query)), "UPSTREAM_DEGRADED_FALLBACK")
-        text = script.text()
-        if "data:" not in text:
-            return (list(get_flights(query)), "UPSTREAM_DEGRADED_FALLBACK")
-        data = text.split("data:", 1)[1].rsplit(",", 1)[0]
-        if data.endswith("errorHasStatus: true"):
-            return ([], "VALID_EMPTY")
-        payload = json.loads(data)
-
-        flights = []
-        candidate_sections = []
-        if len(payload) > 3 and isinstance(payload[3], list) and len(payload[3]) > 0 and isinstance(payload[3][0], list):
-            candidate_sections.append(payload[3][0])
-        if len(payload) > 2 and isinstance(payload[2], list) and len(payload[2]) > 0 and isinstance(payload[2][0], list):
-            candidate_sections.append(payload[2][0])
-
-        for section in candidate_sections:
-            for k in section:
-                if not isinstance(k, list) or len(k) < 2 or not isinstance(k[0], list):
-                    continue
-                flight_data = k[0]
-                price_data = k[1]
-                price = (
-                    price_data[0][1]
-                    if price_data and isinstance(price_data, list) and len(price_data) > 0 and len(price_data[0]) > 1
-                    else None
-                )
-                if price is None or price <= 0:
-                    continue
-                typ = flight_data[0] if len(flight_data) > 0 else ""
-                airlines = flight_data[1] if len(flight_data) > 1 and isinstance(flight_data[1], list) else []
-                segments_raw = flight_data[2] if len(flight_data) > 2 and isinstance(flight_data[2], list) else []
-                sg_flights: list[Any] = []
-                for sf in segments_raw:
-                    if not isinstance(sf, list) or len(sf) < 22:
-                        continue
-                    from_airport = Airport(code=sf[3], name=sf[4])
-                    to_airport = Airport(code=sf[6], name=sf[5])
-                    dep_time = _parse_time(sf[8])
-                    dep_date = tuple(sf[20])
-                    dep = SimpleDatetime(date=dep_date, time=dep_time)
-                    arr_time = _parse_time(sf[10])
-                    arr_date = tuple(sf[21])
-                    arr = SimpleDatetime(date=arr_date, time=arr_time)
-                    plane_type = sf[17]
-                    duration = sf[11]
-                    base_seg = SingleFlight(
-                        from_airport=from_airport,
-                        to_airport=to_airport,
-                        departure=dep,
-                        arrival=arr,
-                        duration=duration,
-                        plane_type=plane_type,
-                    )
-                    carrier_code = None
-                    flight_num = None
-                    carrier_name = None
-                    if len(sf) > 22 and isinstance(sf[22], list) and len(sf[22]) >= 2:
-                        c_code = str(sf[22][0] or "").strip().upper()
-                        f_num = str(sf[22][1] or "").strip()
-                        carrier_code = c_code or None
-                        if c_code and f_num:
-                            flight_num = f"{c_code} {f_num}"
-                        if len(sf[22]) >= 4 and sf[22][3]:
-                            carrier_name = str(sf[22][3]).strip()
-                    sg_flights.append(
-                        ParsedSegmentWrapper(
-                            segment=base_seg,
-                            flight_number=flight_num,
-                            carrier_code=carrier_code,
-                            carrier_name=carrier_name,
-                        )
-                    )
-                if sg_flights:
-                    flights.append(
-                        Flights(
-                            type=typ,
-                            price=price,
-                            airlines=airlines,
-                            flights=sg_flights,
-                            carbon=CarbonEmission(typical_on_route=0, emission=0),
-                        )
-                    )
-        return (flights, "CUSTOM_FULL") if flights else (list(get_flights(query)), "UPSTREAM_DEGRADED_FALLBACK")
-    except Exception:
-        return (list(get_flights(query)), "UPSTREAM_DEGRADED_FALLBACK")
+    document = LexborHTMLParser(fetch_flights_html(query))
+    title_node = document.css_first("title")
+    # Result pages are titled "<origin> đi <destination> | Google ..."; the generic
+    # landing page has no route in its title and says nothing about this route.
+    if title_node is None or "|" not in title_node.text():
+        raise SourceUnavailable("generic page returned instead of route results")
+    script = document.css_first(r"script.ds\:1")
+    text = script.text() if script else ""
+    if "data:" not in text:
+        raise SourceUnavailable("route page carries no fare data")
+    raw = text.split("data:", 1)[1].lstrip()
+    payload, end = json.JSONDecoder().raw_decode(raw)
+    if "errorHasStatus: true" in raw[end:end + 200]:
+        raise SourceUnavailable("provider reported an error for this query")
+    return parse_flights_payload(payload)
 
 
 def normalize(result: Any, route: dict[str, Any], outbound: str, returned: str, observed_at: str) -> dict[str, Any] | None:
@@ -829,6 +863,10 @@ def search_route(
         "failure_reasons": [],
     }
     for outbound, returned in windows:
+        if source_circuit_open():
+            metrics["windows_skipped_source_unavailable"] = metrics.get("windows_skipped_source_unavailable", 0) + 1
+            metrics["window_outcomes"].append(SOURCE_UNAVAILABLE)
+            continue
         metrics["windows_attempted"] += 1
         window_outcome = "UNKNOWN_ERROR"
         try:
@@ -844,18 +882,16 @@ def search_route(
                 language="vi",
             )
             results, parser_mode = fetch_all_flights(query)
-            if parser_mode == "UPSTREAM_DEGRADED_FALLBACK":
-                metrics["has_degraded_parser"] = True
-                window_outcome = "DEGRADED_FALLBACK"
-            elif len(results) == 0:
-                window_outcome = "VERIFIED_EMPTY"
-            else:
-                window_outcome = "COMPLETE"
+            window_outcome = "COMPLETE" if results else "VERIFIED_EMPTY"
+            SOURCE_CIRCUIT["consecutive_unavailable"] = 0
             metrics.setdefault("parser_modes", []).append(parser_mode)
         except Exception as error:
             metrics["windows_failed"] += 1
             err_str = str(error)
-            if isinstance(error, (IndexError, KeyError, TypeError, ValueError)):
+            if isinstance(error, SourceUnavailable):
+                window_outcome = SOURCE_UNAVAILABLE
+                SOURCE_CIRCUIT["consecutive_unavailable"] += 1
+            elif isinstance(error, (IndexError, KeyError, TypeError, ValueError)):
                 window_outcome = "PARSER_SCHEMA_DRIFT"
             elif "429" in err_str or "rate limit" in err_str.lower():
                 window_outcome = "RATE_LIMITED"
@@ -1054,6 +1090,19 @@ def direct_ingest(
     }
 
 
+def write_step_output(name: str, value: str) -> None:
+    path = os.environ.get("GITHUB_OUTPUT", "").strip()
+    if path:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"{name}={value}\n")
+
+
+def is_provider_outage(route_metrics: dict[str, dict[str, Any]]) -> bool:
+    """True only when every window failed because the provider withheld fares."""
+    outcomes = [o for metrics in route_metrics.values() for o in metrics.get("window_outcomes", [])]
+    return bool(outcomes) and all(o == SOURCE_UNAVAILABLE for o in outcomes)
+
+
 def main() -> int:
     started = time.monotonic()
     base_url = env("VITE_SUPABASE_URL").rstrip("/")
@@ -1076,7 +1125,7 @@ def main() -> int:
     remaining_queries = MAX_QUERY_BUDGET
 
     for route in routes:
-        if remaining_queries <= 0:
+        if remaining_queries <= 0 or (source_circuit_open() and len(TRAVELPAYOUTS_TOKEN) < 8):
             break
         desired_windows = PRIORITY_WINDOWS_PER_ROUTE if is_priority_route(route) else WINDOW_LIMIT
         allocated_windows = min(desired_windows, remaining_queries)
@@ -1090,6 +1139,13 @@ def main() -> int:
             remaining_queries -= 1
             failures.append({"route": f"{route.get('origin_code')}-{route.get('destination_code')}", "reason": str(error)})
 
+    if not observations and not failures and is_provider_outage(route_metrics):
+        # Not a code defect: stored fares stay untouched, and the production smoke
+        # opens a single incident once the feed is really stale.
+        write_step_output("has_observations", "false")
+        print("::warning title=Fare source unavailable::The provider returned no fares; existing data was left untouched.")
+        print(json.dumps({"event": "fare_source_unavailable", "run_id": RUN_ID, "routes": len(route_metrics)}))
+        return 0
     if not observations:
         raise RuntimeError(json.dumps({"message": "fast-flights returned no observations", "failures": failures}))
     if DRY_RUN:
@@ -1107,6 +1163,7 @@ def main() -> int:
             payload["observations_data"] = observations
         print(json.dumps(payload))
         return 0
+    write_step_output("has_observations", "true")
     result = direct_ingest(base_url, supabase_secret_key, scanned_routes, observations, route_metrics)
     print(json.dumps({
         "event": "fast_flights_run_completed",

@@ -1,13 +1,4 @@
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceLine,
-} from "recharts";
+import { PriceLineChart } from "./PriceLineChart";
 import { PricePoint } from "../data/deals";
 import { buildPriceAnalytics } from "../domain/priceAnalytics";
 import { forecastPriceEnhanced } from "../domain/priceForecastModel";
@@ -24,21 +15,6 @@ interface PriceHistoryChartProps {
 const formatMillion = (value: number) => {
   if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
   return `${(value / 1000).toFixed(0)}k`;
-};
-
-const CustomTooltip = ({ active, payload, label }: any) => {
-  if (active && payload && payload.length) {
-    const value = payload[0].value;
-    return (
-      <div className="bg-white border border-stone-200 rounded-lg p-3 shadow-lg">
-        <p className="text-stone-500 text-xs mb-1">{label}</p>
-        <p className="text-stone-900 text-sm font-bold font-mono">
-          {formatMillion(value)}₫
-        </p>
-      </div>
-    );
-  }
-  return null;
 };
 
 export function PriceHistoryChart({ data, currentPrice, normalPrice }: PriceHistoryChartProps) {
@@ -92,47 +68,7 @@ export function PriceHistoryChart({ data, currentPrice, normalPrice }: PriceHist
 
       <div style={{ height: 200 }}>
         {visibleData.length ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={visibleData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="priceGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#2563eb" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-              <XAxis
-                dataKey="date"
-                tick={{ fill: "#64748b", fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fill: "#64748b", fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-                tickFormatter={formatMillion}
-                width={45}
-              />
-              <Tooltip content={<CustomTooltip />} />
-              <ReferenceLine
-                y={normalPrice}
-                stroke="#dc2626"
-                strokeDasharray="4 4"
-                strokeOpacity={0.7}
-                label={{ value: "Median tham chiếu", fill: "#dc2626", fontSize: 10, position: "right" }}
-              />
-              <Area
-                type="monotone"
-                dataKey="price"
-                stroke="#2563eb"
-                strokeWidth={2}
-                fill="url(#priceGradient)"
-                dot={{ fill: "#2563eb", r: 3, strokeWidth: 0 }}
-                activeDot={{ fill: "#2563eb", r: 5, stroke: "#fff", strokeWidth: 2 }}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+          <PriceLineChart data={visibleData} referencePrice={normalPrice} formatPrice={formatMillion} />
         ) : (
           <div className="h-full flex items-center justify-center text-stone-500 text-sm">
             Chưa có quan sát hợp lệ trong khoảng này.

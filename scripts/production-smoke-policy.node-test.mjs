@@ -148,3 +148,22 @@ test("production-smoke.yml enforces 3-hour cron, checkout@v5, issue permissions,
   assert.match(workflow, /gh run list/, "production smoke must inspect prior workflow runs");
   assert.match(workflow, /gh issue/, "production smoke must manage production-incident issues via gh issue");
 });
+
+test("a fare data outage opens one incident, keeps updating it silently, never fails the job, and closes on recovery", () => {
+  const critical = [{ name: "public-web", ok: true, detail: "HTTP 200" }];
+  const outage = [{ name: "fare-source-alive", ok: false, incident: true, detail: "newest fare is 4000 minutes old" }];
+
+  const first = evaluateSmokeOutcome({ criticalChecks: critical, qualityChecks: outage, currentRunId: "1" });
+  assert.equal(first.shouldFailJob, false);
+  assert.equal(first.issueAction.type, "create");
+  assert.match(first.issueAction.body, /4000 minutes/);
+  assert.equal(extractLastFailedRunId(first.issueAction.body), null, "data outages must not count as critical failures");
+
+  const openIssues = [{ number: 7, title: "x", body: first.issueAction.body }];
+  const second = evaluateSmokeOutcome({ criticalChecks: critical, qualityChecks: outage, currentRunId: "2", openIssues });
+  assert.equal(second.issueAction.type, "update");
+  assert.equal(second.shouldFailJob, false);
+
+  const recovered = evaluateSmokeOutcome({ criticalChecks: critical, qualityChecks: [{ ...outage[0], ok: true }], currentRunId: "3", openIssues });
+  assert.equal(recovered.issueAction.type, "close");
+});

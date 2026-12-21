@@ -81,8 +81,9 @@ export function buildIncidentIssueBody({
     `- **Consecutive critical failures:** ${consecutiveCriticalFailures}`,
     `- **Latest run:** ${runUrl ? `[Run #${runIdStr}](${runUrl})` : `Run #${runIdStr}`}`,
     "",
-    "### Failing Critical Checks",
-    ...criticalFailures.map((item) => `- **${item.name}**: ${item.detail}`),
+    ...(criticalFailures.length > 0
+      ? ["### Failing Critical Checks", ...criticalFailures.map((item) => `- **${item.name}**: ${item.detail}`)]
+      : ["### Fare data outage", "The site is up, but it has no fresh fares to show."]),
   ];
 
   if (qualityWarnings.length > 0) {
@@ -93,12 +94,18 @@ export function buildIncidentIssueBody({
     "",
     "---",
     "_This issue is automatically maintained by `.github/workflows/production-smoke.yml` and will close automatically once all critical checks pass._",
-    `${LAST_FAILED_RUN_MARKER_PREFIX}${runIdStr} -->`,
   );
+  // Only critical failures count towards "two in a row".
+  if (criticalFailures.length > 0) lines.push(`${LAST_FAILED_RUN_MARKER_PREFIX}${runIdStr} -->`);
 
   return lines.join("\n");
 }
 
+/**
+ * Quality checks marked `incident` are real outages for users (no fresh fares),
+ * so they own the single incident issue. They never fail the job: a red run
+ * every few hours is noise, one open issue is a signal.
+ */
 export function evaluateSmokeOutcome({
   criticalChecks = [],
   qualityChecks = [],
@@ -112,6 +119,7 @@ export function evaluateSmokeOutcome({
   const criticalFailures = criticalChecks.filter((item) => !item.ok);
   const qualityWarnings = qualityChecks.filter((item) => !item.ok);
   const criticalPassed = criticalFailures.length === 0;
+  const dataIncidents = qualityWarnings.filter((item) => item.incident === true);
 
   const prevRun = findPreviousCompletedRun(previousRuns, currentRunId);
   const prevRunId = prevRun?.databaseId != null ? String(prevRun.databaseId) : null;
@@ -126,7 +134,26 @@ export function evaluateSmokeOutcome({
   );
 
   if (criticalPassed) {
-    const issueAction = openIncident
+    const incidentBody = dataIncidents.length > 0
+      ? buildIncidentIssueBody({
+          criticalFailures: [],
+          qualityWarnings,
+          currentRunId,
+          runUrl,
+          timestampIso: nowIso,
+          consecutiveCriticalFailures: 0,
+        })
+      : "";
+    const issueAction = dataIncidents.length > 0
+      ? openIncident
+        ? { type: "update", issueNumber: openIncident.number, body: incidentBody }
+        : {
+            type: "create",
+            title: "🚨 Farely: nguồn giá vé đang ngừng cập nhật",
+            label: INCIDENT_LABEL,
+            body: incidentBody,
+          }
+      : openIncident
       ? {
           type: "close",
           issueNumbers: openIssues.map((issue) => issue.number),

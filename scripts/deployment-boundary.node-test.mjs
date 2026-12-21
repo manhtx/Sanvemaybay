@@ -92,3 +92,13 @@ test("deploy workflow dispatch inputs define strict environment choices, concurr
   const duration = performance.now() - start;
   assert.ok(duration < 50, `10,000 deploy boundary checks took ${duration.toFixed(2)}ms, expected < 50ms`);
 });
+
+test("a push never deploys runtime code ahead of pending migrations, and an outage never runs retention", async () => {
+  const workflow = await readFile(workflowUrl, "utf8");
+  for (const step of ["Configure project secrets", "Deploy runtime functions", "Smoke test public runtime boundaries"]) {
+    assert.ok(workflow.includes(`- name: ${step}\n        if: steps.parity.outputs.deploy == 'true'`), step);
+  }
+  assert.match(workflow, /id: parity\n[\s\S]*?shell: bash/, "piping parity through tee needs pipefail");
+  const pipeline = await readFile(new URL("../.github/workflows/fast-flights-pipeline.yml", import.meta.url), "utf8");
+  assert.equal(pipeline.split("if: steps.discover.outputs.has_observations == 'true'").length - 1, 4);
+});

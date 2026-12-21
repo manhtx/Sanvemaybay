@@ -726,6 +726,18 @@ export async function getFareObservations(fromCode: string, toCode: string): Pro
   return [];
 }
 
+const PRICE_HISTORY_ROW_LIMIT = 1000;
+
+/** One point per day (the lowest price seen that day), oldest first. */
+export function toDailyLowestPrices(points: PricePoint[]): PricePoint[] {
+  const lowest = new Map<string, number>();
+  for (const { date, price } of points) {
+    const known = lowest.get(date);
+    if (known === undefined || price < known) lowest.set(date, price);
+  }
+  return [...lowest].map(([date, price]) => ({ date, price })).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export async function getPriceHistory(fromCode: string, toCode: string): Promise<PricePoint[]> {
   if (!isSupabaseConfigured) return [];
   try {
@@ -735,8 +747,8 @@ export async function getPriceHistory(fromCode: string, toCode: string): Promise
       .select("observed_at, price, depart_local_date")
       .eq("origin_airport", fromCode)
       .eq("destination_airport", toCode)
-      .order("observed_at", { ascending: true })
-      .limit(180);
+      .order("observed_at", { ascending: false })
+      .limit(PRICE_HISTORY_ROW_LIMIT);
 
     if (!canonicalError && canonicalData && canonicalData.length > 0) {
       const points = canonicalData
@@ -745,7 +757,7 @@ export async function getPriceHistory(fromCode: string, toCode: string): Promise
           price: Number(d.price),
         }))
         .filter((p: PricePoint) => p.date && Number.isFinite(p.price) && p.price > 0);
-      if (points.length > 0) return points;
+      if (points.length > 0) return toDailyLowestPrices(points);
     }
 
     // 2. Fallback to legacy price_history with deduplication
@@ -754,11 +766,11 @@ export async function getPriceHistory(fromCode: string, toCode: string): Promise
       .select("date, price")
       .eq("from_code", fromCode)
       .eq("to_code", toCode)
-      .order("date", { ascending: true })
-      .limit(180);
+      .order("date", { ascending: false })
+      .limit(PRICE_HISTORY_ROW_LIMIT);
     if (!error && data && data.length > 0) {
       const mapped = mapPriceHistoryRows(data);
-      if (mapped.length > 0) return mapped;
+      if (mapped.length > 0) return toDailyLowestPrices(mapped);
     }
   } catch {
     reportClientIssue("price_history_unavailable");

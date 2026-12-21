@@ -93,3 +93,71 @@ print(json.dumps({"ok": True, "tet_windows": len(tet_windows), "regular_windows"
   assert.ok(result.tet_windows >= 24);
   assert.ok(result.regular_windows >= 30);
 });
+
+test("fast-flights-worker: a provider that withholds fares is an outage, never an empty market or a crash", () => {
+  const pyScript = `
+import importlib.util, json, os, tempfile
+spec = importlib.util.spec_from_file_location("worker", "scripts/fast-flights-worker.py")
+w = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(w)
+
+class Box:
+    def __init__(self, **kw): self.__dict__.update(kw)
+for name in ("Airport", "SimpleDatetime", "SingleFlight", "Flights", "CarbonEmission"):
+    setattr(w, name, Box)
+w._parse_time = lambda v: tuple(v)
+
+def leg(size=23):
+    sf = [None] * 23
+    sf[3], sf[4], sf[5], sf[6] = "HAN", "Noi Bai", "Suvarnabhumi", "BKK"
+    sf[8], sf[10], sf[11], sf[17] = [8, 0], [10, 0], 120, "A321"
+    sf[20], sf[21], sf[22] = [2027, 1, 19], [2027, 1, 19], ["VN", "611", None, "Vietnam Airlines"]
+    return sf[:size]
+def entry(price, legs): return [["VN", ["Vietnam Airlines"], legs], price]
+def payload(*rows): return [None, None, None, [list(rows)]]
+
+# An unpriced row (the shape that crashed production) and a malformed row do not discard good ones
+bad = leg(); bad[20] = None
+flights, mode = w.parse_flights_payload(payload(entry([[], "tok"], [leg()]), entry([[None, 5550000], "tok"], [leg()]), entry([[None, 1], "t"], [bad])))
+assert (len(flights), mode, flights[0].price) == (1, "CUSTOM_FULL", 5550000)
+
+# A truncated leg must not become a false direct flight
+try:
+    w.parse_flights_payload(payload(entry([[None, 9], "t"], [leg(), leg(10)]))); raise SystemExit("expected drift")
+except ValueError: pass
+
+try:
+    w.parse_flights_payload(payload(entry([[], "tok"], [leg()]))); raise SystemExit("expected outage")
+except w.SourceUnavailable: pass
+assert w.parse_flights_payload(payload()) == ([], "VALID_EMPTY")
+
+# After six refusals the worker stops asking
+calls = []
+w.create_query = w.FlightQuery = w.Passengers = lambda **kw: kw
+def refuse(query):
+    calls.append(1); raise w.SourceUnavailable("generic page")
+w.fetch_all_flights = refuse
+route = {"id": "r", "origin_code": "HAN", "destination_code": "BKK", "origin_name": "a", "destination_name": "b", "country": "c", "region": "asia"}
+os.environ.update(VITE_SUPABASE_URL="https://x.invalid", VITE_SUPABASE_ANON_KEY="k", SUPABASE_SECRET_KEY="k")
+out = tempfile.NamedTemporaryFile(delete=False).name
+os.environ["GITHUB_OUTPUT"] = out
+w.TRAVELPAYOUTS_TOKEN = ""
+w.request_json = lambda *a, **k: [dict(route, id=str(i)) for i in range(20)]
+def forbidden(*a, **k): raise SystemExit("an outage must not write to the database")
+w.direct_ingest = forbidden
+assert w.main() == 0
+assert len(calls) == w.SOURCE_CIRCUIT_THRESHOLD, len(calls)
+assert open(out).read() == "has_observations=false\\n"
+
+# A genuine parser break still fails loudly
+w.SOURCE_CIRCUIT["consecutive_unavailable"] = 0
+def broken(query): raise ValueError("format changed")
+w.fetch_all_flights = broken
+try:
+    w.main(); raise SystemExit("expected failure")
+except RuntimeError: pass
+print(json.dumps({"ok": True}))
+`;
+  const stdout = execFileSync("python3", ["-c", pyScript], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  assert.equal(JSON.parse(stdout.trim().split("\n").at(-1)).ok, true);
+});

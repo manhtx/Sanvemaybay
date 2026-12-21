@@ -297,10 +297,10 @@ test("search applies and persists stop and inclusive date preferences", async ({
   await expect(page.getByLabel("Ngày khởi hành đến")).toHaveValue("2099-10-01");
 });
 
-test("advisor route redirects to search surface", async ({ page }) => {
+test("advisor route opens the trip advisor", async ({ page }) => {
   await page.goto("/advisor");
-  await expect(page).toHaveURL(/\/search$/);
-  await expect(page.getByRole("heading", { name: /Tìm kiếm cơ hội/i })).toBeVisible();
+  await expect(page).toHaveURL(/\/advisor$/);
+  await expect(page.getByRole("heading", { name: /Cố vấn hành trình/i })).toBeVisible();
 });
 
 test("deal detail displays comparison and cost for a populated deal fixture", async ({ page }) => {

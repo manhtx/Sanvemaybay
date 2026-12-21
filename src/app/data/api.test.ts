@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterDeals, isActiveFeedDeal, mapDealRow, mapObservedFare, mapPriceHistoryRows, parseFeedEnvelope, sanitizeBookingUrl } from "./api";
+import { filterDeals, isActiveFeedDeal, mapDealRow, mapObservedFare, mapPriceHistoryRows, parseFeedEnvelope, sanitizeBookingUrl, toDailyLowestPrices } from "./api";
 import { normalizeAIInsight } from "./deals";
 
 describe("mapDealRow", () => {
@@ -310,5 +310,20 @@ describe("mapObservedFare", () => {
     expect(cxrBkkAnomaly.airlineCode).not.toBe("MULTI");
     expect(cxrBkkAnomaly.flightNumbers).toEqual(["9G 101", "FD 655"]);
     expect(cxrBkkAnomaly.expiresIn).toBe("Cập nhật 3 giờ trước");
+  });
+});
+
+describe("toDailyLowestPrices", () => {
+  it("keeps the lowest price of each day in chronological order", () => {
+    expect(
+      toDailyLowestPrices([
+        { date: "2026-12-20", price: 5 },
+        { date: "2026-12-20", price: 3 },
+        { date: "2026-12-18", price: 9 },
+      ]),
+    ).toEqual([
+      { date: "2026-12-18", price: 9 },
+      { date: "2026-12-20", price: 3 },
+    ]);
   });
 });

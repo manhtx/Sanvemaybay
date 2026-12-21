@@ -229,6 +229,11 @@ jobs:
                   fresh_notes.append(f'observed feed age exceeds 720 minutes: {age}')
               record('/tmp/smoke-quality.jsonl', 'observed-freshness', fresh_ok, '; '.join(fresh_notes))
 
+              # Outage users can feel: nothing newer than 48h. Opens one issue, never a failed run.
+              outage = not isinstance(age, (int, float)) or age > 2880
+              with open('/tmp/smoke-quality.jsonl', 'a', encoding='utf-8') as fh:
+                  fh.write(json.dumps({'name': 'fare-source-alive', 'ok': not outage, 'incident': True, 'detail': f'newest fare is {age} minutes old (limit 2880)'}) + '\n')
+
               inv_ok = isinstance(total, int) and total >= minimum
               record('/tmp/smoke-quality.jsonl', 'observed-inventory', inv_ok, f'total={total} (target >= {minimum})')
 

@@ -20,6 +20,9 @@ export default defineConfig({
           if (id.includes('@supabase') || id.includes('/lib/supabase.ts')) {
             return 'supabase';
           }
+          if (id.includes('/src/app/domain/i18n.ts')) {
+            return 'i18n';
+          }
           if (id.includes('/src/app/data/api.ts')) {
             return 'api';
           }

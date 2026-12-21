@@ -30,6 +30,7 @@ jobs:
       - name: Install fast-flights worker
         run: python -m pip install --disable-pip-version-check "fast-flights==3.1.0" "typing_extensions>=4.12.0"
       - name: Discover and ingest indicative observations
+        id: discover
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
@@ -46,12 +47,14 @@ jobs:
           FLYCHEAP_RUN_ID: github-${{ github.run_id }}-${{ github.run_attempt }}
         run: python scripts/fast-flights-worker.py
       - name: Analyze eligible provider observations
+        if: steps.discover.outputs.has_observations == 'true'
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
         run: node scripts/orchestrate-analyzer.mjs
       - name: Refresh precomputed observed-fare read model
+        if: steps.discover.outputs.has_observations == 'true'
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
@@ -66,12 +69,14 @@ jobs:
             -H "x-internal-secret: $INTERNAL_FUNCTION_SECRET" \
             --data '{}'
       - name: Refresh public feed snapshot
+        if: steps.discover.outputs.has_observations == 'true'
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
           python scripts/refresh-feed-snapshot.py
       - name: Apply bounded data retention
+        if: steps.discover.outputs.has_observations == 'true'
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}

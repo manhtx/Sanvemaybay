@@ -55,7 +55,7 @@ test('performance budgets: entry chunks meet strict individual size budgets (mai
   }
 });
 
-test('performance budgets: total JavaScript bundle footprint budget (< 1.2 MB uncompressed)', () => {
+test('performance budgets: total JavaScript bundle footprint budget (< 1.25 MB uncompressed)', () => {
   const distAssetsDir = ensureBuildOutput();
   const jsFiles = readdirSync(distAssetsDir).filter((f) => f.endsWith('.js'));
 
@@ -64,10 +64,13 @@ test('performance budgets: total JavaScript bundle footprint budget (< 1.2 MB un
     totalJsBytes += statSync(join(distAssetsDir, file)).size;
   }
 
-  const maxTotalJsBudget = 1200 * 1024; // 1.2 MB
+  // Sum of every lazy route, not what one visit downloads (the entry budget above covers that).
+  // Raised from 1200 KB on 2026-12-21 for the routes added since; bring it back down when the
+  // UI refactor merges the duplicate pages (docs/UI_REFACTOR_PLAN.md, section 4.6).
+  const maxTotalJsBudget = 1250 * 1024;
   assert.ok(
     totalJsBytes < maxTotalJsBudget,
-    `Total JavaScript assets exceed 1.2MB budget: ${totalJsBytes} bytes >= ${maxTotalJsBudget} bytes`
+    `Total JavaScript assets exceed budget: ${totalJsBytes} bytes >= ${maxTotalJsBudget} bytes`
   );
 });
 
