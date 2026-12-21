@@ -944,6 +944,102 @@ def search_route(
     return list(observations.values()), metrics
 
 
+SERPAPI_KEY = os.environ.get("SERPAPI_API_KEY", "").strip()
+SERPAPI_MONTHLY_CAP = int(os.environ.get("FAST_FLIGHTS_SERPAPI_CAP", "240"))
+SERPAPI_FORCE = os.environ.get("FAST_FLIGHTS_SERPAPI_FORCE", "false").lower() == "true"
+
+
+def serpapi_sweep_due(now: datetime) -> bool:
+    """One sweep per month: the 03:17 UTC hourly run on day 1. Forced runs bypass the gate."""
+    return SERPAPI_FORCE or (now.day == 1 and now.hour == 3)
+
+
+def collect_serpapi_route(route: dict[str, Any], observed_at: str, depart: date, return_day: date) -> list[dict[str, Any]]:
+    """One SerpApi Google Flights query per route (round trip, fixed dates). Free tier is 250 searches/month."""
+    origin_code = str(route["origin_code"]).upper()
+    destination_code = str(route["destination_code"]).upper()
+    params = urllib.parse.urlencode({
+        "engine": "google_flights",
+        "departure_id": origin_code,
+        "arrival_id": destination_code,
+        "outbound_date": depart.isoformat(),
+        "return_date": return_day.isoformat(),
+        "type": "1",
+        "currency": "VND",
+        "hl": "vi",
+        "gl": "vn",
+        "sort_by": "2",
+        "api_key": SERPAPI_KEY,
+    })
+    payload = request_json(f"https://serpapi.com/search.json?{params}", {"Accept": "application/json"})
+    if not isinstance(payload, dict) or payload.get("error"):
+        raise RuntimeError(f"serpapi: {payload.get('error') if isinstance(payload, dict) else 'bad payload'}")
+    rows: dict[str, dict[str, Any]] = {}
+    for offer in (payload.get("best_flights") or []) + (payload.get("other_flights") or []):
+        legs = offer.get("flights") or []
+        if not legs or not isinstance(offer.get("price"), (int, float)) or offer["price"] <= 0:
+            continue
+        first = legs[0]
+        airline_name = str(first.get("airline") or "").strip()
+        flight_number = str(first.get("flight_number") or "").strip() or None
+        airline_code = (flight_number or "").split(" ")[0].upper() if flight_number else airline_name[:2].upper()
+        dep_time = str(((first.get("departure_airport") or {}).get("time")) or "")
+        if len(dep_time) < 10:
+            continue
+        stops = max(0, len(legs) - 1)
+        duration_min = int(offer.get("total_duration") or 0)
+        itinerary_key = ":".join([origin_code, destination_code, dep_time[:10], return_day.isoformat(), flight_number or airline_code, str(stops), "serp"])
+        price = round(float(offer["price"]))
+        existing = rows.get(itinerary_key)
+        if existing and existing["price"] <= price:
+            continue
+        rows[itinerary_key] = {
+            "origin": route["origin_name"],
+            "origin_code": origin_code,
+            "destination": route["destination_name"],
+            "destination_code": destination_code,
+            "country": route["country"],
+            "region": route["region"],
+            "price": price,
+            "currency": "VND",
+            "date": dep_time[:10],
+            "return_date": return_day.isoformat(),
+            "airline": airline_name or airline_code,
+            "airline_code": airline_code,
+            "flight_number": flight_number,
+            "flight_numbers": [flight_number] if flight_number else [],
+            "stops": stops,
+            "duration": f"{duration_min // 60}h {duration_min % 60}m",
+            "booking_url": google_source_url(origin_code, destination_code, dep_time[:10], return_day.isoformat()),
+            "source": "serpapi_google_flights",
+            "link_kind": "indicative",
+            "affiliate_network": None,
+            "affiliate_url": None,
+            "itinerary_key": itinerary_key,
+            "timestamp": observed_at,
+        }
+    return list(rows.values())
+
+
+def run_serpapi_monthly(routes: list[dict[str, Any]], observed_at: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Returns (observations, routes_with_rows). Stops at the monthly cap so the free quota is never exceeded."""
+    today = datetime.now(timezone.utc).date()
+    depart = today + timedelta(days=30)
+    return_day = depart + timedelta(days=TRIP_LENGTH_DEFAULT)
+    observations: list[dict[str, Any]] = []
+    with_rows: list[dict[str, Any]] = []
+    for route in routes[:SERPAPI_MONTHLY_CAP]:
+        try:
+            found = collect_serpapi_route(route, observed_at, depart, return_day)
+        except Exception as err:
+            print(json.dumps({"event": "serpapi_route_failed", "route": f"{route.get('origin_code')}-{route.get('destination_code')}", "reason": str(err)[:200]}))
+            continue
+        if found:
+            observations.extend(found)
+            with_rows.append(route)
+    return observations, with_rows
+
+
 def classify_failure(error_msg: str) -> str:
     msg = error_msg.lower()
     if "429" in msg or "rate limit" in msg:
@@ -1144,6 +1240,13 @@ def main() -> int:
         except Exception as error:
             remaining_queries -= 1
             failures.append({"route": f"{route.get('origin_code')}-{route.get('destination_code')}", "reason": str(error)})
+
+    if SERPAPI_KEY and serpapi_sweep_due(datetime.now(timezone.utc)):
+        serp_obs, serp_routes = run_serpapi_monthly(all_enabled_routes, datetime.now(timezone.utc).isoformat())
+        observations.extend(serp_obs)
+        known = {f"{r['origin_code']}:{r['destination_code']}" for r in scanned_routes}
+        scanned_routes.extend(r for r in serp_routes if f"{r['origin_code']}:{r['destination_code']}" not in known)
+        print(json.dumps({"event": "serpapi_monthly_sweep", "routes_with_rows": len(serp_routes), "observations": len(serp_obs)}))
 
     if not observations and not failures and is_provider_outage(route_metrics):
         # Not a code defect: stored fares stay untouched, and the production smoke

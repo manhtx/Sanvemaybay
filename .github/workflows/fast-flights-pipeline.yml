@@ -42,6 +42,7 @@ jobs:
           FAST_FLIGHTS_MAX_QUERIES: "80"
           FAST_FLIGHTS_START_OFFSET: "3"
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
           TRAVELPAYOUTS_MARKER: ${{ vars.TRAVELPAYOUTS_MARKER }}
           DEPLOYED_COMMIT: ${{ github.sha }}
           FLYCHEAP_RUN_ID: github-${{ github.run_id }}-${{ github.run_attempt }}
