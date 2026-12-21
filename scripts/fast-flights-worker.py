@@ -814,7 +814,7 @@ def collect_travelpayouts_route(
     collected: dict[str, dict[str, Any]] = {}
     headers = {"X-Access-Token": clean_token, "Accept": "application/json"}
 
-    for month in months[:3]:
+    for month in months[:5]:  # the next three months plus the Tet months
         params = urllib.parse.urlencode({
             "origin": route["origin_code"],
             "destination": route["destination_code"],
