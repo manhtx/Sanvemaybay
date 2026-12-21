@@ -220,6 +220,9 @@ function RouteView({ from, to }: { from: string; to: string }) {
                   {shown.length > 1 ? (
                     <>
                       <p className="mb-2 text-sm text-muted">{copy.futureLegend}</p>
+                      {!shown.some((point) => point.date <= todayIso) && (
+                        <p className="mb-2 text-sm text-muted">{locale === "vi" ? "Tuyến này chưa có lịch sử giá đã qua; lịch sử sẽ dần đầy đủ theo các lượt quét." : "No past prices for this route yet; history builds up with each scan."}</p>
+                      )}
                       <PriceLineChart data={shown} futureFrom={todayIso} referencePrice={verdict.typical ?? 0} referenceLabel={copy.typicalLabel} formatPrice={(value) => formatPriceShort(value, locale)} height={210} />
                     </>
                   ) : (

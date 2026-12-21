@@ -7,7 +7,7 @@ import { MAP_HEIGHT, MAP_WIDTH, project } from "../domain/asiaMap";
 import { provenSaving, type Destination } from "../domain/fareFilters";
 import { placeLabels } from "../domain/mapLabels";
 import { formatPrice, formatPriceShort } from "../lib/format";
-import { farePath } from "../lib/routes";
+import { farePath, routePath } from "../lib/routes";
 import { useLocale } from "../lib/useLocale";
 
 interface FareMapProps {
@@ -202,13 +202,17 @@ export function FareMap({ origin, destinations, planned = [], active, onHover }:
         })}
 
         {plannedPins.map((item, index) => (
-          <span
+          <Link
             key={`planned-label-${item.code}`}
-            className="pointer-events-none absolute z-10 flex items-center justify-center whitespace-nowrap rounded-full bg-white/85 px-2.5 text-xs text-muted shadow-sm"
+            to={routePath(origin, item.code)}
+            draggable={false}
+            onClick={(event) => dragged.current && event.preventDefault()}
+            aria-label={`${plannedLabels[index]}: ${locale === "vi" ? "chưa có giá" : "no fare yet"}`}
+            className="absolute z-10 flex items-center justify-center whitespace-nowrap rounded-full bg-white/85 px-2.5 text-xs text-muted shadow-sm hover:text-ink"
             style={boxes[pins.length + index]}
           >
             {plannedLabels[index]}
-          </span>
+          </Link>
         ))}
         <p className="pointer-events-none absolute bottom-3 left-3 z-30 rounded-full bg-white/85 px-3 py-1 text-xs text-muted">{locale === "vi" ? "Cuộn chuột để phóng to, kéo để di chuyển" : "Scroll to zoom, drag to move"}</p>
         <div className="absolute right-3 top-3 z-30 flex flex-col overflow-hidden rounded-full border border-line bg-white">
