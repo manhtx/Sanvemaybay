@@ -61,3 +61,18 @@ export function judgePrice(input: {
   const level = differencePercent <= -MEANINGFUL_DIFFERENCE ? "good" : differencePercent >= MEANINGFUL_DIFFERENCE ? "high" : "typical";
   return { ...summary, level, differencePercent };
 }
+
+/**
+ * One point per day: the lowest price seen that day, from the stored history plus
+ * the fares scanned most recently. Recent scans are often newer than the history table.
+ */
+export function mergeDailyLowest(history: PricePoint[], fares: { price: number; observedAt?: string; departDate?: string }[]): PricePoint[] {
+  const lowest = new Map<string, number>();
+  const keep = (date: string, price: number) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(price > 0)) return;
+    lowest.set(date, Math.min(price, lowest.get(date) ?? Number.POSITIVE_INFINITY));
+  };
+  for (const point of history) keep(point.date, point.price);
+  for (const fare of fares) keep((fare.observedAt ?? "").slice(0, 10), fare.price);
+  return [...lowest].map(([date, price]) => ({ date, price })).sort((a, b) => a.date.localeCompare(b.date));
+}

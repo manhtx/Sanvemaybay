@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judgePrice } from "./priceVerdict";
+import { judgePrice, mergeDailyLowest } from "./priceVerdict";
 
 const now = new Date("2026-12-21T00:00:00Z");
 const history = (count: number, price = 10_000_000) =>
@@ -30,5 +30,23 @@ describe("judgePrice", () => {
   it("counts a day once and ignores history outside the window", () => {
     const repeated = [...history(5), ...history(5), { date: "2026-01-01", price: 1 }, { date: "2026-01-02", price: 1 }, { date: "2026-01-03", price: 1 }];
     expect(judgePrice({ price: 9_000_000, ageMinutes: 1, history: repeated, now }).days).toBe(5);
+  });
+});
+
+describe("mergeDailyLowest", () => {
+  it("adds today's scans and keeps the lowest price per day", () => {
+    const merged = mergeDailyLowest(
+      [{ date: "2026-12-11", price: 4_110_000 }, { date: "2026-12-16", price: 4_500_000 }],
+      [
+        { price: 4_000_000, observedAt: "2026-12-21T06:00:00Z" },
+        { price: 3_900_000, observedAt: "2026-12-21T09:00:00Z" },
+        { price: 4_600_000, observedAt: "2026-12-16T12:00:00Z" },
+      ],
+    );
+    expect(merged).toEqual([
+      { date: "2026-12-11", price: 4_110_000 },
+      { date: "2026-12-16", price: 4_500_000 },
+      { date: "2026-12-21", price: 3_900_000 },
+    ]);
   });
 });

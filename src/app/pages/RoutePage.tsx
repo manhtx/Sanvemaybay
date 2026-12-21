@@ -14,7 +14,7 @@ import { cityName, countryName } from "../data/airports";
 import { getPriceHistory } from "../data/api";
 import type { Deal, PricePoint } from "../data/deals";
 import { checkedBagFee } from "../domain/checkedBag";
-import { judgePrice } from "../domain/priceVerdict";
+import { judgePrice, mergeDailyLowest } from "../domain/priceVerdict";
 import { parseRoutePairSlug } from "../domain/routeCalendar";
 import { evaluateVisaRequirements } from "../domain/visaRequirements";
 import { trackProductEvent } from "../lib/analytics";
@@ -112,9 +112,16 @@ function RouteView({ from, to }: { from: string; to: string }) {
     (age, fare) => (fare.freshnessMinutes == null ? age : Math.min(age ?? Number.POSITIVE_INFINITY, fare.freshnessMinutes)),
     null,
   );
+  // The chart shows every day with a scan, including today. The verdict compares with
+  // earlier days only, so today's fare is never judged against itself.
+  const chart = useMemo(() => mergeDailyLowest(history ?? [], upcoming), [history, upcoming]);
+  const earlier = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    return chart.filter((point) => point.date < today);
+  }, [chart]);
   const verdict = useMemo(
-    () => judgePrice({ price: best?.price ?? null, ageMinutes: best?.freshnessMinutes ?? null, history: history ?? [] }),
-    [best, history],
+    () => judgePrice({ price: best?.price ?? null, ageMinutes: best?.freshnessMinutes ?? null, history: earlier }),
+    [best, earlier],
   );
 
   const requested = params.get("day");
@@ -197,8 +204,8 @@ function RouteView({ from, to }: { from: string; to: string }) {
                   </p>
                   <h2 className="mb-1 mt-8">{copy.history}</h2>
                   <p className="mb-4 text-sm text-muted">{copy.historyHint}</p>
-                  {history && history.length > 1 ? (
-                    <PriceLineChart data={history.slice(-90)} referencePrice={verdict.typical ?? 0} referenceLabel={copy.typicalLabel} formatPrice={(value) => formatPriceShort(value, locale)} height={210} />
+                  {chart.length > 1 ? (
+                    <PriceLineChart data={chart.slice(-90)} referencePrice={verdict.typical ?? 0} referenceLabel={copy.typicalLabel} formatPrice={(value) => formatPriceShort(value, locale)} height={210} />
                   ) : (
                     history && <p className="text-body">{copy.noHistory}</p>
                   )}
