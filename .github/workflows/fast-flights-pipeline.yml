@@ -6,17 +6,26 @@ on:
       route_limit:
         description: "Maximum enabled routes to scan"
         required: false
-        default: "174"
+        default: "36"
       window_limit:
         description: "Round-trip date windows per route"
         required: false
         default: "2"
       serpapi_force:
-        description: "Run the SerpApi monthly sweep now (uses quota)"
+        description: "Check the nine international coverage gaps now (uses remaining SerpApi quota)"
         required: false
         default: "false"
+      publish_only:
+        description: "Recover publication from stored observations without contacting fare providers"
+        type: boolean
+        default: false
   schedule:
     - cron: "17 * * * *"
+    - cron: "43 3 1 * *"
+    - cron: "43 3 2-30/2 * *"
+
+permissions:
+  contents: read
 
 concurrency:
   group: flycheap-fast-flights-pipeline
@@ -24,8 +33,11 @@ concurrency:
 
 jobs:
   discover-and-ingest:
+    if: ${{ !inputs.publish_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      has_observations: ${{ steps.discover.outputs.has_observations }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -39,7 +51,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          FAST_FLIGHTS_ROUTE_LIMIT: ${{ inputs.route_limit || '174' }}
+          FAST_FLIGHTS_ROUTE_LIMIT: ${{ inputs.route_limit || '36' }}
           FAST_FLIGHTS_WINDOW_LIMIT: ${{ inputs.window_limit || '3' }}
           FAST_FLIGHTS_PRIORITY_BATCH: "10"
           FAST_FLIGHTS_PRIORITY_WINDOWS: "6"
@@ -48,25 +60,33 @@ jobs:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
           SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
           FAST_FLIGHTS_SERPAPI_FORCE: ${{ inputs.serpapi_force || 'false' }}
+          FAST_FLIGHTS_SERPAPI_MODE: ${{ github.event.schedule == '43 3 2-30/2 * *' && 'coverage' || (github.event.schedule == '43 3 1 * *' && 'monthly' || 'off') }}
           TRAVELPAYOUTS_MARKER: ${{ vars.TRAVELPAYOUTS_MARKER }}
           DEPLOYED_COMMIT: ${{ github.sha }}
           FLYCHEAP_RUN_ID: github-${{ github.run_id }}-${{ github.run_attempt }}
         run: python scripts/fast-flights-worker.py
-      - name: Analyze eligible provider observations
-        if: steps.discover.outputs.has_observations == 'true'
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
-        run: node scripts/orchestrate-analyzer.mjs
+  publish:
+    needs: discover-and-ingest
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore last completed analyzer checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: .farely-runtime/analyzer-watermark
+          key: farely-analyzer-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            farely-analyzer-v1-
       - name: Refresh precomputed observed-fare read model
-        if: steps.discover.outputs.has_observations == 'true'
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
         run: |
           curl --fail-with-body --retry 2 --retry-delay 5 \
+            --output "$RUNNER_TEMP/fare-publication.json" \
             --connect-timeout 15 --max-time 180 \
             -X POST "$VITE_SUPABASE_URL/functions/v1/refresh-observed-fares" \
             -H "Content-Type: application/json" \
@@ -74,8 +94,33 @@ jobs:
             -H "Authorization: Bearer $VITE_SUPABASE_ANON_KEY" \
             -H "x-internal-secret: $INTERNAL_FUNCTION_SECRET" \
             --data '{}'
+          jq -e '.status == "completed" and .snapshot_rows > 0' "$RUNNER_TEMP/fare-publication.json" >/dev/null
+      - name: Analyze eligible provider observations
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
+        run: |
+          watermark=.farely-runtime/analyzer-watermark
+          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export ANALYZER_MAX_BATCHES=200
+          if test -f "$watermark"; then
+            saved="$(< "$watermark")"
+            if [[ "$saved" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] &&
+               epoch="$(date -u -d "$saved" +%s 2>/dev/null)" &&
+               (( epoch <= $(date -u +%s) )); then
+              export ANALYZER_SINCE_TIMESTAMP="$(date -u -d "@$((epoch-900))" +%Y-%m-%dT%H:%M:%SZ)"
+            fi
+          fi
+          node scripts/orchestrate-analyzer.mjs
+          mkdir -p "$(dirname "$watermark")"
+          printf '%s\n' "$started" > "$watermark"
+      - name: Save completed analyzer checkpoint
+        uses: actions/cache/save@v4
+        with:
+          path: .farely-runtime/analyzer-watermark
+          key: farely-analyzer-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Evaluate price trackers and send alerts
-        if: steps.discover.outputs.has_observations == 'true'
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
@@ -90,14 +135,13 @@ jobs:
             -H "x-internal-secret: $INTERNAL_FUNCTION_SECRET" \
             --data '{}'
       - name: Refresh public feed snapshot
-        if: steps.discover.outputs.has_observations == 'true'
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
           python scripts/refresh-feed-snapshot.py
       - name: Apply bounded data retention
-        if: steps.discover.outputs.has_observations == 'true'
+        if: needs.discover-and-ingest.result == 'success' && needs.discover-and-ingest.outputs.has_observations == 'true'
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}

@@ -163,3 +163,28 @@ print(json.dumps({"ok": True}))
   const stdout = execFileSync("python3", ["-c", pyScript], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   assert.equal(JSON.parse(stdout.trim().split("\n").at(-1)).ok, true);
 });
+
+test("SerpApi focuses on the nine missing HAN routes and budgets the monthly sweep", () => {
+  execFileSync("python3", ["-c", `
+import importlib.util, sys
+from datetime import datetime, timezone
+spec = importlib.util.spec_from_file_location("worker", "scripts/fast-flights-worker.py")
+w = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = w
+spec.loader.exec_module(w)
+now = datetime(2027, 1, 31, 7, tzinfo=timezone.utc)
+routes = [{"origin_code": a, "destination_code": b} for a, b in sorted(w.SERPAPI_COVERAGE_ROUTES)]
+routes += [{"origin_code": "SGN", "destination_code": str(i)} for i in range(150)]
+w.SERPAPI_FORCE = False
+w.SERPAPI_MODE = "coverage"
+assert w.serpapi_sweep_due(now)
+assert w.select_serpapi_routes(routes, now, 3) == routes[:3]
+assert w.select_serpapi_routes(routes, now, 250) == routes[:9]
+w.SERPAPI_MODE = "monthly"
+monthly = w.select_serpapi_routes(routes, now, 250)
+assert len(monthly) == 45 and all(r["origin_code"] == "SGN" for r in monthly)
+assert monthly != w.select_serpapi_routes(routes, now.replace(month=3), 250)
+w.SERPAPI_MODE = "off"
+assert not w.serpapi_sweep_due(now.replace(day=1, hour=3))
+`]);
+});

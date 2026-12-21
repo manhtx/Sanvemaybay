@@ -92,7 +92,8 @@ test("NODE PIPE-05: discovery pipeline workflow enforces hourly schedule, non-ca
   assert.match(workflow, /name:\s*Discover and ingest indicative observations[\s\S]*run:\s*python scripts\/fast-flights-worker\.py/, "pipeline must execute discovery worker");
 
   // Stage 2: Price analyzer
-  assert.match(workflow, /name:\s*Analyze eligible provider observations[\s\S]*run:\s*node scripts\/orchestrate-analyzer\.mjs/, "pipeline must execute orchestrate-analyzer");
+  assert.match(workflow, /name:\s*Analyze eligible provider observations[\s\S]*node scripts\/orchestrate-analyzer\.mjs\n\s*mkdir[\s\S]*name:\s*Save completed analyzer checkpoint/, "pipeline must advance the checkpoint only after analysis succeeds");
+  assert.match(workflow, /publish:[\s\S]*actions\/cache\/restore@v4[\s\S]*ANALYZER_SINCE_TIMESTAMP/);
 
   // Stage 3: Read-model refresh
   assert.match(workflow, /name:\s*Refresh precomputed observed-fare read model[\s\S]*refresh-observed-fares/, "pipeline must trigger refresh-observed-fares");

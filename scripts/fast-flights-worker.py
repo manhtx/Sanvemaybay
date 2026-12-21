@@ -13,6 +13,7 @@ queries the official Aviasales v3 Data API in parallel under source
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import time
@@ -947,18 +948,54 @@ def search_route(
 SERPAPI_KEY = os.environ.get("SERPAPI_API_KEY", "").strip()
 SERPAPI_MONTHLY_CAP = int(os.environ.get("FAST_FLIGHTS_SERPAPI_CAP", "240"))
 SERPAPI_FORCE = os.environ.get("FAST_FLIGHTS_SERPAPI_FORCE", "false").lower() == "true"
+SERPAPI_MODE = os.environ.get("FAST_FLIGHTS_SERPAPI_MODE", "")
+SERPAPI_COVERAGE_ROUTES = {
+    ("HAN", destination)
+    for destination in ("AMS", "BNE", "FCO", "LHR", "MUC", "SFO", "VIE", "YVR", "ZRH")
+}
 
 
 def serpapi_sweep_due(now: datetime) -> bool:
     """One sweep per month: the 03:17 UTC hourly run on day 1. Forced runs bypass the gate."""
-    return SERPAPI_FORCE or (now.day == 1 and now.hour == 3)
+    return SERPAPI_FORCE or SERPAPI_MODE in {"coverage", "monthly"} or (
+        not SERPAPI_MODE and now.day == 1 and now.hour == 3
+    )
+
+
+def serpapi_json(path: str, params: dict[str, Any]) -> Any:
+    """One bounded request. Error messages deliberately omit credential-bearing URLs."""
+    query = urllib.parse.urlencode({**params, "api_key": SERPAPI_KEY})
+    request = urllib.request.Request(
+        f"https://serpapi.com/{path}?{query}", headers={"Accept": "application/json"}
+    )
+    with urllib.request.urlopen(request, timeout=12) as response:
+        return json.loads(response.read())
+
+
+def select_serpapi_routes(
+    routes: list[dict[str, Any]], now: datetime, credits: int,
+) -> list[dict[str, Any]]:
+    def is_coverage_route(route: dict[str, Any]) -> bool:
+        return (route["origin_code"], route["destination_code"]) in SERPAPI_COVERAGE_ROUTES
+
+    if SERPAPI_MODE == "coverage" or SERPAPI_FORCE:
+        return [route for route in routes if is_coverage_route(route)][:min(9, credits)]
+
+    pool = sorted(
+        (route for route in routes if not is_coverage_route(route)),
+        key=lambda route: (route["origin_code"], route["destination_code"]),
+    )
+    if not pool:
+        return []
+    offset = ((now.year * 12 + now.month) * 45) % len(pool)
+    return (pool[offset:] + pool[:offset])[:min(45, credits)]
 
 
 def collect_serpapi_route(route: dict[str, Any], observed_at: str, depart: date, return_day: date) -> list[dict[str, Any]]:
     """One SerpApi Google Flights query per route (round trip, fixed dates). Free tier is 250 searches/month."""
     origin_code = str(route["origin_code"]).upper()
     destination_code = str(route["destination_code"]).upper()
-    params = urllib.parse.urlencode({
+    params = {
         "engine": "google_flights",
         "departure_id": origin_code,
         "arrival_id": destination_code,
@@ -969,27 +1006,33 @@ def collect_serpapi_route(route: dict[str, Any], observed_at: str, depart: date,
         "hl": "vi",
         "gl": "vn",
         "sort_by": "2",
-        "api_key": SERPAPI_KEY,
-    })
-    payload = request_json(f"https://serpapi.com/search.json?{params}", {"Accept": "application/json"})
+    }
+    payload = serpapi_json("search.json", params)
     if not isinstance(payload, dict) or payload.get("error"):
         raise RuntimeError(f"serpapi: {payload.get('error') if isinstance(payload, dict) else 'bad payload'}")
     rows: dict[str, dict[str, Any]] = {}
     for offer in (payload.get("best_flights") or []) + (payload.get("other_flights") or []):
         legs = offer.get("flights") or []
-        if not legs or not isinstance(offer.get("price"), (int, float)) or offer["price"] <= 0:
+        amount = offer.get("price")
+        if not legs or type(amount) not in (int, float) or not math.isfinite(amount) or amount <= 0:
             continue
         first = legs[0]
+        departure_airport = first.get("departure_airport") or {}
+        arrival_airport = legs[-1].get("arrival_airport") or {}
+        if departure_airport.get("id") != origin_code or arrival_airport.get("id") != destination_code:
+            continue
         airline_name = str(first.get("airline") or "").strip()
         flight_number = str(first.get("flight_number") or "").strip() or None
         airline_code = (flight_number or "").split(" ")[0].upper() if flight_number else airline_name[:2].upper()
-        dep_time = str(((first.get("departure_airport") or {}).get("time")) or "")
-        if len(dep_time) < 10:
+        dep_time = str(departure_airport.get("time") or "")
+        if dep_time[:10] != depart.isoformat():
             continue
         stops = max(0, len(legs) - 1)
         duration_min = int(offer.get("total_duration") or 0)
         itinerary_key = ":".join([origin_code, destination_code, dep_time[:10], return_day.isoformat(), flight_number or airline_code, str(stops), "serp"])
-        price = round(float(offer["price"]))
+        if duration_min <= 0:
+            continue
+        price = round(amount)
         existing = rows.get(itinerary_key)
         if existing and existing["price"] <= price:
             continue
@@ -1022,17 +1065,24 @@ def collect_serpapi_route(route: dict[str, Any], observed_at: str, depart: date,
 
 
 def run_serpapi_monthly(routes: list[dict[str, Any]], observed_at: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Returns (observations, routes_with_rows). Stops at the monthly cap so the free quota is never exceeded."""
-    today = datetime.now(timezone.utc).date()
+    """Collect one round-trip sample per selected route within reported account quota."""
+    now = datetime.now(timezone.utc)
+    today = now.date()
     depart = today + timedelta(days=30)
     return_day = depart + timedelta(days=TRIP_LENGTH_DEFAULT)
     observations: list[dict[str, Any]] = []
     with_rows: list[dict[str, Any]] = []
-    for route in routes[:SERPAPI_MONTHLY_CAP]:
+    account = serpapi_json("account.json", {})
+    credits = account.get("plan_searches_left") if isinstance(account, dict) else None
+    if type(credits) is not int or credits < 1:
+        raise RuntimeError("SerpApi account quota unavailable or exhausted")
+    for route in select_serpapi_routes(routes, now, min(credits, SERPAPI_MONTHLY_CAP)):
         try:
             found = collect_serpapi_route(route, observed_at, depart, return_day)
         except Exception as err:
-            print(json.dumps({"event": "serpapi_route_failed", "route": f"{route.get('origin_code')}-{route.get('destination_code')}", "reason": str(err)[:200]}))
+            print(json.dumps({"event": "serpapi_route_failed", "route": f"{route.get('origin_code')}-{route.get('destination_code')}", "reason": type(err).__name__}))
+            if isinstance(err, urllib.error.HTTPError) and err.code in {401, 403, 429}:
+                break
             continue
         if found:
             observations.extend(found)
@@ -1088,7 +1138,7 @@ def direct_ingest(
 
         # NODE PIPE-01 & PIPE-02: scan_runs.status represents execution lifecycle ('completed', 'failed')
         # health_status represents result quality ('healthy', 'partial', 'degraded', 'failed')
-        if attempted == 0 and len(TRAVELPAYOUTS_TOKEN) >= 8:
+        if attempted == 0 and int(metrics.get("travelpayouts_rows", 0)) > 0:
             scan_status = "completed"
             health_status = "healthy"
             failure_class = None
@@ -1213,7 +1263,9 @@ def main() -> int:
 
     public_headers = {"apikey": anon_key, "Authorization": f"Bearer {anon_key}"}
     # Fetch wider enabled pool so priority + rotated routes can be selected within budget
-    fetch_limit = max(ROUTE_LIMIT * 3, 60)
+    now = datetime.now(timezone.utc)
+    serpapi_due = serpapi_sweep_due(now)
+    fetch_limit = max(ROUTE_LIMIT * 3, 500 if serpapi_due else 60)
     routes_url = f"{base_url}/rest/v1/tracked_routes?select=*&enabled=eq.true&order=last_attempt_at.asc.nullsfirst,id.asc&limit={fetch_limit}"
     all_enabled_routes = request_json(routes_url, public_headers)
     if not isinstance(all_enabled_routes, list) or not all_enabled_routes:
@@ -1226,7 +1278,7 @@ def main() -> int:
     scanned_routes: list[dict[str, Any]] = []
     remaining_queries = MAX_QUERY_BUDGET
 
-    for route in routes:
+    for route in ([] if serpapi_due else routes):
         if remaining_queries <= 0 or (source_circuit_open() and len(TRAVELPAYOUTS_TOKEN) < 8):
             break
         desired_windows = PRIORITY_WINDOWS_PER_ROUTE if is_priority_route(route) else WINDOW_LIMIT
@@ -1241,8 +1293,10 @@ def main() -> int:
             remaining_queries -= 1
             failures.append({"route": f"{route.get('origin_code')}-{route.get('destination_code')}", "reason": str(error)})
 
-    if SERPAPI_KEY and serpapi_sweep_due(datetime.now(timezone.utc)):
-        serp_obs, serp_routes = run_serpapi_monthly(all_enabled_routes, datetime.now(timezone.utc).isoformat())
+    if serpapi_due:
+        if not SERPAPI_KEY:
+            raise RuntimeError("SerpApi sweep requires a configured API key")
+        serp_obs, serp_routes = run_serpapi_monthly(all_enabled_routes, now.isoformat())
         observations.extend(serp_obs)
         known = {f"{r['origin_code']}:{r['destination_code']}" for r in scanned_routes}
         scanned_routes.extend(r for r in serp_routes if f"{r['origin_code']}:{r['destination_code']}" not in known)
@@ -1272,8 +1326,8 @@ def main() -> int:
             payload["observations_data"] = observations
         print(json.dumps(payload))
         return 0
-    write_step_output("has_observations", "true")
     result = direct_ingest(base_url, supabase_secret_key, scanned_routes, observations, route_metrics)
+    write_step_output("has_observations", "true" if result["observations_saved"] > 0 else "false")
     print(json.dumps({
         "event": "fast_flights_run_completed",
         "run_id": RUN_ID,
