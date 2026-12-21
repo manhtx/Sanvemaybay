@@ -20,7 +20,7 @@ interface FareMapProps {
 }
 
 const ZOOM_MIN = 1;
-const ZOOM_DEFAULT = 1.6;
+const ZOOM_DEFAULT = 1;
 const ZOOM_MAX = 3.5;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
