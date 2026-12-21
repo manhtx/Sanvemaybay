@@ -31,7 +31,7 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
   const drag = useRef<{ x: number; y: number } | null>(null);
   const dragged = useRef(false);
   const [zoomIndex, setZoomIndex] = useState(0);
-  const [center, setCenter] = useState({ x: 540, y: 590 });
+  const [center, setCenter] = useState({ x: 500, y: 300 });
   const [size, setSize] = useState({ width: 700, height: 640 });
   const zoom = ZOOMS[zoomIndex];
 
@@ -75,7 +75,7 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
 
   const small = size.width < 520;
   const labels = pins.map((item) => `${small && zoom === 1 ? item.code : cityName(item.code, locale, item.fare.to)} ${formatPriceShort(item.fare.price, locale)}`);
-  const sea = small ? { x: 440, y: 826 } : { x: 480, y: 693 };
+  const sea = small ? { x: 790, y: 430 } : { x: 790, y: 395 };
   const island = (x: number, y: number) => ({ ...place({ x, y }), width: 130, height: 30 });
   const boxes = placeLabels(
     pins.map((item, index) => {
@@ -83,7 +83,7 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
       return { x: left, y: top, width: labels[index].length * 6.7 + 22 };
     }),
     26,
-    [...(start ? [{ left: place(start).left - 9, top: place(start).top - 9, width: 18, height: 18 }] : []), ...(small ? [] : [island(400, 635), island(433, 747)])],
+    [...(start ? [{ left: place(start).left - 9, top: place(start).top - 9, width: 18, height: 18 }] : []), ...(small ? [] : [island(806, 321), island(811, 340)])],
     size,
   );
 
@@ -106,7 +106,7 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
         onPointerLeave={() => (drag.current = null)}
       >
         <img
-          src="/map-asia.svg"
+          src="/map-world.svg"
           alt=""
           draggable={false}
           className="absolute max-w-none select-none"
@@ -116,8 +116,8 @@ export function FareMap({ origin, destinations, active, onHover }: FareMapProps)
           {copy.eastSea}
         </p>
         {[
-          { label: copy.hoangSa, x: 400, y: 635 },
-          { label: copy.truongSa, x: 433, y: 747 },
+          { label: copy.hoangSa, x: 806, y: 321 },
+          { label: copy.truongSa, x: 811, y: 340 },
         ].map(({ label, x, y }) => (
           <p key={label} className="pointer-events-none absolute flex w-32 items-start gap-1 text-[0.6875rem] leading-tight text-[#2f5a55]" style={place({ x, y })}>
             <svg width="10" height="10" viewBox="0 0 10 10" className="mt-0.5 shrink-0 -translate-x-1/2" aria-hidden="true">

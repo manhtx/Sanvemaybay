@@ -1,10 +1,10 @@
-/** Projection used to draw public/map-asia.svg (Mercator, 88–148°E, 12.5°S–48°N). */
+/** Projection used to draw public/map-world.svg (Mercator, 170°W–180°E, 57°S–78°N). */
 export const MAP_WIDTH = 1000;
-export const MAP_HEIGHT = 1124;
+export const MAP_HEIGHT = 568;
 
-const LON_MIN = 88;
-const LON_MAX = 148;
-const LAT_TOP = 48;
+const LON_MIN = -170;
+const LON_MAX = 180;
+const LAT_TOP = 78;
 const SCALE = MAP_WIDTH / ((LON_MAX - LON_MIN) * (Math.PI / 180));
 
 const mercator = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));

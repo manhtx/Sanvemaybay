@@ -19,6 +19,7 @@ it("projects airports onto the drawn map", () => {
   expect(hanoi.y).toBeLessThan(saigon.y);
   expect(hanoi.x).toBeGreaterThan(0);
   expect(saigon.y).toBeLessThan(MAP_HEIGHT);
-  expect(project(AIRPORTS.CDG.lon, AIRPORTS.CDG.lat)).toBeNull();
-  expect(project(AIRPORTS.NRT.lon, AIRPORTS.NRT.lat)!.x).toBeLessThan(MAP_WIDTH);
+  expect(project(AIRPORTS.CDG.lon, AIRPORTS.CDG.lat)!.x).toBeLessThan(MAP_WIDTH / 2);
+  expect(project(AIRPORTS.LAX.lon, AIRPORTS.LAX.lat)!.x).toBeLessThan(MAP_WIDTH / 2);
+  expect(project(AIRPORTS.SYD.lon, AIRPORTS.SYD.lat)!.y).toBeLessThan(MAP_HEIGHT);
 });

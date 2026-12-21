@@ -6,7 +6,7 @@ on:
       route_limit:
         description: "Maximum enabled routes to scan"
         required: false
-        default: "20"
+        default: "40"
       window_limit:
         description: "Round-trip date windows per route"
         required: false
@@ -35,7 +35,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          FAST_FLIGHTS_ROUTE_LIMIT: ${{ inputs.route_limit || '20' }}
+          FAST_FLIGHTS_ROUTE_LIMIT: ${{ inputs.route_limit || '40' }}
           FAST_FLIGHTS_WINDOW_LIMIT: ${{ inputs.window_limit || '3' }}
           FAST_FLIGHTS_PRIORITY_BATCH: "10"
           FAST_FLIGHTS_PRIORITY_WINDOWS: "6"

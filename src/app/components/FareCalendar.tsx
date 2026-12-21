@@ -11,7 +11,7 @@ const TIERS: Record<FareDay["tier"], string> = {
   cheap: "bg-lime-soft text-forest",
   normal: "bg-white text-ink",
   expensive: "bg-canvas text-muted",
-  none: "text-muted/80",
+  none: "text-muted",
 };
 
 interface FareCalendarProps {

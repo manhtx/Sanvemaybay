@@ -77,7 +77,7 @@ test("the map names Biển Đông, Hoàng Sa and Trường Sa", async ({ page, i
   await expect(map.getByText("Quần đảo Hoàng Sa (Việt Nam)")).toBeVisible();
   await expect(map.getByText("Quần đảo Trường Sa (Việt Nam)")).toBeVisible();
   await expect(map.getByRole("link", { name: /Bangkok, 3\.900\.000/ })).toBeVisible();
-  await expect(map.getByText("Xa hơn")).toBeVisible();
+  await expect(map.getByText("Hoàng Sa").first()).toBeVisible();
 });
 
 test("a saving is claimed only with fresh fares and real history", async ({ page }) => {
