@@ -1,0 +1,22 @@
+name: TMP supabase auth redirect urls
+
+on:
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Point Supabase auth at the farely Pages URL
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: yefbpmqfsstcaeqfrmyn
+        run: |
+          set -euo pipefail
+          api="https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth"
+          current=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$api")
+          add="https://farely-31c.pages.dev/**,https://farely-31c.pages.dev"
+          body=$(echo "$current" | jq --arg site "https://farely-31c.pages.dev" --arg add "$add" '
+            {site_url: $site,
+             uri_allow_list: ([(.uri_allow_list // "") | split(",")[], ($add | split(",")[])] | map(select(length > 0)) | unique | join(","))}')
+          curl -fsS -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" -d "$body" "$api" | jq '{site_url, uri_allow_list}'
