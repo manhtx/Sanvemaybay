@@ -18,8 +18,9 @@ export function HomePage() {
   const locale = useLocale();
   const copy = COPY[locale];
   const navigate = useNavigate();
-  const { fares, ageMinutes, failed, loading, reload } = useFares();
   const [from, setFrom] = useState(() => getUserPreferences().homeAirport);
+  // Only this origin's fares: the all-origin feed is capped and drops pricier routes.
+  const { fares, ageMinutes, failed, loading, reload } = useFares({ origin: from });
   const [month, setMonth] = useState("");
   const [budget, setBudget] = useState<number | null>(null);
 

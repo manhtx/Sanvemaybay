@@ -38,7 +38,8 @@ export function ExplorePage() {
   const copy = COPY[locale];
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params, getUserPreferences().homeAirport);
-  const { fares, ageMinutes, failed, loading, reload } = useFares();
+  // Only this origin's fares: the all-origin feed is capped at 1,440 cheapest rows, which drops pricier routes.
+  const { fares, ageMinutes, failed, loading, reload } = useFares({ origin: filters.from });
   const [active, setActive] = useState<string | null>(null);
   const [showMap, setShowMap] = useState(false);
 
