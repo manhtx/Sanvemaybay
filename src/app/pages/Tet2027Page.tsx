@@ -24,7 +24,7 @@ export function Tet2027Page() {
   const rows = useMemo(() => buildTetRows(fares, direction), [fares, direction]);
 
   return (
-    <main className="mx-auto max-w-[1320px] px-4 pt-4 sm:px-8 sm:pt-6">
+    <main className="mx-auto max-w-[1320px] px-4 pt-6 sm:px-8 sm:pt-8">
       <section className="relative isolate overflow-hidden rounded-[var(--radius-card)] bg-forest">
         <DestinationPhoto code="HAN" eager sizes="(min-width: 1320px) 1256px, 100vw" className="absolute inset-0 -z-20 h-full w-full" />
         <div className="absolute inset-0 -z-10 bg-linear-to-r from-black/80 via-black/55 to-black/15" />

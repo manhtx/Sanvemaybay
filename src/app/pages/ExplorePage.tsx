@@ -74,7 +74,7 @@ export function ExplorePage() {
   };
 
   return (
-    <main className="mx-auto max-w-[1320px] px-4 pt-8 sm:px-8 lg:pt-10">
+    <main className="mx-auto max-w-[1320px] px-4 pt-6 sm:px-8 sm:pt-8">
       <h1>
         {copy.explore.title} <em className="mark">{copy.explore.titleMark}</em>
       </h1>

@@ -318,9 +318,9 @@ def build_scan_windows(
     budget = max(1, window_budget if window_budget is not None else WINDOW_LIMIT)
     raw_offsets = route.get("departure_offsets_days")
     offsets = (
-        [int(x) for x in raw_offsets if isinstance(x, (int, float)) and 2 <= int(x) <= 120]
+        [int(x) for x in raw_offsets if isinstance(x, (int, float)) and 2 <= int(x) <= 186]
         if isinstance(raw_offsets, list) and raw_offsets
-        else [7, 14, 28, 45, 60, 75, 90]
+        else [7, 14, 28, 45, 60, 75, 90, 120, 150, 180]
     )
     default_len = int(route.get("trip_length_days") or TRIP_LENGTH_DEFAULT)
     lengths = (default_len, 3, 7) if default_len not in PRIORITY_TRIP_LENGTHS else PRIORITY_TRIP_LENGTHS
@@ -802,7 +802,7 @@ def collect_travelpayouts_route(
 
     anchor = today or date.today()
     months: list[str] = []
-    for delta_days in (7, 35, 65):
+    for delta_days in (7, 35, 65, 95, 125, 155):  # six months ahead
         m = (anchor + timedelta(days=delta_days)).strftime("%Y-%m")
         if m not in months:
             months.append(m)
@@ -814,7 +814,7 @@ def collect_travelpayouts_route(
     collected: dict[str, dict[str, Any]] = {}
     headers = {"X-Access-Token": clean_token, "Accept": "application/json"}
 
-    for month in months[:5]:  # the next three months plus the Tet months
+    for month in months:  # six months plus the Tet months
         params = urllib.parse.urlencode({
             "origin": route["origin_code"],
             "destination": route["destination_code"],

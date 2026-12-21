@@ -37,7 +37,7 @@ export function HomePage() {
   };
 
   return (
-    <main className="mx-auto max-w-[1320px] px-4 sm:px-8">
+    <main className="mx-auto max-w-[1320px] px-4 pt-6 sm:px-8 sm:pt-8">
       <section className="grid gap-8 pt-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,2fr)] lg:gap-10 lg:pt-12">
         <div className="flex flex-col justify-center">
           <h1 className="lg:text-[clamp(2.8rem,4.4vw,4.1rem)]">

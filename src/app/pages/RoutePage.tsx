@@ -118,10 +118,11 @@ function RouteView({ from, to }: { from: string; to: string }) {
   const todayIso = new Date().toISOString().slice(0, 10);
   // One timeline: past scan days, then the lowest current fare for each upcoming departure date.
   const shown = useMemo(() => {
+    const horizon = new Date(Date.now() + 183 * 86_400_000).toISOString().slice(0, 10);
     const past = chart.filter((point) => point.date <= todayIso).slice(-90);
     const lowest = new Map<string, number>();
     for (const fare of upcoming) {
-      if (!fare.departDate || fare.departDate <= todayIso || !(fare.price > 0)) continue;
+      if (!fare.departDate || fare.departDate <= todayIso || fare.departDate > horizon || !(fare.price > 0)) continue;
       lowest.set(fare.departDate, Math.min(fare.price, lowest.get(fare.departDate) ?? Number.POSITIVE_INFINITY));
     }
     const future = [...lowest].map(([date, price]) => ({ date, price })).sort((x, y) => x.date.localeCompare(y.date));
@@ -156,7 +157,7 @@ function RouteView({ from, to }: { from: string; to: string }) {
   const age = formatAge(best?.freshnessMinutes, locale);
 
   return (
-    <main className="mx-auto max-w-[1320px] px-4 pt-4 sm:px-8 sm:pt-6">
+    <main className="mx-auto max-w-[1320px] px-4 pt-6 sm:px-8 sm:pt-8">
       <section className="relative isolate overflow-hidden rounded-[var(--radius-card)] bg-forest">
         <DestinationPhoto code={to} eager sizes="(min-width: 1320px) 1256px, 100vw" className="absolute inset-0 -z-20 h-full w-full" />
         <div className="absolute inset-0 -z-10 bg-linear-to-r from-black/75 via-black/45 to-black/10" />
@@ -241,7 +242,8 @@ function RouteView({ from, to }: { from: string; to: string }) {
 
           {best && (
             <>
-              <section className="mt-14">
+              <div className="card mt-14 p-5 sm:p-7">
+              <section>
                 <h2>{copy.calendar}</h2>
                 <p className="mb-5 mt-1 text-muted">{copy.calendarHint}</p>
                 <FareCalendar
@@ -254,7 +256,7 @@ function RouteView({ from, to }: { from: string; to: string }) {
                 />
               </section>
 
-              <section id="flights" className="mt-14 scroll-mt-24">
+              <section id="flights" className="mt-10 scroll-mt-24 border-t border-line pt-10">
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                   <h2 aria-live="polite">{day ? fill(copy.flights, { day: formatDay(day, locale) }) : copy.pick}</h2>
                   <button type="button" className="chip" aria-pressed={withBag} onClick={() => setWithBag(!withBag)}>
@@ -267,6 +269,7 @@ function RouteView({ from, to }: { from: string; to: string }) {
                   {flights.map(({ fare }) => <FlightRow key={fare.id} fare={fare} withBag={withBag} />)}
                 </ul>
               </section>
+            </div>
             </>
           )}
 

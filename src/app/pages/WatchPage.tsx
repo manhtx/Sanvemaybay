@@ -195,7 +195,7 @@ export function WatchPage() {
   };
 
   return (
-    <main className="mx-auto max-w-[1320px] px-4 pt-8 sm:px-8 lg:pt-10">
+    <main className="mx-auto max-w-[1320px] px-4 pt-6 sm:px-8 sm:pt-8">
       <div className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <h1>{copy.title}</h1>

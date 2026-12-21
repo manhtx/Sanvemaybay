@@ -121,10 +121,16 @@ export function FareMap({ origin, destinations, planned = [], active, onHover }:
         ref={frame}
         className={`relative h-[min(70dvh,560px)] w-full cursor-grab overflow-hidden active:cursor-grabbing lg:h-[min(calc(100dvh-12rem),760px)] ${zoom > 1.01 ? "touch-none" : "touch-pan-y"}`}
         onWheel={(event) => {
-          if (event.deltaY === 0) return;
-          const rect = event.currentTarget.getBoundingClientRect();
-          // Proportional to the wheel step, so a trackpad and a mouse wheel both feel smooth.
-          zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX - rect.left, event.clientY - rect.top);
+          // Ctrl/⌘ + scroll (or trackpad pinch) zooms around the pointer. A plain scroll pans
+          // when zoomed in, so a trackpad's two-finger drag moves the map instead of zooming it.
+          if (event.ctrlKey) {
+            if (event.deltaY === 0) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            zoomAt(Math.exp(-event.deltaY * 0.01), event.clientX - rect.left, event.clientY - rect.top);
+            return;
+          }
+          if (zoom <= ZOOM_MIN || (event.deltaX === 0 && event.deltaY === 0)) return;
+          setCenter({ x: cx + event.deltaX / scale, y: cy + event.deltaY / scale });
         }}
         onPointerDown={(event) => {
           dragged.current = false;
@@ -194,6 +200,7 @@ export function FareMap({ origin, destinations, planned = [], active, onHover }:
           );
         })}
 
+        <p className="pointer-events-none absolute bottom-3 left-3 z-30 rounded-full bg-white/85 px-3 py-1 text-xs text-muted">{locale === "vi" ? "Ctrl + cuộn để phóng to" : "Ctrl + scroll to zoom"}</p>
         <div className="absolute right-3 top-3 z-30 flex flex-col overflow-hidden rounded-full border border-line bg-white">
           <button type="button" className="flex h-11 w-11 items-center justify-center text-forest disabled:opacity-35" aria-label="+" disabled={zoom >= ZOOM_MAX} onClick={() => zoomAt(1.4, size.width / 2, size.height / 2)}>
             <Plus className="h-5 w-5" aria-hidden="true" />
