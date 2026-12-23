@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireInternalSecret } from "../_shared/internal-auth.ts";
 import { approvedBookingHosts, isApprovedHttpsUrl } from "../_shared/live-deal.ts";
-import { observedFareDedupeKey, scoreObservedFaresWithTelemetry } from "../_shared/observed-fares.ts";
+import { dropSupersededFares, observedFareDedupeKey, scoreObservedFaresWithTelemetry } from "../_shared/observed-fares.ts";
 import { operationalFields, operationalHeaders, requestId, safeOperationalErrorCode } from "../_shared/observability.ts";
 
 const jsonHeaders = { "Content-Type": "application/json" };
@@ -86,8 +86,9 @@ Deno.serve(async (request) => {
       histOffset += batchSize;
     }
 
+    const currentFlights = dropSupersededFares(rawFlights);
     let urlRejected = 0;
-    const valid = rawFlights.filter((row) => {
+    const valid = currentFlights.filter((row) => {
       if (!isApprovedHttpsUrl(String(row.booking_url ?? ""), hosts)) {
         urlRejected++;
         return false;
@@ -101,7 +102,8 @@ Deno.serve(async (request) => {
     });
     const combinedRejections = {
       ...rejectionCounts,
-      unapproved_url_or_missing_duration: urlRejected + (rawFlights.length - urlRejected - valid.length),
+      unapproved_url_or_missing_duration: urlRejected + (currentFlights.length - urlRejected - valid.length),
+      superseded_by_newer_scan: rawFlights.length - currentFlights.length,
     };
     console.log(JSON.stringify({
       event: "observed_fare_scoring_completed",

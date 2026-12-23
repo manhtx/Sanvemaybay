@@ -372,6 +372,29 @@ function scanCalendarDay(tsMs: number): string {
   return new Date(tsMs).toISOString().slice(0, 10);
 }
 
+const FULL_ROUTE_SCAN_SOURCE = "travelpayouts_aviasales";
+
+/**
+ * Drops fares that a newer scan of the same route no longer returned. One Travelpayouts
+ * scan requests every month of a route under a single timestamp, so an older fare missing
+ * from the newest scan is gone, not merely unscanned. A route whose newest scan returned
+ * nothing keeps its older fares until the 48h limit. If one month's request fails after its
+ * retries, that month is missing until the next scan while the route's other months stay.
+ * Other sources sample single dates and are left alone.
+ */
+export function dropSupersededFares<T extends ObservedFareRow>(rows: T[]): T[] {
+  const scanKey = (row: T) => `${getOriginCode(row)}:${getDestinationCode(row)}`;
+  const latest = new Map<string, number>();
+  for (const row of rows) {
+    const observedMs = Date.parse(getObservedTimestamp(row));
+    if (row.source !== FULL_ROUTE_SCAN_SOURCE || !Number.isFinite(observedMs)) continue;
+    latest.set(scanKey(row), Math.max(latest.get(scanKey(row)) ?? 0, observedMs));
+  }
+  return rows.filter((row) =>
+    row.source !== FULL_ROUTE_SCAN_SOURCE || Date.parse(getObservedTimestamp(row)) === latest.get(scanKey(row))
+  );
+}
+
 export function scoreObservedFaresWithTelemetry(
   rows: ObservedFareRow[],
   options: ScoreObservedFaresOptions = {},
