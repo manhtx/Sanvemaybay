@@ -9,6 +9,7 @@ import {
   parseDurationMinutes,
   scoreObservedFares,
   scoreObservedFaresWithTelemetry,
+  timeSeriesCohortKey,
 } from "./observed-fares.ts";
 
 const base = {
@@ -337,7 +338,31 @@ Deno.test("dropSupersededFares removes fares a newer scan of the same route no l
     fare("current-b", newer, { date: "2027-01-20" }),
     fare("gone-other-month", older, { date: "2027-02-10" }),
     fare("other-route", older, { destination_code: "TPE" }),
-    fare("other-source", older, { source: "serpapi_google_flights" }),
+    fare("other-source", "2026-12-22T09:00:00+00:00", { source: "serpapi_google_flights" }),
   ]);
   assertEquals(kept.map((row) => row.id), ["current-a", "current-b", "other-route", "other-source"]);
+});
+
+Deno.test("stored daily lows give the baseline, and many scans in one day count once", () => {
+  const now = new Date("2026-12-07T12:00:00Z");
+  const key = timeSeriesCohortKey(base)!;
+  const days = Array.from({ length: 10 }, (_, i) => `2026-11-${String(20 + i).padStart(2, "0")}`);
+  const cohortHistory = [{ key, days, prices: Array(10).fill(3_000_000) }];
+  // Twelve scans today at a higher price must not outvote ten days of history
+  const rows = Array.from({ length: 12 }, (_, i) => ({
+    ...base, id: `s${i}`, scan_run_id: `s${i}`, price: 3_600_000,
+    timestamp: `2026-12-07T${String(i).padStart(2, "0")}:00:00Z`,
+  }));
+  const [scored] = scoreObservedFaresWithTelemetry(rows, { now, cohortHistory }).fares;
+  assertEquals(scored.baseline_price, 3_000_000);
+  assertEquals(scored.discount_percent, 0); // dearer than usual: the baseline still travels with it
+  assertEquals(scored.historical_days, 11);
+});
+
+Deno.test("an old single-date sample yields to a newer full scan, but stays where no scan exists", () => {
+  const scan = { ...base, id: "scan", source: "travelpayouts_aviasales", timestamp: "2026-12-07T10:00:00Z" };
+  const sample = { ...base, id: "serp", source: "serpapi_google_flights", timestamp: "2026-12-05T20:00:00Z" };
+  const recent = { ...sample, id: "recent", timestamp: "2026-12-07T01:00:00Z" };
+  const alone = { ...sample, id: "alone", destination_code: "LHR" };
+  assertEquals(dropSupersededFares([scan, sample, recent, alone]).map((row) => row.id), [scan.id, "recent", "alone"]);
 });

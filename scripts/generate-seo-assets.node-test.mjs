@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   INDEXABLE_ROUTES,
+  configuredSiteUrl,
   generateSeoAssets,
   productionOrigin,
   robotsText,
@@ -129,4 +130,10 @@ test("SEO asset generation determinism and INDEXABLE_ROUTES runtime immutability
     /TypeError|Cannot add property|is not extensible/
   );
   assert.equal(INDEXABLE_ROUTES.length, initialLength, "INDEXABLE_ROUTES length must remain unaltered");
+});
+
+test("a Cloudflare Pages build gets a sitemap without a hand-set variable", () => {
+  assert.equal(configuredSiteUrl({ CF_PAGES: "1" }), "https://farelymanhtx.pages.dev");
+  assert.equal(configuredSiteUrl({ CF_PAGES: "1", VITE_PUBLIC_SITE_URL: "https://a.example" }), "https://a.example");
+  assert.equal(configuredSiteUrl({}), undefined);
 });

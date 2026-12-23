@@ -57,7 +57,7 @@ while (hasMore && batch <= maxBatches) {
 
   const payload = await res.json();
   const processed = payload.observations_processed || 0;
-  const history = payload.price_history_saved || 0;
+  const history = payload.fare_observations_saved || 0;
   const deals = payload.deals_published || 0;
 
   totalProcessed += processed;

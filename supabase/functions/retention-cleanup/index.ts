@@ -29,7 +29,9 @@ Deno.serve(async (request: Request) => {
       { p_dry_run: dryRun },
     );
     if (deletionRequestError) throw deletionRequestError;
-    const retention = { ...(data ?? {}), ...(deletionRequests ?? {}) };
+    const { data: replacedFares, error: replacedFaresError } = await service.rpc("prune_replaced_fares", { p_dry_run: dryRun });
+    if (replacedFaresError) throw replacedFaresError;
+    const retention = { ...(data ?? {}), ...(deletionRequests ?? {}), ...(replacedFares ?? {}) };
     console.log(JSON.stringify({ event: "retention_cleanup_completed", request_id: id, dry_run: dryRun, counts: retention }));
     return json({ status: "completed", retention }, id);
   } catch (error) {

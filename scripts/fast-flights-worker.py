@@ -16,11 +16,13 @@ import json
 import math
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -183,6 +185,11 @@ PRIORITY_ROUTE_BATCH = int(os.environ.get("FAST_FLIGHTS_PRIORITY_BATCH", "10"))
 WINDOW_LIMIT = int(os.environ.get("FAST_FLIGHTS_WINDOW_LIMIT", "4"))
 PRIORITY_WINDOWS_PER_ROUTE = int(os.environ.get("FAST_FLIGHTS_PRIORITY_WINDOWS", "6"))
 MAX_QUERY_BUDGET = int(os.environ.get("FAST_FLIGHTS_MAX_QUERIES", "80"))
+# A route is scanned again once its last attempt is this old. GitHub starts only some of the
+# scheduled runs, so every run takes all the routes that are due instead of a fixed share.
+MIN_SCAN_HOURS = float(os.environ.get("FAST_FLIGHTS_MIN_SCAN_HOURS", "0"))
+PARALLEL_ROUTES = 6
+TRAVELPAYOUTS_CALLS_PER_SECOND = 7.0  # the documented limit is 600 a minute
 START_OFFSET = int(os.environ.get("FAST_FLIGHTS_START_OFFSET", "3"))
 TRIP_LENGTH_DEFAULT = int(os.environ.get("FAST_FLIGHTS_TRIP_LENGTH_DAYS", "5"))
 DRY_RUN = os.environ.get("FAST_FLIGHTS_DRY_RUN", "false").lower() == "true"
@@ -240,6 +247,36 @@ def select_routes_for_run(
         chosen.append(route)
 
     return chosen
+
+
+def due_routes(routes: list[dict[str, Any]], now: datetime, min_hours: float) -> list[dict[str, Any]]:
+    """Routes never attempted, or last attempted at least `min_hours` ago. Keeps the given order."""
+    def due(route: dict[str, Any]) -> bool:
+        try:
+            last = datetime.fromisoformat(str(route.get("last_attempt_at")).replace("Z", "+00:00"))
+        except ValueError:
+            return True
+        return now - last >= timedelta(hours=min_hours)
+
+    return [route for route in routes if due(route)]
+
+
+class CallPacer:
+    """Spaces calls from all threads evenly, so parallel scans stay under a provider's rate limit."""
+
+    def __init__(self, per_second: float) -> None:
+        self.interval = 1 / per_second
+        self.lock = threading.Lock()
+        self.next_at = 0.0
+
+    def wait(self) -> None:
+        with self.lock:
+            start = max(time.monotonic(), self.next_at)
+            self.next_at = start + self.interval
+        time.sleep(max(0.0, start - time.monotonic()))
+
+
+TRAVELPAYOUTS_PACER = CallPacer(TRAVELPAYOUTS_CALLS_PER_SECOND)
 
 
 def build_90d_priority_grid(today: date) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
@@ -803,7 +840,7 @@ def collect_travelpayouts_route(
 
     anchor = today or date.today()
     months: list[str] = []
-    for delta_days in (7, 35, 65, 95, 125, 155):  # six months ahead
+    for delta_days in (0, 7, 35, 65, 95, 125, 155):  # this month and six months ahead
         m = (anchor + timedelta(days=delta_days)).strftime("%Y-%m")
         if m not in months:
             months.append(m)
@@ -828,6 +865,7 @@ def collect_travelpayouts_route(
         })
         url = f"https://api.travelpayouts.com/aviasales/v3/prices_for_dates?{params}"
         try:
+            TRAVELPAYOUTS_PACER.wait()
             payload = request_json(url, headers)
             for row in normalize_travelpayouts_payload(payload, route, observed_at, marker):
                 collected[row["itinerary_key"]] = row
@@ -843,6 +881,9 @@ def collect_travelpayouts_route(
                 }),
                 file=sys.stderr,
             )
+            # A new scan replaces the route's previous one, so one with a month missing would
+            # erase good fares. Keep the previous scan until the route's next turn.
+            return []
     return list(collected.values())
 
 
@@ -953,15 +994,13 @@ SERPAPI_COVERAGE_ROUTES = {
     ("HAN", destination)
     for destination in ("AMS", "BNE", "FCO", "LHR", "MUC", "SFO", "VIE", "YVR", "ZRH")
 }
-SERPAPI_SPARSE_ROUTE = ("VDO", "NRT")
-SERPAPI_COVERAGE_ROUTES.add(SERPAPI_SPARSE_ROUTE)
+# 7 a day is at most 217 of the 250 free searches a month
+SERPAPI_DAILY_ROUTES = 7
 
 
-def serpapi_sweep_due(now: datetime) -> bool:
-    """One sweep per month: the 03:17 UTC hourly run on day 1. Forced runs bypass the gate."""
-    return SERPAPI_FORCE or SERPAPI_MODE in {"coverage", "monthly"} or (
-        not SERPAPI_MODE and now.day == 1 and now.hour == 3
-    )
+def serpapi_sweep_due() -> bool:
+    """Only its own daily schedule, or a forced run, spends searches."""
+    return SERPAPI_FORCE or SERPAPI_MODE == "coverage"
 
 
 def serpapi_json(path: str, params: dict[str, Any]) -> Any:
@@ -977,20 +1016,15 @@ def serpapi_json(path: str, params: dict[str, Any]) -> Any:
 def select_serpapi_routes(
     routes: list[dict[str, Any]], now: datetime, credits: int,
 ) -> list[dict[str, Any]]:
-    def is_coverage_route(route: dict[str, Any]) -> bool:
-        return (route["origin_code"], route["destination_code"]) in SERPAPI_COVERAGE_ROUTES
-
-    if SERPAPI_MODE == "coverage" or SERPAPI_FORCE:
-        return [route for route in routes if is_coverage_route(route)][:min(len(SERPAPI_COVERAGE_ROUTES), credits)]
-
-    pool = sorted(
-        (route for route in routes if not is_coverage_route(route)),
+    """The routes Travelpayouts never covers, rotated so none waits more than two days."""
+    covered = sorted(
+        (route for route in routes if (route["origin_code"], route["destination_code"]) in SERPAPI_COVERAGE_ROUTES),
         key=lambda route: (route["origin_code"], route["destination_code"]),
     )
-    if not pool:
+    if not covered:
         return []
-    offset = ((now.year * 12 + now.month) * 45) % len(pool)
-    return (pool[offset:] + pool[:offset])[:min(45, credits)]
+    offset = (now.date().toordinal() * SERPAPI_DAILY_ROUTES) % len(covered)
+    return (covered[offset:] + covered[:offset])[:max(0, min(SERPAPI_DAILY_ROUTES, credits))]
 
 
 def collect_serpapi_route(route: dict[str, Any], observed_at: str, depart: date, return_day: date) -> list[dict[str, Any]]:
@@ -1066,7 +1100,7 @@ def collect_serpapi_route(route: dict[str, Any], observed_at: str, depart: date,
     return list(rows.values())
 
 
-def run_serpapi_monthly(routes: list[dict[str, Any]], observed_at: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def run_serpapi_sweep(routes: list[dict[str, Any]], observed_at: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Collect one round-trip sample per selected route within reported account quota."""
     now = datetime.now(timezone.utc)
     today = now.date()
@@ -1080,19 +1114,9 @@ def run_serpapi_monthly(routes: list[dict[str, Any]], observed_at: str) -> tuple
         raise RuntimeError("SerpApi account quota unavailable or exhausted")
     remaining = min(credits, SERPAPI_MONTHLY_CAP)
     selected = select_serpapi_routes(routes, now, remaining)
-    for route_index, route in enumerate(selected):
-        sparse = (route["origin_code"], route["destination_code"]) == SERPAPI_SPARSE_ROUTE
-        # Leave one request for every other selected route before sampling extra dates.
-        extra = min(2, remaining - (len(selected) - route_index)) if sparse else 0
-        shift = today.day % 7 if sparse else 0
+    for route in selected:
         try:
-            found = []
-            for offset in range(shift, shift + 1 + extra):
-                remaining -= 1
-                delta = timedelta(days=offset)
-                found = collect_serpapi_route(route, observed_at, depart + delta, return_day + delta)
-                if found:
-                    break
+            found = collect_serpapi_route(route, observed_at, depart, return_day)
         except Exception as err:
             print(json.dumps({"event": "serpapi_route_failed", "route": f"{route.get('origin_code')}-{route.get('destination_code')}", "reason": type(err).__name__}))
             if isinstance(err, urllib.error.HTTPError) and err.code in {401, 403, 429}:
@@ -1137,10 +1161,9 @@ def direct_ingest(
     grouped: dict[str, list[dict[str, Any]]] = {}
     for observation in observations:
         grouped.setdefault(f"{observation['origin_code']}:{observation['destination_code']}", []).append(observation)
-    saved = 0
-    failures: list[dict[str, str]] = []
     now_iso = datetime.now(timezone.utc).isoformat()
-    for route in routes:
+
+    def ingest_route(route: dict[str, Any]) -> tuple[int, dict[str, str] | None]:
         key = f"{route['origin_code']}:{route['destination_code']}"
         rows = grouped.get(key, [])
         metrics = route_metrics.get(key, {})
@@ -1222,7 +1245,7 @@ def direct_ingest(
             scan_response = request_json(f"{base_url}/rest/v1/scan_runs", service_headers, scan_body)
             scan_id = scan_response[0]["id"]
             if not rows:
-                continue
+                return 0, None
             flight_rows = [{
                 "origin": row["origin"], "origin_code": row["origin_code"],
                 "destination": row["destination"], "destination_code": row["destination_code"],
@@ -1242,9 +1265,14 @@ def direct_ingest(
                 flight_headers,
                 json.dumps(flight_rows).encode("utf-8"),
             )
-            saved += len(flight_rows)
+            return len(flight_rows), None
         except Exception as error:
-            failures.append({"route": key, "reason": str(error)})
+            return 0, {"route": key, "reason": str(error)}
+
+    with ThreadPoolExecutor(PARALLEL_ROUTES) as pool:
+        results = list(pool.map(ingest_route, routes))
+    saved = sum(count for count, _ in results)
+    failures = [failure for _, failure in results if failure]
     cleanup_old_observations(base_url, service_headers)
     return {
         "run_id": RUN_ID,
@@ -1278,22 +1306,36 @@ def main() -> int:
     public_headers = {"apikey": anon_key, "Authorization": f"Bearer {anon_key}"}
     # Fetch wider enabled pool so priority + rotated routes can be selected within budget
     now = datetime.now(timezone.utc)
-    serpapi_due = serpapi_sweep_due(now)
-    fetch_limit = max(ROUTE_LIMIT * 3, 500 if serpapi_due else 60)
+    serpapi_due = serpapi_sweep_due()
+    fetch_limit = max(ROUTE_LIMIT * 3, 500)
     routes_url = f"{base_url}/rest/v1/tracked_routes?select=*&enabled=eq.true&order=last_attempt_at.asc.nullsfirst,id.asc&limit={fetch_limit}"
     all_enabled_routes = request_json(routes_url, public_headers)
     if not isinstance(all_enabled_routes, list) or not all_enabled_routes:
         raise RuntimeError("No enabled tracked routes were returned")
 
-    routes = select_routes_for_run(all_enabled_routes, route_limit=ROUTE_LIMIT, priority_batch=PRIORITY_ROUTE_BATCH)
+    use_travelpayouts = len(TRAVELPAYOUTS_TOKEN) >= 8
+    due = due_routes(all_enabled_routes, now, MIN_SCAN_HOURS)
+    if not due and not serpapi_due:
+        write_step_output("has_observations", "false")
+        write_step_output("nothing_due", "true")
+        print(json.dumps({"event": "no_routes_due", "run_id": RUN_ID, "min_scan_hours": MIN_SCAN_HOURS}))
+        return 0
+    routes = select_routes_for_run(due, route_limit=ROUTE_LIMIT, priority_batch=PRIORITY_ROUTE_BATCH)
     observations: list[dict[str, Any]] = []
     failures: list[dict[str, str]] = []
     route_metrics: dict[str, dict[str, Any]] = {}
     scanned_routes: list[dict[str, Any]] = []
     remaining_queries = MAX_QUERY_BUDGET
 
-    for route in ([] if serpapi_due else routes):
-        if remaining_queries <= 0 or (source_circuit_open() and len(TRAVELPAYOUTS_TOKEN) < 8):
+    if use_travelpayouts and not serpapi_due:
+        with ThreadPoolExecutor(PARALLEL_ROUTES) as pool:
+            for route, (found, metrics) in zip(routes, pool.map(search_route, routes)):
+                observations.extend(found)
+                route_metrics[f"{route['origin_code']}:{route['destination_code']}"] = metrics
+                scanned_routes.append(route)
+
+    for route in ([] if serpapi_due or use_travelpayouts else routes):
+        if remaining_queries <= 0 or source_circuit_open():
             break
         desired_windows = PRIORITY_WINDOWS_PER_ROUTE if is_priority_route(route) else WINDOW_LIMIT
         allocated_windows = min(desired_windows, remaining_queries)
@@ -1310,20 +1352,32 @@ def main() -> int:
     if serpapi_due:
         if not SERPAPI_KEY:
             raise RuntimeError("SerpApi sweep requires a configured API key")
-        serp_obs, serp_routes = run_serpapi_monthly(all_enabled_routes, now.isoformat())
+        try:
+            serp_obs, serp_routes = run_serpapi_sweep(all_enabled_routes, now.isoformat())
+        except Exception as error:  # an empty quota or an outage must not fail the pipeline
+            print(json.dumps({"event": "serpapi_unavailable", "reason": type(error).__name__}))
+            serp_obs, serp_routes = [], []
+        if not serp_obs:
+            write_step_output("has_observations", "false")
+            write_step_output("nothing_due", "true")
+            print("::warning title=SerpApi returned no fares::Quota used up or source unavailable; existing fares were kept.")
+            return 0
         observations.extend(serp_obs)
         known = {f"{r['origin_code']}:{r['destination_code']}" for r in scanned_routes}
         scanned_routes.extend(r for r in serp_routes if f"{r['origin_code']}:{r['destination_code']}" not in known)
-        print(json.dumps({"event": "serpapi_monthly_sweep", "routes_with_rows": len(serp_routes), "observations": len(serp_obs)}))
+        print(json.dumps({"event": "serpapi_sweep", "routes_with_rows": len(serp_routes), "observations": len(serp_obs)}))
 
-    if not observations and not failures and is_provider_outage(route_metrics):
+    # A few thin routes without fares are normal; most of the network without fares is an outage.
+    few_empty_routes = use_travelpayouts and len(scanned_routes) * 2 < len(all_enabled_routes)
+    provider_outage = is_provider_outage(route_metrics) or (use_travelpayouts and not few_empty_routes)
+    if not observations and not failures and provider_outage:
         # Not a code defect: stored fares stay untouched, and the production smoke
         # opens a single incident once the feed is really stale.
         write_step_output("has_observations", "false")
         print("::warning title=Fare source unavailable::The provider returned no fares; existing data was left untouched.")
         print(json.dumps({"event": "fare_source_unavailable", "run_id": RUN_ID, "routes": len(route_metrics)}))
         return 0
-    if not observations:
+    if not observations and not few_empty_routes:
         raise RuntimeError(json.dumps({"message": "fast-flights returned no observations", "failures": failures}))
     if DRY_RUN:
         payload: dict[str, Any] = {

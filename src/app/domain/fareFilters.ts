@@ -29,13 +29,24 @@ export function isWeekendTrip(depart: string, back?: string): boolean {
   return [4, 5, 6].includes(day(depart)) && [0, 1].includes(day(back!));
 }
 
-/** A saving we can defend: enough history, verified, fresh. */
-export function provenSaving(fare: Deal): number | null {
-  const percent = fare.discountPercent;
-  if (percent == null || percent < 5 || fare.needsVerification) return null;
+/**
+ * How far a fare is from its usual price, in percent: negative is cheaper, positive is dearer.
+ * Null unless we can defend it: enough history, verified, fresh, and at least 5% away.
+ */
+export function provenChange(fare: Deal): number | null {
+  if (fare.discountPercent == null || fare.needsVerification) return null;
   if ((fare.historicalDays ?? 0) < 8 || (fare.confidence ?? 0) < 0.5) return null;
   if ((fare.freshnessMinutes ?? Number.POSITIVE_INFINITY) > FRESH_FARE_MINUTES) return null;
-  return Math.round(percent);
+  const percent = fare.discountPercent > 0 || !fare.baselinePrice
+    ? -fare.discountPercent
+    : (fare.price / fare.baselinePrice - 1) * 100;
+  return Math.abs(percent) < 5 ? null : Math.round(percent);
+}
+
+/** The saving part of provenChange, as a positive number. */
+export function provenSaving(fare: Deal): number | null {
+  const change = provenChange(fare);
+  return change != null && change < 0 ? -change : null;
 }
 
 const plain = (text: string) =>
