@@ -2,6 +2,7 @@ import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.t
 import {
   buildOpportunityId,
   dealLabel,
+  dropSupersededFares,
   normalizeMultiAirline,
   OBSERVED_FARE_ALGORITHM_VERSION,
   observedFareDedupeKey,
@@ -322,4 +323,21 @@ Deno.test("uses approved score labels and stable helpers", () => {
   const opp2 = buildOpportunityId({ ...base, id: "second", price: 3_200_000 });
   assertEquals(opp1, "HAN:SGN:2027-01-15:2027-01-19:VN:0");
   assertEquals(opp1, opp2);
+});
+
+Deno.test("dropSupersededFares removes fares a newer scan of the same route no longer returns", () => {
+  const older = "2026-12-21T09:54:04.087173+00:00";
+  const newer = "2026-12-22T21:57:22.104708+00:00";
+  const fare = (id: string, timestamp: string, extra: Record<string, unknown> = {}) => ({
+    ...base, id, timestamp, source: "travelpayouts_aviasales", ...extra,
+  });
+  const kept = dropSupersededFares([
+    fare("gone", older),
+    fare("current-a", newer),
+    fare("current-b", newer, { date: "2027-01-20" }),
+    fare("gone-other-month", older, { date: "2027-02-10" }),
+    fare("other-route", older, { destination_code: "TPE" }),
+    fare("other-source", older, { source: "serpapi_google_flights" }),
+  ]);
+  assertEquals(kept.map((row) => row.id), ["current-a", "current-b", "other-route", "other-source"]);
 });
