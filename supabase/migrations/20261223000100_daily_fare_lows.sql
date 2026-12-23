@@ -146,30 +146,32 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
+  v_replaced UUID[];
   v_flights BIGINT;
   v_ledger BIGINT;
   v_lows BIGINT;
 BEGIN
-  CREATE TEMP TABLE replaced_flights ON COMMIT DROP AS
   WITH latest AS (
     SELECT origin_code, destination_code, max("timestamp") AS newest
     FROM public.flights WHERE source = 'travelpayouts_aviasales'
     GROUP BY origin_code, destination_code
-  )
+  ), replaced AS (
   SELECT f.id FROM public.flights f JOIN latest USING (origin_code, destination_code)
   WHERE f.source = 'travelpayouts_aviasales'
     AND f."timestamp" < latest.newest
     AND f."timestamp" < now() - interval '8 hours'
     AND NOT EXISTS (SELECT 1 FROM public.observed_fare_snapshots s WHERE s.observation_id = f.id)
-  LIMIT 20000;
+  LIMIT 20000
+  )
+  SELECT coalesce(array_agg(id), '{}') INTO v_replaced FROM replaced;
 
   IF p_dry_run THEN
-    SELECT count(*) INTO v_flights FROM replaced_flights;
+    v_flights := cardinality(v_replaced);
     SELECT count(*) INTO v_ledger FROM public.fare_observations
       WHERE provider = 'travelpayouts_aviasales' AND observed_at < now() - interval '3 days';
     SELECT count(*) INTO v_lows FROM public.fare_daily_lows WHERE observed_day < current_date - 400;
   ELSE
-    DELETE FROM public.flights f USING replaced_flights r WHERE f.id = r.id;
+    DELETE FROM public.flights WHERE id = ANY(v_replaced);
     GET DIAGNOSTICS v_flights = ROW_COUNT;
     DELETE FROM public.fare_observations WHERE id IN (
       SELECT id FROM public.fare_observations
@@ -180,7 +182,6 @@ BEGIN
     DELETE FROM public.fare_daily_lows WHERE observed_day < current_date - 400;
     GET DIAGNOSTICS v_lows = ROW_COUNT;
   END IF;
-  DROP TABLE replaced_flights;
   RETURN jsonb_build_object(
     'replaced_flights', v_flights, 'replaced_observations', v_ledger, 'old_daily_lows', v_lows
   );
