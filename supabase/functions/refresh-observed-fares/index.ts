@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireInternalSecret } from "../_shared/internal-auth.ts";
 import { approvedBookingHosts, isApprovedHttpsUrl } from "../_shared/live-deal.ts";
-import { dropSupersededFares, observedFareDedupeKey, scoreObservedFaresWithTelemetry } from "../_shared/observed-fares.ts";
+import { type CohortHistory, dropSupersededFares, observedFareDedupeKey, scoreObservedFaresWithTelemetry } from "../_shared/observed-fares.ts";
 import { operationalFields, operationalHeaders, requestId, safeOperationalErrorCode } from "../_shared/observability.ts";
 
 const jsonHeaders = { "Content-Type": "application/json" };
@@ -26,7 +26,6 @@ Deno.serve(async (request) => {
   const hosts = approvedBookingHosts(Deno.env.get("APPROVED_BOOKING_HOSTS"));
   const now = new Date();
   const candidateCutoff48h = new Date(now.getTime() - 48 * 3_600_000).toISOString();
-  const historyCutoff90d = new Date(now.getTime() - 90 * 86_400_000).toISOString();
   const today = now.toISOString().slice(0, 10);
 
   try {
@@ -68,22 +67,12 @@ Deno.serve(async (request) => {
       }
     }
 
-    // 2. Load 90-day canonical historical observations for time-series baseline calculation
-    const historicalRows: Record<string, unknown>[] = [];
-    let histOffset = 0;
-    const histMax = 40_000;
-    while (historicalRows.length < histMax) {
-      const { data: histBatch, error: histError } = await service
-        .from("fare_observations")
-        .select("scan_run_id,observed_at,origin_airport,destination_airport,depart_local_date,return_local_date,price,stops,duration_minutes,airline_code,provider")
-        .gte("observed_at", historyCutoff90d)
-        .order("observed_at", { ascending: false })
-        .range(histOffset, histOffset + batchSize - 1);
-
-      if (histError || !histBatch || histBatch.length === 0) break;
-      historicalRows.push(...(histBatch as Record<string, unknown>[]));
-      if (histBatch.length < batchSize) break;
-      histOffset += batchSize;
+    // 2. 90 days of daily lows per cohort. Fares still publish without them, but say so.
+    const { data: historyData, error: historyError } = await service.rpc("fare_cohort_history", { p_days: 90 });
+    const cohortHistory = (Array.isArray(historyData) ? historyData : []) as CohortHistory[];
+    const historyAvailable = !historyError && cohortHistory.length > 0;
+    if (!historyAvailable) {
+      console.error(JSON.stringify({ event: "fare_history_unavailable", request_id: id, error_code: historyError ? safeOperationalErrorCode(historyError) : "empty" }));
     }
 
     const currentFlights = dropSupersededFares(rawFlights);
@@ -98,7 +87,7 @@ Deno.serve(async (request) => {
 
     const { fares: scored, rejectionCounts } = scoreObservedFaresWithTelemetry(valid, {
       now,
-      historicalRows,
+      cohortHistory,
     });
     const combinedRejections = {
       ...rejectionCounts,
@@ -109,7 +98,8 @@ Deno.serve(async (request) => {
       event: "observed_fare_scoring_completed",
       request_id: id,
       raw_candidates_48h: rawFlights.length,
-      historical_rows_90d: historicalRows.length,
+      history_cohorts: cohortHistory.length,
+      history_available: historyAvailable,
       scored_deduped_rows: scored.length,
       rejection_counts: combinedRejections,
     }));
@@ -207,7 +197,8 @@ Deno.serve(async (request) => {
     return response({
       status: isPartialDegraded ? "partial_degraded" : "completed",
       raw_rows_consumed: rawFlights.length,
-      historical_rows_90d: historicalRows.length,
+      history_cohorts: cohortHistory.length,
+      history_available: historyAvailable,
       valid_rows: valid.length,
       deduped_rows: scored.length,
       snapshot_rows: snapshots.length,

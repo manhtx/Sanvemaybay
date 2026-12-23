@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireInternalSecret } from "../_shared/internal-auth.ts";
-import { toPriceHistoryRow, toFareObservationRow } from "../_shared/price-history.ts";
+import { toFareObservationRow } from "../_shared/price-history.ts";
 import { decideBuyRecommendation } from "../_shared/buy-decision.ts";
 import { approvedBookingHosts, isApprovedHttpsUrl } from "../_shared/live-deal.ts";
 import { safeOperationalErrorCode } from "../_shared/observability.ts";
@@ -122,9 +122,6 @@ Deno.serve(async (request) => {
     const aiExplanationsRequested = 0;
     const aiExplanationsSkipped = 0;
     const skipped: Array<{ itinerary: string; reason: string }> = [];
-    const priceHistoryRows = (flights ?? [])
-      .map(toPriceHistoryRow)
-      .filter((row): row is NonNullable<typeof row> => Boolean(row));
     const fareObservationRows = (flights ?? [])
       .map(toFareObservationRow)
       .filter((row): row is NonNullable<typeof row> => Boolean(row));
@@ -333,25 +330,8 @@ Deno.serve(async (request) => {
           onConflict: "provider,observation_fingerprint",
           ignoreDuplicates: true,
         });
-      if (!fareObsError) {
-        fareObservationsSaved = fareObservationRows.length;
-      }
-    }
-
-    // Legacy price_history write: deduplicated within batch to prevent replay explosion (REQ-HIST-007)
-    let legacySaved = 0;
-    if (priceHistoryRows.length > 0) {
-      const deduplicatedLegacyRows = Array.from(
-        new Map(
-          priceHistoryRows.map((r) => [`${r.from_code}:${r.to_code}:${r.date}:${r.price}`, r])
-        ).values()
-      );
-      const { error: historyError } = await supabase
-        .from("price_history")
-        .insert(deduplicatedLegacyRows);
-      if (!historyError) {
-        legacySaved = deduplicatedLegacyRows.length;
-      }
+      if (fareObsError) throw fareObsError;
+      fareObservationsSaved = fareObservationRows.length;
     }
 
     return json({
@@ -366,7 +346,6 @@ Deno.serve(async (request) => {
       rows_processed: flights?.length ?? 0,
       observations_processed: flights?.length ?? 0,
       fare_observations_saved: fareObservationsSaved,
-      price_history_saved: legacySaved,
       deals_published: published.length,
       deals_updated: published.length,
       status: hasMore ? "partial" : "completed",

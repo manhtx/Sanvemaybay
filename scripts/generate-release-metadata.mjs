@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 export function resolveReleaseSha(environment = process.env) {
   const candidate = environment.VITE_RELEASE_SHA
     ?? environment.VERCEL_GIT_COMMIT_SHA
+    ?? environment.CF_PAGES_COMMIT_SHA
     ?? environment.GITHUB_SHA
     ?? "";
   return /^[a-f0-9]{7,64}$/i.test(candidate) ? candidate.toLowerCase() : "unknown";

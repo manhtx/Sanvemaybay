@@ -26,8 +26,16 @@ export interface ObservedFareRejectionCounts {
   above_5x_route_median: number;
 }
 
+/** Lowest price per UTC day for one timeSeriesCohortKey(), oldest first (RPC fare_cohort_history). */
+export interface CohortHistory {
+  key: string;
+  days: string[];
+  prices: number[];
+}
+
 export interface ScoreObservedFaresOptions {
   now?: Date;
+  cohortHistory?: CohortHistory[];
   historicalRows?: ObservedFareRow[];
   maxFreshnessMinutes?: number;
   includeStale?: boolean;
@@ -378,9 +386,8 @@ const FULL_ROUTE_SCAN_SOURCE = "travelpayouts_aviasales";
  * Drops fares that a newer scan of the same route no longer returned. One Travelpayouts
  * scan requests every month of a route under a single timestamp, so an older fare missing
  * from the newest scan is gone, not merely unscanned. A route whose newest scan returned
- * nothing keeps its older fares until the 48h limit. If one month's request fails after its
- * retries, that month is missing until the next scan while the route's other months stay.
- * Other sources sample single dates and are left alone.
+ * nothing keeps its older fares until the 48h limit. The worker discards a scan with a failed
+ * month, so a scan stored here is always complete.
  */
 export function dropSupersededFares<T extends ObservedFareRow>(rows: T[]): T[] {
   const scanKey = (row: T) => `${getOriginCode(row)}:${getDestinationCode(row)}`;
@@ -390,9 +397,13 @@ export function dropSupersededFares<T extends ObservedFareRow>(rows: T[]): T[] {
     if (row.source !== FULL_ROUTE_SCAN_SOURCE || !Number.isFinite(observedMs)) continue;
     latest.set(scanKey(row), Math.max(latest.get(scanKey(row)) ?? 0, observedMs));
   }
-  return rows.filter((row) =>
-    row.source !== FULL_ROUTE_SCAN_SOURCE || Date.parse(getObservedTimestamp(row)) === latest.get(scanKey(row))
-  );
+  return rows.filter((row) => {
+    const observedMs = Date.parse(getObservedTimestamp(row));
+    const newest = latest.get(scanKey(row));
+    if (row.source === FULL_ROUTE_SCAN_SOURCE) return observedMs === newest;
+    // A one-date sample from another source yields to a full scan a day newer, even when it was cheaper.
+    return newest === undefined || !(observedMs < newest - 86_400_000);
+  });
 }
 
 export function scoreObservedFaresWithTelemetry(
@@ -437,6 +448,19 @@ export function scoreObservedFaresWithTelemetry(
     if (prev === undefined || price < prev) {
       epochMap.set(eKey, price);
     }
+  }
+
+  // Same route sanity series, from the stored daily lows
+  const cohortHistory = options.cohortHistory ?? [];
+  for (const { key, days, prices } of cohortHistory) {
+    const [origin, dest, tripType, , , stops] = key.split(":");
+    const rKey = `${origin}:${dest}:${tripType === "round_trip" ? "rt" : "ow"}:${stops}`;
+    const epochMap = routeEpochMins.get(rKey) ?? new Map<string, number>();
+    routeEpochMins.set(rKey, epochMap);
+    days.forEach((day, index) => {
+      const price = Number(prices[index]);
+      if (price > 0) epochMap.set(day, Math.min(price, epochMap.get(day) ?? Infinity));
+    });
   }
 
   const routeReferenceMedian = new Map<string, number>();
@@ -514,7 +538,8 @@ export function scoreObservedFaresWithTelemetry(
     return dur <= EQUIVALENT_DURATION_MULTIPLIER * fastest;
   }
 
-  // Step 4: Build time-series min-price per scan epoch for each strict cohort key over 30–90 days
+  // Step 4: Build the lowest price per UTC day for each strict cohort key over 30–90 days.
+  // Days, not scans: otherwise the last two days, scanned many times, outvote a month of history.
   type EpochObservation = { price: number; tsMs: number; day: string };
   const cohortEpochs = new Map<string, Map<string, EpochObservation>>();
 
@@ -536,17 +561,31 @@ export function scoreObservedFaresWithTelemetry(
     const cKey = timeSeriesCohortKey(row);
     if (!cKey) continue;
 
-    const eKey = scanEpochKey(row);
     const day = scanCalendarDay(tsMs);
     let epochs = cohortEpochs.get(cKey);
     if (!epochs) {
       epochs = new Map<string, EpochObservation>();
       cohortEpochs.set(cKey, epochs);
     }
-    const existing = epochs.get(eKey);
+    const existing = epochs.get(day);
     if (!existing || price < existing.price) {
-      epochs.set(eKey, { price, tsMs, day });
+      epochs.set(day, { price, tsMs, day });
     }
+  }
+
+  for (const { key, days, prices } of cohortHistory) {
+    const [origin, dest, tripType, , , stops] = key.split(":");
+    const refMed = routeReferenceMedian.get(`${origin}:${dest}:${tripType === "round_trip" ? "rt" : "ow"}:${stops}`);
+    const epochs = cohortEpochs.get(key) ?? new Map<string, EpochObservation>();
+    cohortEpochs.set(key, epochs);
+    days.forEach((day, index) => {
+      const price = Number(prices[index]);
+      const tsMs = Date.parse(`${day}T23:59:59Z`);
+      if (!(price > 0) || tsMs < historyCutoff90dMs) return;
+      if (refMed !== undefined && (price < 0.25 * refMed || price > 5 * refMed)) return;
+      const existing = epochs.get(day);
+      if (!existing || price < existing.price) epochs.set(day, { price, tsMs, day });
+    });
   }
 
   // Precompute cohort statistics (prefer 30d window if >= minHistoricalDays distinct scan days; else expand to 90d)

@@ -6,7 +6,7 @@ on:
       route_limit:
         description: "Maximum enabled routes to scan"
         required: false
-        default: "36"
+        default: "250"
       window_limit:
         description: "Round-trip date windows per route"
         required: false
@@ -21,8 +21,8 @@ on:
         default: false
   schedule:
     - cron: "17 * * * *"
-    - cron: "43 3 1 * *"
-    - cron: "43 3 2-30/2 * *"
+    - cron: "47 * * * *"
+    - cron: "32 3 * * *"
 
 permissions:
   contents: read
@@ -38,6 +38,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       has_observations: ${{ steps.discover.outputs.has_observations }}
+      nothing_due: ${{ steps.discover.outputs.nothing_due }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -51,7 +52,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          FAST_FLIGHTS_ROUTE_LIMIT: ${{ inputs.route_limit || '36' }}
+          FAST_FLIGHTS_ROUTE_LIMIT: ${{ inputs.route_limit || '250' }}
           FAST_FLIGHTS_WINDOW_LIMIT: ${{ inputs.window_limit || '3' }}
           FAST_FLIGHTS_PRIORITY_BATCH: "10"
           FAST_FLIGHTS_PRIORITY_WINDOWS: "6"
@@ -60,14 +61,15 @@ jobs:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
           SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
           FAST_FLIGHTS_SERPAPI_FORCE: ${{ inputs.serpapi_force || 'false' }}
-          FAST_FLIGHTS_SERPAPI_MODE: ${{ github.event.schedule == '43 3 2-30/2 * *' && 'coverage' || (github.event.schedule == '43 3 1 * *' && 'monthly' || 'off') }}
+          FAST_FLIGHTS_SERPAPI_MODE: ${{ github.event.schedule == '32 3 * * *' && 'coverage' || 'off' }}
+          FAST_FLIGHTS_MIN_SCAN_HOURS: ${{ github.event_name == 'schedule' && '4' || '0' }}
           TRAVELPAYOUTS_MARKER: ${{ vars.TRAVELPAYOUTS_MARKER }}
           DEPLOYED_COMMIT: ${{ github.sha }}
           FLYCHEAP_RUN_ID: github-${{ github.run_id }}-${{ github.run_attempt }}
         run: python scripts/fast-flights-worker.py
   publish:
     needs: discover-and-ingest
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.discover-and-ingest.outputs.nothing_due != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

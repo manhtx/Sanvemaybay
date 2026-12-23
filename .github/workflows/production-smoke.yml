@@ -15,6 +15,21 @@ permissions:
   actions: read
 
 jobs:
+  keep-schedules-enabled:
+    # GitHub switches off scheduled workflows in a public repository after 60 days without a commit.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in fast-flights-pipeline.yml database-backup.yml production-smoke.yml; do
+            gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/enable"
+          done
+
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 5

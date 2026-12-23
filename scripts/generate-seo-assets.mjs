@@ -14,6 +14,11 @@ export function productionOrigin(value) {
   }
 }
 
+/** Cloudflare Pages builds have no VITE_PUBLIC_SITE_URL unless someone sets it by hand. */
+export function configuredSiteUrl(environment) {
+  return environment.VITE_PUBLIC_SITE_URL || (environment.CF_PAGES ? "https://farelymanhtx.pages.dev" : undefined);
+}
+
 export function sitemapXml(origin) {
   const lastmod = new Date().toISOString().slice(0, 10);
   const entries = INDEXABLE_ROUTES.map((route) => `  <url><loc>${origin}${route}</loc><lastmod>${lastmod}</lastmod></url>`).join("\n");
@@ -34,7 +39,7 @@ export function generateSeoAssets(outputDirectory, configuredUrl) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const result = generateSeoAssets("dist", process.env.VITE_PUBLIC_SITE_URL);
+  const result = generateSeoAssets("dist", configuredSiteUrl(process.env));
   if (result.sitemapGenerated) console.log(`SEO assets generated for ${result.origin}`);
   else console.warn("SEO sitemap skipped: VITE_PUBLIC_SITE_URL must be a non-local HTTPS origin.");
 }

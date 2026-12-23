@@ -164,10 +164,10 @@ print(json.dumps({"ok": True}))
   assert.equal(JSON.parse(stdout.trim().split("\n").at(-1)).ok, true);
 });
 
-test("SerpApi focuses on uncovered international routes and budgets the monthly sweep", () => {
+test("SerpApi rotates the uncovered routes daily inside the free quota", () => {
   execFileSync("python3", ["-c", `
 import importlib.util, sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 spec = importlib.util.spec_from_file_location("worker", "scripts/fast-flights-worker.py")
 w = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = w
@@ -177,21 +177,84 @@ routes = [{"origin_code": a, "destination_code": b} for a, b in sorted(w.SERPAPI
 routes += [{"origin_code": "SGN", "destination_code": str(i)} for i in range(150)]
 w.SERPAPI_FORCE = False
 w.SERPAPI_MODE = "coverage"
-assert w.serpapi_sweep_due(now)
-assert w.select_serpapi_routes(routes, now, 3) == routes[:3]
-assert w.select_serpapi_routes(routes, now, 250) == routes[:10]
-assert ("VDO", "NRT") in w.SERPAPI_COVERAGE_ROUTES
-attempts = []
-w.serpapi_json = lambda *_: {"plan_searches_left": 11}
-w.collect_serpapi_route = lambda route, _, depart, returned: attempts.append((route["origin_code"], depart, returned)) or []
-w.run_serpapi_monthly(routes, now.isoformat())
-assert len(attempts) == 11 and sum(origin == "VDO" for origin, _, _ in attempts) == 2
-assert attempts[-1][1] != attempts[-2][1]
-w.SERPAPI_MODE = "monthly"
-monthly = w.select_serpapi_routes(routes, now, 250)
-assert len(monthly) == 45 and all(r["origin_code"] == "SGN" for r in monthly)
-assert monthly != w.select_serpapi_routes(routes, now.replace(month=3), 250)
+assert w.serpapi_sweep_due()
+covered = {r["destination_code"] for r in routes if r["origin_code"] == "HAN"}
+assert len(w.select_serpapi_routes(routes, now, 3)) == 3
+assert w.select_serpapi_routes(routes, now, 0) == []
+# No covered route waits more than two days, and a month stays inside the free quota
+last = {}
+spent = 0
+for day in range(31):
+    picked = w.select_serpapi_routes(routes, now + timedelta(days=day), 250)
+    spent += len(picked)
+    for r in picked:
+        assert day - last.get(r["destination_code"], -1) <= 2
+        last[r["destination_code"]] = day
+assert set(last) == covered and spent <= 217, (last, spent)
 w.SERPAPI_MODE = "off"
-assert not w.serpapi_sweep_due(now.replace(day=1, hour=3))
+assert not w.serpapi_sweep_due()
 `]);
+});
+
+test("every due route is scanned in parallel, paced, and an incomplete scan never replaces a complete one", () => {
+  execFileSync("python3", ["-c", `
+import importlib.util, json, os, sys, tempfile, threading, time
+from datetime import datetime, timedelta, timezone
+spec = importlib.util.spec_from_file_location("worker", "scripts/fast-flights-worker.py")
+w = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = w
+spec.loader.exec_module(w)
+now = datetime(2026, 12, 23, 12, tzinfo=timezone.utc)
+ago = lambda hours: (now - timedelta(hours=hours)).isoformat()
+routes = [{"id": "new", "last_attempt_at": None}, {"id": "old", "last_attempt_at": ago(5)}, {"id": "fresh", "last_attempt_at": ago(1)}]
+assert [r["id"] for r in w.due_routes(routes, now, 4)] == ["new", "old"]
+assert len(w.due_routes(routes, now, 0)) == 3
+
+pacer = w.CallPacer(100)
+started = time.monotonic()
+threads = [threading.Thread(target=pacer.wait) for _ in range(21)]
+[t.start() for t in threads]; [t.join() for t in threads]
+assert time.monotonic() - started >= 0.19
+
+route = {"origin_code": "HAN", "destination_code": "BKK", "origin_name": "a", "destination_name": "b", "country": "c", "region": "asia"}
+def row(month):
+    return {"success": True, "data": [{"departure_at": month + "-15T07:00:00+07:00", "return_at": month + "-20T07:00:00+07:00", "price": 1, "airline": "VN", "flight_number": "1", "transfers": 0, "duration_to": 100}]}
+months = []
+def ok(url, headers):
+    months.append(url.split("departure_at=")[1][:7]); return row(months[-1])
+w.request_json = ok
+day = datetime(2026, 12, 28).date()
+assert len(w.collect_travelpayouts_route(route, "token-token", today=day)) == len(months)
+assert "2026-12" in months, "the current month is scanned to its last day"
+def flaky(url, headers):
+    if "2027-03" in url: raise RuntimeError("HTTP 500")
+    return ok(url, headers)
+w.request_json = flaky
+assert w.collect_travelpayouts_route(route, "token-token", today=day) == []
+
+# main(): all due routes run; nothing due is a quiet success
+os.environ.update(VITE_SUPABASE_URL="https://x.invalid", VITE_SUPABASE_ANON_KEY="k", SUPABASE_SECRET_KEY="k")
+out = tempfile.NamedTemporaryFile(delete=False).name
+os.environ["GITHUB_OUTPUT"] = out
+w.TRAVELPAYOUTS_TOKEN, w.MIN_SCAN_HOURS, w.ROUTE_LIMIT = "token-token", 4, 250
+stamp = lambda hours: (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+pool = [dict(route, id=str(i), destination_code="X%02d" % i, last_attempt_at=stamp(5)) for i in range(40)]
+w.request_json = lambda *a, **k: pool
+w.search_route = lambda r: ([dict(route, destination_code=r["destination_code"])], {"travelpayouts_rows": 1})
+seen = {}
+def ingest(base, key, scanned, observations, metrics):
+    seen["routes"] = len(scanned); return {"observations_saved": len(observations)}
+w.direct_ingest = ingest
+assert w.main() == 0 and seen["routes"] == 40
+# An outage touches nothing; a few empty routes only record their attempt
+w.search_route = lambda r: ([], {"travelpayouts_rows": 0})
+seen.clear()
+assert w.main() == 0 and not seen
+for r in pool[3:]: r["last_attempt_at"] = stamp(1)
+assert w.main() == 0 and seen["routes"] == 3
+for r in pool: r["last_attempt_at"] = stamp(1)
+seen.clear()
+assert w.main() == 0 and not seen
+assert open(out).read().endswith("nothing_due=true\\n")
+`], { stdio: ["ignore", "ignore", "inherit"] });
 });

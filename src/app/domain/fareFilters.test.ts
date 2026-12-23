@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Deal } from "../data/deals";
 import { mapObservedFare } from "../data/api";
-import { findDestinations, isWeekendTrip, provenSaving, type ExploreFilters } from "./fareFilters";
+import { findDestinations, isWeekendTrip, provenChange, provenSaving, type ExploreFilters } from "./fareFilters";
 
 const fare = (patch: Partial<Deal>) =>
   ({ fromCode: "HAN", from: "Hà Nội", toCode: "BKK", to: "Bangkok", country: "Thái Lan", region: "asia", price: 4_000_000, departDate: "2027-01-15", returnDate: "2027-01-17", stops: 0, ...patch }) as Deal;
@@ -63,4 +63,13 @@ describe("provenSaving", () => {
     expect(provenSaving(mapObservedFare({ ...row, freshness_minutes: 5000 }))).toBeNull();
     expect(provenSaving(mapObservedFare({ ...row, historical_days: 4 }))).toBeNull();
   });
+});
+
+it("reports a rise as well as a fall, and stays silent without proof", () => {
+  const proven = { historicalDays: 20, confidence: 0.9, freshnessMinutes: 30, needsVerification: false };
+  expect(provenChange(fare({ price: 6_000_000, baselinePrice: 5_000_000, discountPercent: 0, ...proven }))).toBe(20);
+  expect(provenChange(fare({ price: 4_000_000, baselinePrice: 5_000_000, discountPercent: 20, ...proven }))).toBe(-20);
+  expect(provenChange(fare({ price: 5_100_000, baselinePrice: 5_000_000, discountPercent: 0, ...proven }))).toBeNull();
+  expect(provenChange(fare({ price: 6_000_000, baselinePrice: 5_000_000, discountPercent: 0, ...proven, historicalDays: 3 }))).toBeNull();
+  expect(provenSaving(fare({ price: 6_000_000, baselinePrice: 5_000_000, discountPercent: 0, ...proven }))).toBeNull();
 });

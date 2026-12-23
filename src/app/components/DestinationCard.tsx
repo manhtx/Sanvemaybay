@@ -1,9 +1,9 @@
 import { Link } from "react-router";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { COPY } from "../copy";
 import { cityName, countryName } from "../data/airports";
 import type { Deal } from "../data/deals";
-import { provenSaving } from "../domain/fareFilters";
+import { provenChange } from "../domain/fareFilters";
 import { FRESH_FARE_MINUTES } from "../domain/priceVerdict";
 import { formatAge, formatPrice, formatTrip, useApproxPrice } from "../lib/format";
 import { farePath } from "../lib/routes";
@@ -24,7 +24,8 @@ export function DestinationCard({ fare, shape = "wide", eager, active = false, o
   const locale = useLocale();
   const copy = COPY[locale].common;
   const approx = useApproxPrice()(fare.price);
-  const saving = provenSaving(fare);
+  const change = provenChange(fare);
+  const saving = change != null && change < 0;
   const old = (fare.freshnessMinutes ?? Number.POSITIVE_INFINITY) > FRESH_FARE_MINUTES;
   const age = formatAge(fare.freshnessMinutes, locale);
 
@@ -64,7 +65,13 @@ export function DestinationCard({ fare, shape = "wide", eager, active = false, o
           {saving && (
             <span className="inline-flex items-center gap-1 font-semibold text-lime">
               <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-              {saving}% {copy.below}
+              {-change}% {copy.below}
+            </span>
+          )}
+          {change != null && change > 0 && (
+            <span className="inline-flex items-center gap-1 font-semibold">
+              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+              {change}% {copy.above}
             </span>
           )}
           {age && <span>{old ? `${copy.old}, ${age}` : `${copy.updated} ${age}`}</span>}

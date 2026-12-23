@@ -747,7 +747,19 @@ export function toDailyLowestPrices(points: PricePoint[]): PricePoint[] {
 export async function getPriceHistory(fromCode: string, toCode: string): Promise<PricePoint[]> {
   if (!isSupabaseConfigured) return [];
   try {
-    // 1. Query canonical fare_observations first (REQ-HIST-008)
+    // 1. One stored low per day, so busy routes keep their full 90 days
+    const { data: lows, error: lowsError } = await supabase
+      .from("route_daily_lows")
+      .select("observed_day, price")
+      .eq("origin_airport", fromCode)
+      .eq("destination_airport", toCode)
+      .order("observed_day", { ascending: false })
+      .limit(180);
+    if (!lowsError && lows && lows.length > 0) {
+      return toDailyLowestPrices(lows.map((low: any) => ({ date: String(low.observed_day), price: Number(low.price) })));
+    }
+
+    // 2. Raw canonical fare_observations (REQ-HIST-008)
     const { data: canonicalData, error: canonicalError } = await supabase
       .from("fare_observations")
       .select("observed_at, price, depart_local_date")
@@ -766,7 +778,7 @@ export async function getPriceHistory(fromCode: string, toCode: string): Promise
       if (points.length > 0) return toDailyLowestPrices(points);
     }
 
-    // 2. Fallback to legacy price_history with deduplication
+    // 3. Fallback to legacy price_history with deduplication
     const { data, error } = await supabase
       .from("price_history")
       .select("date, price")
